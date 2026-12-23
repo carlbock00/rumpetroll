@@ -2,12 +2,25 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Rumpetroll - Multiplayer Experiment</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Rumpetroll</title>
+  <meta name="description" content="Grow a colony in a prehistoric sea: from one tadpole to a body of many cells. Plays in the browser, together with everybody else.">
+  <meta name="theme-color" content="#071521">
+  <!-- What a shared link shows -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="SITE_URL/">
+  <meta property="og:title" content="Rumpetroll">
+  <meta property="og:description" content="Grow a colony in a prehistoric sea, together with everybody else. Plays in the browser.">
+  <meta property="og:image" content="SITE_URL/preview.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <canvas id="gameCanvas"></canvas>
+  <div id="notice" class="notice hidden" role="status"></div>
 
   <!-- Chat display area -->
   <div id="chatDisplay" class="chat-display"></div>
@@ -15,10 +28,9 @@
   <!-- Overlaid UI elements -->
   <div class="overlay-top">
     <input type="text" id="chatInput" placeholder="Press Enter to chat..." maxlength="100">
-    <button id="testModeBtn" class="test-mode-btn" title="Test Mode: Infinite plankton, NPCs ignore you">T</button>
-    <div class="user-status" id="userStatus">
-      <button id="loginBtn" class="auth-btn">Login</button>
-    </div>
+    <button id="testModeBtn" class="test-mode-btn only-cheats" title="Test Mode: Infinite plankton, NPCs ignore you">T</button>
+    <a href="/leaderboard" class="auth-btn" id="ranksLink">Ranks</a>
+    <div class="user-status" id="userStatus"></div>
   </div>
 
   <div class="overlay-bottom">
@@ -45,7 +57,7 @@
     </div>
   </div>
   <div id="creatureList" class="creature-list"></div>
-  <div class="cheat-list">
+  <div class="cheat-list only-cheats">
     <strong>Cheats</strong>
     <span>/plankton X</span><span>/health X</span><span>/strength X</span><span>/xp X</span>
     <span>/split</span><span>/mitosis</span><span>/op</span><span>/reset</span><span>/items</span>
@@ -86,7 +98,8 @@
   </div>
 
   <div id="deathScreen" class="death-screen hidden">
-    <h1>You Died</h1>
+    <h1 id="deathTitle">You Died</h1>
+    <p id="deathText"></p>
     <button id="restartBtn">Restart</button>
   </div>
 
@@ -197,59 +210,61 @@
     <button class="sleep-cancel" id="hibernationCancelBtn" title="Wake up">×</button>
   </div>
 
-  <!-- Login Modal -->
+  <!-- Logging in and signing up (login.js) -->
   <div id="loginModal" class="login-modal hidden">
-    <div class="login-container">
-      <button class="login-close-btn" id="loginCloseBtn">&times;</button>
-      <h2 id="loginTitle">Login</h2>
+    <div class="login-container" role="dialog" aria-labelledby="loginTitle">
+      <button class="login-close-btn" id="loginCloseBtn" aria-label="Close">&times;</button>
+      <h2 id="loginTitle">Log in</h2>
 
       <div class="login-tabs">
-        <button class="login-tab active" id="tabLogin">Login</button>
-        <button class="login-tab" id="tabRegister">Register</button>
+        <button class="login-tab active" id="tabLogin">Log in</button>
+        <button class="login-tab" id="tabRegister">Sign up</button>
       </div>
 
       <form id="loginForm" class="login-form">
         <div class="form-group">
-          <label for="loginEmail">Email</label>
-          <input type="email" id="loginEmail" required placeholder="your@email.com">
+          <label for="loginEmail">Email or name</label>
+          <input type="text" id="loginEmail" required autocomplete="username" autocapitalize="none" spellcheck="false">
         </div>
         <div class="form-group">
           <label for="loginPassword">Password</label>
-          <input type="password" id="loginPassword" required placeholder="Password" minlength="6">
+          <input type="password" id="loginPassword" required autocomplete="current-password">
         </div>
         <div class="form-error" id="loginError"></div>
-        <button type="submit" class="login-submit-btn">Login</button>
+        <button type="submit" class="login-submit-btn">Log in</button>
+        <button type="button" class="login-link" id="forgotLink">Forgot your password?</button>
       </form>
 
       <form id="registerForm" class="login-form hidden">
         <div class="form-group">
-          <label for="registerUsername">Username</label>
-          <input type="text" id="registerUsername" required placeholder="Your username" minlength="2" maxlength="20">
+          <label for="registerUsername">Name</label>
+          <input type="text" id="registerUsername" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Others will see it" minlength="3" maxlength="20" pattern="[A-Za-z0-9_\-]+" title="Letters, digits, - and _">
         </div>
         <div class="form-group">
           <label for="registerEmail">Email</label>
-          <input type="email" id="registerEmail" required placeholder="your@email.com">
+          <input type="email" id="registerEmail" required autocomplete="email" placeholder="Only for a lost password">
         </div>
         <div class="form-group">
           <label for="registerPassword">Password</label>
-          <input type="password" id="registerPassword" required placeholder="At least 6 characters" minlength="6">
+          <input type="password" id="registerPassword" required autocomplete="new-password" placeholder="At least 8 characters" minlength="8">
         </div>
         <div class="form-group">
-          <label for="registerConfirm">Confirm Password</label>
-          <input type="password" id="registerConfirm" required placeholder="Confirm password" minlength="6">
+          <label for="registerConfirm">Password again</label>
+          <input type="password" id="registerConfirm" required autocomplete="new-password" minlength="8">
         </div>
         <div class="form-error" id="registerError"></div>
-        <button type="submit" class="login-submit-btn">Create Account</button>
+        <button type="submit" class="login-submit-btn">Create account</button>
+        <p class="login-note">Your colony comes along. See <a href="/privacy">what is kept about you</a>.</p>
       </form>
 
-      <div class="login-benefits">
-        <p>Benefits of creating an account:</p>
-        <ul>
-          <li>Save your progress across sessions</li>
-          <li>Track your stats and achievements</li>
-          <li>Resume your creatures where you left off</li>
-        </ul>
-      </div>
+      <form id="forgotForm" class="login-form hidden">
+        <div class="form-group">
+          <label for="forgotEmail">The email of your account</label>
+          <input type="email" id="forgotEmail" required autocomplete="email">
+        </div>
+        <div class="form-error" id="forgotError"></div>
+        <button type="submit" class="login-submit-btn">Send me a link</button>
+      </form>
     </div>
   </div>
 
@@ -272,6 +287,8 @@
   <script src="jobs.js"></script>
   <script src="cells.js"></script>
   <script src="dust.js"></script>
+  <script src="login.js"></script>
+  <script src="net.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

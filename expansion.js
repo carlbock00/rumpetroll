@@ -1,10 +1,10 @@
 // Expansion: world events, special creatures, venom, area attacks, colony
 // levels and the leaderboard. server.js owns the world state and hands it over
 // through ctx getters, because it reassigns `players`, `npcs` and `food`.
-const fs = require('fs');
-
 const Biomes = require('./public/biomes');
 const Terrain = require('./public/terrain');
+const { saves } = require('./db');
+const { bucket } = require('./gate');
 
 const VARIANTS = {
   golden: { type: 'tadpole', color: '#ffd54a', radius: 10, health: 50, damage: 0, xp: 25, plankton: 8, life: 75000 },
@@ -47,11 +47,15 @@ const SLAM_COOLDOWN = 6000;
 const SLAM_DAMAGE = 35;
 const MAX_LEVEL = 200;
 
+const xpNeeded = (level) => Math.round(6 + 4 * level + 0.3 * level * level); // As in public/expansion.js
+const MOST_STREAK = 3;     // Kills in a row count up to three times
+const MOST_FIND_XP = 12, MOST_DANGER = 2.5;
+
 const finite = (n) => typeof n === 'number' && Number.isFinite(n);
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
 module.exports = function createExpansion(ctx) {
-  const { io, colonyFile } = ctx;
+  const { io } = ctx;
 
   // Per-NPC bookkeeping lives here, not on the NPC, because whole NPC objects
   // are broadcast 30 times a second.
@@ -65,27 +69,56 @@ module.exports = function createExpansion(ctx) {
   let lastBossAt = 0;
   let idCounter = 0;
 
-  // ---------- Colony progress (saved per username) ----------
-  let colonies = {};
-  let coloniesDirty = false;
-  try {
-    colonies = JSON.parse(fs.readFileSync(colonyFile, 'utf8'));
-  } catch (error) {
-    if (error.code !== 'ENOENT') console.error('Could not read colony file:', error.message);
+  // ---------- Colony progress (saved by name) ----------
+  const colonies = Object.fromEntries(saves.all('tree'));
+  const changed = new Set();
+  function save() {
+    if (changed.size) saves.together(() => {
+      for (const name of changed) colonies[name] ? saves.put('tree', name, colonies[name]) : saves.drop('tree', name);
+    });
+    changed.clear();
+  }
+  setInterval(save, 10000);
+  const colonyOf = (name) => (Object.hasOwn(colonies, name) ? colonies[name] : null);
+  const levelOf = (name) => colonyOf(name)?.level || 1;
+  function rename(from, to) {
+    forget(to);
+    if (colonyOf(from)) { colonies[to] = colonies[from]; changed.add(to); }
+    forget(from);
+  }
+  function forget(name) {
+    delete colonies[name];
+    credits.delete(name);
+    changed.add(name);
   }
 
-  function saveColonies() {
-    if (!coloniesDirty) return;
-    coloniesDirty = false;
-    try {
-      fs.writeFileSync(colonyFile, JSON.stringify(colonies));
-    } catch (error) {
-      coloniesDirty = true;
-      console.error('Could not save colony file:', error.message);
+  // Browsers add up their XP themselves. The server keeps count of the most each colony can
+  // have earned since its last report, and cuts anything beyond that down to it
+  const FIND_RATE = [1 / 6, 15]; // Things found: one in six seconds, 15 at once
+  const credits = new Map();     // name → { xp, mayFind }
+  const creditOf = (name) => {
+    if (!credits.has(name)) credits.set(name, { xp: 0, mayFind: bucket(...FIND_RATE) });
+    return credits.get(name);
+  };
+  const credit = (name, xp) => { creditOf(name).xp += xp; };
+  const totalXp = ({ level, xp }) => {
+    for (let l = 1; l < level; l++) xp += xpNeeded(l);
+    return xp;
+  };
+  function keepHonest(name, colony) {
+    const before = colonyOf(name) || { level: 1, xp: 0, found: [] }, known = new Set(before.found);
+    const c = creditOf(name);
+    for (const id of colony.found) {
+      if (!known.has(id) && c.mayFind()) c.xp += id.startsWith('strand:') ? (18 + xpNeeded(colony.level) * 0.25) * MOST_DANGER : MOST_FIND_XP;
     }
+    const had = totalXp(before), most = had + c.xp;
+    if (totalXp(colony) > most) {
+      let level = 1, xp = Math.floor(most);
+      while (xp >= xpNeeded(level)) xp -= xpNeeded(level++);
+      Object.assign(colony, { level, xp });
+    }
+    c.xp -= Math.max(0, totalXp(colony) - had);
   }
-  setInterval(saveColonies, 10000);
-  process.on('exit', saveColonies);
 
   function cleanColony(data) {
     if (!data || typeof data !== 'object') return null;
@@ -113,7 +146,7 @@ module.exports = function createExpansion(ctx) {
     p => !p.isInactive && !p.isIdle && !p.isDead && finite(p.x) && finite(p.y)
   );
   const randomOf = (list) => list[Math.floor(Math.random() * list.length)];
-  const playerLevel = (p) => (p.colony ? p.colony.level : 1);
+  const playerLevel = (p) => levelOf(p.name);
 
   function dropFood(x, y, type, spread, ttl) {
     const id = ctx.nextFoodId();
@@ -228,6 +261,8 @@ module.exports = function createExpansion(ctx) {
     const xp = npc.isIdlePlayer ? 0 : (v ? v.xp : Math.round((KILL_XP[npc.type] || 0) * Biomes.valueAt('danger', npc.x, npc.y)));
     for (const sid of m.attackers) {
       if (!sid) continue; // Hurt by a colony while its owner is away
+      ctx.killed(sid, npc);
+      if (ctx.usernameOf(sid)) credit(ctx.usernameOf(sid), xp * MOST_STREAK);
       io.to(sid).emit('killReward', {
         xp,
         type: npc.type,
@@ -432,68 +467,29 @@ module.exports = function createExpansion(ctx) {
 
   // ---------- Socket events ----------
   function register(socket) {
-    const last = {};
-    const limited = (key, ms) => {
-      const now = Date.now();
-      if (last[key] && now - last[key] < ms) return true;
-      last[key] = now;
-      return false;
-    };
-
-    socket.on('areaAttack', (data) => {
-      const player = ctx.players()[socket.id];
-      if (!player || !data || !finite(data.x) || !finite(data.y) || limited('area', 60)) return;
-      const radius = clamp(finite(data.radius) ? data.radius : 0, 0, 260);
-      const damage = clamp(finite(data.damage) ? data.damage : 0, 0, 400);
-      if (!radius || !damage) return;
-      socket.broadcast.emit('areaEffect', { x: data.x, y: data.y, radius, kind: data.kind === 'burst' ? 'burst' : 'nova' });
-      for (const npc of Object.values(ctx.npcs())) {
-        // Sleeping players are never hit by splash damage
-        if (npc.isIdlePlayer || npc.health <= 0) continue;
-        if (Math.hypot(npc.x - data.x, npc.y - data.y) > radius + npc.radius) continue;
-        const angle = Math.atan2(npc.y - data.y, npc.x - data.x);
-        npc.vx += Math.cos(angle) * 2;
-        npc.vy += Math.sin(angle) * 2;
-        damageNPC(npc, damage, socket.id, data.attackerId);
-      }
-    });
-
     socket.on('colonySync', (data) => {
       const player = ctx.players()[socket.id];
       const username = ctx.usernameOf(socket.id);
       const colony = cleanColony(data);
-      if (!player || !colony) return;
-      player.colony = colony;
-      if (username) {
-        colonies[username] = colony;
-        coloniesDirty = true;
-      }
-    });
-
-    socket.on('colonyClear', () => {
-      const username = ctx.usernameOf(socket.id);
-      const player = ctx.players()[socket.id];
-      if (player) player.colony = null;
-      if (username && colonies[username]) {
-        delete colonies[username];
-        coloniesDirty = true;
-      }
+      if (!player || !colony || !username) return;
+      if (colony.level === 1 && !colony.xp && !colony.tech.length && !colonyOf(username)) return; // Nothing yet
+      if (!ctx.mayCheat(socket)) keepHonest(username, colony);
+      colonies[username] = colony;
+      changed.add(username);
     });
 
     socket.on('colonyLoad', (reply) => {
       if (typeof reply !== 'function') return;
       const username = ctx.usernameOf(socket.id);
-      if (!username) return reply({ pending: true });
-      reply({ colony: colonies[username] || null });
+      reply({ colony: username ? colonyOf(username) : null });
     });
 
-    // Cheat, like the existing /reset and /food commands
-    socket.on('spawnEvent', (kind) => {
-      const player = ctx.players()[socket.id];
-      if (!player || !EVENT_KINDS.includes(kind) || limited('event', 2000)) return;
-      if (kind === 'boss' && bossAlive()) return;
-      startEvent(kind, player);
-    });
+  }
+
+  // A cheat: this event, now
+  function spawnEvent(socketId, kind) {
+    const player = ctx.players()[socketId];
+    if (player && EVENT_KINDS.includes(kind) && !(kind === 'boss' && bossAlive())) startEvent(kind, player);
   }
 
   // Called after a normal attack landed
@@ -506,5 +502,5 @@ module.exports = function createExpansion(ctx) {
     }
   }
 
-  return { spawnVariant, damageNPC, dropFood, activePlayers, playerBodies, register, updateVariant, handleVariantDeath, reach, npcDamage, speedOf, onAttack, kill, saveColonies };
+  return { spawnVariant, damageNPC, dropFood, activePlayers, playerBodies, register, updateVariant, handleVariantDeath, reach, npcDamage, speedOf, onAttack, kill, spawnEvent, save, colonyOf, levelOf, credit, rename, forget };
 };

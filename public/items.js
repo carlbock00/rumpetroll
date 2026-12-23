@@ -51,7 +51,6 @@ function changeItem(tad, kind, by) {
   tad.items = items;
 }
 // Items of a loaded creature. Old saves count nucleotides apart from the items
-const savedItems = (saved) => ({ ...(saved.items || {}), ...(saved.nucleotides > 0 ? { nucleotide: 1 } : {}) });
 function spendItems(tad, price) {
   for (const [kind, n] of itemCost(price)) changeItem(tad, kind, -n);
 }
@@ -150,7 +149,7 @@ function hitObject(tad, target, damage) {
     spawnDamageText(target.x, target.y - 10, 0, 'Guarded: kill the guards first');
     return;
   }
-  socket.emit('hitObject', { id: target.id, damage, x: tad.x, y: tad.y });
+  socket.emit('hitObject', { id: target.id, damage, attackerId: tad.id, x: tad.x, y: tad.y });
   spawnDamageText(target.x, target.y, damage);
 }
 

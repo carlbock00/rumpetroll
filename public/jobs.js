@@ -6,7 +6,7 @@ let toxinShots = []; // { x, y, tx, ty, at }
 
 // ---------- Work ----------
 function workJobs() {
-  if (isDead || isSecondaryWindow) return;
+  if (!isPlaying()) return;
   const done = new Set();
   for (const tad of myTadpoles) {
     if (done.has(tad)) continue;
@@ -21,7 +21,7 @@ function workJobs() {
 // Toxin glands shoot whatever wild thing comes for the colony
 const isFoe = (n) => !n.isIdlePlayer && n.variant !== 'golden' && n.health > 0 && (n.provoked || !!n.variant || n.type === 'cell');
 function fireGlands() {
-  if (isDead || isSecondaryWindow) return;
+  if (!isPlaying()) return;
   const now = Date.now();
   for (const gland of myTadpoles) {
     if (gland.job !== 'gland' || (gland.atp || 0) < 1 || now - (gland.shotAt || 0) < Structures.GLAND_COOLDOWN) continue;
@@ -40,8 +40,8 @@ function fireGlands() {
 // Others' walls keep my creatures out too
 function blockBySolidCells() {
   const solid = [];
-  for (const p of Object.values(players)) for (const c of p.creatures || []) if (Structures.isSolid(c)) solid.push(c);
-  for (const n of Object.values(npcs)) if (n.isIdlePlayer && Structures.isSolid(n) && n.ownerName !== myTadpoles[0]?.name) solid.push(n);
+  for (const c of Object.values(strangers)) if (Structures.isSolid(c)) solid.push(c);
+  for (const n of Object.values(npcs)) if (n.isIdlePlayer && Structures.isSolid(n)) solid.push(n);
   if (!solid.length) return;
   for (const tad of myTadpoles) {
     if (isCarried(tad)) continue;
@@ -68,26 +68,4 @@ function initJobs() {
   setInterval(fireGlands, 200);
   socket.on('glandShot', (shot) => toxinShots.push({ ...shot, at: Date.now() }));
   socket.on('colonyNews', ({ text, kind }) => announce(text, kind));
-  // Cells owed from an old base: they wake up around the first creature
-  socket.on('connect', () => setTimeout(() => socket.emit('colonyHello'), 4000));
-  socket.on('colonyGrant', (list) => {
-    const lead = myTadpoles[0];
-    if (!lead || !Array.isArray(list)) return;
-    list.forEach((data, i) => {
-      const type = ['cell', 'bacteria', 'tadpole'].includes(data.type) ? data.type : 'cell';
-      const a = i * 2.4, d = 90 + 26 * Math.sqrt(i);
-      const c = {
-        perks: [], items: {}, ...data, type, id: `g${Date.now().toString(36)}${i}${Math.random().toString(36).slice(2, 5)}`,
-        x: lead.x + Math.cos(a) * d, y: lead.y + Math.sin(a) * d, vx: 0, vy: 0, angle: 0, body: null, tail: null,
-        radius: type === 'cell' ? CELL_RADIUS : type === 'bacteria' ? BACTERIA_RADIUS : TADPOLE_RADIUS,
-        name: lead.name, color: lead.color, lastHit: 0, lastAttack: 0
-      };
-      initializeTadpole(c);
-      applyColonyTech(c);
-      c.health = maxHealthOf(c);
-      myTadpoles.push(c);
-    });
-    syncCreaturesToServer();
-    updateSelectionCount();
-  });
 }

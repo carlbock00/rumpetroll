@@ -656,7 +656,7 @@ function drawGlowingPlankton() {
   const now = Date.now();
   const t = now / 1000;
   const swimmers = [...myTadpoles, ...Object.values(npcs)];
-  for (const p of Object.values(players)) swimmers.push(p, ...(p.creatures || []));
+  swimmers.push(...Object.values(strangers));
   ctx.save();
   ctx.lineCap = 'round';
   forVisibleCells(GLOW_CELL, camera.x, camera.y, 40, (cx, cy) => {

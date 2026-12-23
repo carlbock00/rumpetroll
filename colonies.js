@@ -1,12 +1,12 @@
 // Colonies on the server: cells with jobs while their owner is away (they keep
-// working), toxin glands, walls and spines in the way of wild creatures, raids,
-// and turning the old fixed bases into cells. The job rules are in public/structures.js.
-// While a player is online their creatures live in the browser; once they leave,
-// every creature stays as an idle NPC (server.js) and is looked after here.
-const fs = require('fs');
+// working), toxin glands, walls and spines in the way of wild creatures, and raids.
+// The job rules are in public/structures.js. While a player is online their creatures
+// live in the browser; once they leave, every creature stays as an idle NPC (people.js)
+// and is looked after here.
 const Structures = require('./public/structures');
 const Biomes = require('./public/biomes');
 const Terrain = require('./public/terrain');
+const { saves } = require('./db');
 
 const RAID_GRACE = 8 * 60000;           // A new colony is left alone for a while
 const RAID_GAP = 10 * 60000, RAID_VARIES = 5 * 60000;
@@ -18,31 +18,29 @@ const FARM_PER_SECOND = 0.03;           // A farming bacterium's food, as in the
 const BACTERIA_HOLDS = 30;
 
 module.exports = function createColonies(ctx) {
-  const { io, file } = ctx;
-  let state = { at: Date.now(), away: {}, nextRaid: {}, grants: {} };
-  try {
-    state = { ...state, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
-  } catch (error) {
-    if (error.code !== 'ENOENT') console.error('Could not read colonies file:', error.message);
-  }
+  const { io } = ctx;
+  // at: when the server last ran. away: what happened to whom since they left. nextRaid: owner → when
+  const state = { at: Date.now(), away: {}, nextRaid: {}, ...saves.get('work', '*') };
   function save() {
     state.at = Date.now();
-    try {
-      fs.writeFileSync(file + '.new', JSON.stringify(state));
-      fs.renameSync(file + '.new', file);
-    } catch (error) {
-      console.error('Could not save colonies file:', error.message);
-    }
+    saves.put('work', '*', state);
   }
   setInterval(save, 15000);
-  process.on('exit', save);
+  function forget(owner) {
+    delete state.away[owner];
+    delete state.nextRaid[owner];
+  }
+  function rename(from, to) {
+    for (const part of [state.away, state.nextRaid]) if (Object.hasOwn(part, from)) part[to] = part[from];
+    forget(from);
+    for (const [id, owner] of raids) if (owner === from) raids.set(id, to);
+  }
 
   const raids = new Map();   // raider id → owner
   const shotAt = new Map();  // gland id → time
 
   // ---------- Who has what ----------
   const creaturesOf = (p) => (p.creatures?.length ? p.creatures : [p]);
-  const onlinePlayer = (owner) => Object.values(ctx.players()).find(p => p.name === owner && !p.isInactive);
   const idleCells = () => Object.values(ctx.npcs()).filter(n => n.isIdlePlayer && n.ownerName);
   function owners() {
     const map = new Map();
@@ -54,8 +52,7 @@ module.exports = function createColonies(ctx) {
     }
     return map;
   }
-  const socketsOf = (owner) => [...io.sockets.sockets.values()].filter(s => ctx.usernameOf(s.id) === owner || ctx.players()[s.id]?.name === owner);
-  const say = (owner, text, kind = 'base') => { for (const s of socketsOf(owner)) s.emit('colonyNews', { text, kind }); };
+  const say = (owner, text, kind = 'base') => ctx.tell(owner, 'colonyNews', { text, kind });
   const awayOf = (owner) => (state.away[owner] ||= { made: {}, lost: {}, raids: 0 });
 
   // Cells of one owner, body by body
@@ -282,40 +279,7 @@ module.exports = function createColonies(ctx) {
       }
     }
     if (seconds > 60) console.log(`Colonies caught up on ${Math.round(seconds / 60)} minutes`);
-    convertOldBases();
     save();
-  }
-
-  // ---------- Old bases become cells ----------
-  // Once: the tank becomes a storage cell, settled creatures come back with the matching job,
-  // and what was built from food alone goes back as food into the store
-  function convertOldBases() {
-    if (!ctx.basesFile || !fs.existsSync(ctx.basesFile)) return;
-    let bases = {};
-    try { bases = JSON.parse(fs.readFileSync(ctx.basesFile, 'utf8')); } catch (error) { console.error('Could not read old bases:', error.message); return; }
-    const JOB_FOR = { mito: 'power', ribo: 'ribo', gland: 'gland' };
-    const REFUND = { wall: 2, gate: 4, spikes: 4, algae: 5, tube: 1 };
-    for (const base of Object.values(bases)) {
-      if (!base.owner || base.owner.startsWith('guest:')) continue;
-      const tank = base.parts?.['0,0'] || { inv: {} };
-      const items = Object.fromEntries(Object.entries(tank.inv || {}).filter(([k, n]) => k !== 'food' && k !== 'atp' && n > 0));
-      let food = tank.inv?.food || 0;
-      const grants = [];
-      for (const part of Object.values(base.parts || {})) {
-        if (part.kind === 'tank') continue;
-        if (REFUND[part.kind]) { food += REFUND[part.kind]; continue; }
-        if (!part.creature) continue;
-        const c = { ...part.creature, body: null, items: { ...(part.creature.items || {}), ...(part.kind === 'ribo' ? part.inv : {}) } };
-        delete c.items.atp; delete c.items.food;
-        if (JOB_FOR[part.kind]) Object.assign(c, { job: JOB_FOR[part.kind], atp: part.inv?.atp || 0 });
-        if (part.kind === 'farm') c.isFarming = true;
-        grants.push(c);
-      }
-      grants.unshift({ type: 'cell', job: 'storage', food: Math.min(Structures.STORAGE.plankton, food), atp: Math.min(Structures.STORAGE.atp, tank.inv?.atp || 0), items });
-      state.grants[base.owner] = (state.grants[base.owner] || []).concat(grants);
-    }
-    fs.renameSync(ctx.basesFile, ctx.basesFile + '.converted');
-    console.log(`Turned ${Object.keys(bases).length} old bases into cells`);
   }
 
   // ---------- What players do ----------
@@ -330,22 +294,14 @@ module.exports = function createColonies(ctx) {
       if (Date.now() - (shotAt.get(gland.id) || 0) < Structures.GLAND_COOLDOWN * 0.8) return;
       shoot({ id: gland.id, x: data.x, y: data.y }, foe, p.id);
     });
-    // Cells owed from an old base
-    socket.on('colonyHello', () => {
-      const owner = ctx.usernameOf(socket.id), list = owner && state.grants[owner];
-      if (!list?.length) return;
-      delete state.grants[owner];
-      save();
-      socket.emit('colonyGrant', list);
-      say(owner, 'Your base is made of cells now', 'level');
-    });
-    // Cheats, like /event: a raid right now
-    socket.on('raidMe', () => {
-      const owner = ctx.usernameOf(socket.id) || ctx.players()[socket.id]?.name, colony = owner && owners().get(owner);
-      if (colony?.cells.length) startRaid(owner, colony.cells);
-    });
   }
   const isFoeOrWild = (n) => !n.isIdlePlayer && n.variant !== 'golden' && n.health > 0;
 
-  return { register, stepRaider, block, catchUp, save, owners, resolveRaid, workAway }; // The last three for tests
+  // A cheat: a raid right now
+  function raid(owner) {
+    const colony = owners().get(owner);
+    if (colony?.cells.length) startRaid(owner, colony.cells);
+  }
+
+  return { register, stepRaider, block, catchUp, save, rename, forget, raid, owners, resolveRaid, workAway }; // The last three for tests
 };

@@ -3,6 +3,7 @@ const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 const statusEl = document.getElementById('status');
 const chatInput = document.getElementById('chatInput');
+if (innerWidth <= 800) chatInput.placeholder = 'Chat';
 const chatDisplay = document.getElementById('chatDisplay');
 const selectionMenu = document.getElementById('selectionMenu');
 const deathScreen = document.getElementById('deathScreen');
@@ -19,18 +20,7 @@ const creatureList = document.getElementById('creatureList');
 const upgradeMenu = document.getElementById('upgradeMenu');
 const upgradeCloseBtn = document.getElementById('upgradeCloseBtn');
 
-// ===== Authentication System =====
-const loginModal = document.getElementById('loginModal');
-const loginBtn = document.getElementById('loginBtn');
-const loginCloseBtn = document.getElementById('loginCloseBtn');
 const testModeBtn = document.getElementById('testModeBtn');
-const userStatus = document.getElementById('userStatus');
-const tabLogin = document.getElementById('tabLogin');
-const tabRegister = document.getElementById('tabRegister');
-const loginForm = document.getElementById('loginForm');
-const registerForm = document.getElementById('registerForm');
-const loginError = document.getElementById('loginError');
-const registerError = document.getElementById('registerError');
 
 // ===== Hibernation Menu =====
 const hibernationMenu = document.getElementById('hibernationMenu');
@@ -38,334 +28,6 @@ const hibernationTimeLeft = document.getElementById('hibernationTimeLeft');
 const hibernationTadpole = document.getElementById('hibernationTadpole');
 const hibernationBacteria = document.getElementById('hibernationBacteria');
 const hibernationCancelBtn = document.getElementById('hibernationCancelBtn');
-
-let currentUser = null;
-let lastSaveTime = 0;
-const SAVE_INTERVAL = 30000; // Save every 30 seconds
-let sessionCheckComplete = false; // Flag to track if session check is done
-
-// Check session on load
-async function checkSession() {
-  try {
-    const response = await fetch('/api/auth/session');
-    const data = await response.json();
-    if (data.loggedIn) {
-      currentUser = data.user;
-      // IMPORTANT: Clean up any NPCs that belong to this user that were added
-      // before we knew who the user was (race condition fix)
-      cleanupOwnIdleNpcs();
-      updateUserUI();
-      if (data.progress?.creature_data) {
-        loadProgressFromServer(data.progress);
-      }
-    }
-  } catch (error) {
-    console.error('Session check failed:', error);
-  } finally {
-    sessionCheckComplete = true;
-  }
-}
-
-// Clean up any idle NPCs that belong to the current user
-function cleanupOwnIdleNpcs() {
-  if (!currentUser) return;
-  const username = currentUser.username;
-  let removed = 0;
-  for (let npcId in npcs) {
-    const npc = npcs[npcId];
-    if (npc.isIdlePlayer && (npc.name === username || npc.ownerName === username)) {
-      console.log(`[CLEANUP] Removing own idle NPC: ${npcId}`);
-      delete npcs[npcId];
-      removed++;
-    }
-  }
-  if (removed > 0) {
-    console.log(`[CLEANUP] Removed ${removed} own idle NPCs`);
-  }
-}
-
-// Update UI based on login state
-function updateUserUI(isNewRegistration = false) {
-  if (currentUser) {
-    userStatus.innerHTML = `
-      <div class="user-info">
-        <span class="username">${currentUser.username}</span>
-        <button class="logout-btn" id="logoutBtn">Logout</button>
-      </div>
-    `;
-    document.getElementById('logoutBtn').addEventListener('click', logout);
-    // Update all creatures to use the username
-    if (typeof myTadpoles !== 'undefined') {
-      myTadpoles.forEach(tad => {
-        tad.name = currentUser.username;
-      });
-    }
-    // Emit to server (pass isNewRegistration to prevent restoring stale idle NPCs)
-    if (typeof socket !== 'undefined' && socket.connected) {
-      socket.emit('setName', { name: currentUser.username, isNewRegistration });
-    }
-  } else {
-    userStatus.innerHTML = '<button id="loginBtn" class="auth-btn">Login</button>';
-    document.getElementById('loginBtn').addEventListener('click', () => {
-      loginModal.classList.remove('hidden');
-    });
-  }
-}
-
-// Login
-async function login(email, password) {
-  try {
-    loginError.textContent = '';
-    const response = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
-    });
-    const data = await response.json();
-    if (data.success) {
-      currentUser = data.user;
-      loginModal.classList.add('hidden');
-      updateUserUI();
-      if (data.progress?.creature_data) {
-        loadProgressFromServer(data.progress);
-      }
-    } else {
-      loginError.textContent = data.error || 'Login failed';
-    }
-  } catch (error) {
-    console.error('Login error:', error);
-    loginError.textContent = 'Connection error. Please try again.';
-  }
-}
-
-// Register
-async function register(username, email, password) {
-  try {
-    registerError.textContent = '';
-    const response = await fetch('/api/auth/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, email, password })
-    });
-    const data = await response.json();
-    if (data.success) {
-      currentUser = data.user;
-      loginModal.classList.add('hidden');
-      updateUserUI(true); // true = new registration, don't restore old idle NPCs
-    } else {
-      registerError.textContent = data.error || 'Registration failed';
-    }
-  } catch (error) {
-    console.error('Register error:', error);
-    registerError.textContent = 'Connection error. Please try again.';
-  }
-}
-
-// Logout
-async function logout() {
-  try {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    currentUser = null;
-    // Reload the page to start fresh as an anonymous player
-    window.location.reload();
-  } catch (error) {
-    console.error('Logout error:', error);
-  }
-}
-
-// Clear progress on death (so player starts fresh as tadpole)
-async function clearProgressOnDeath() {
-  resetColony();
-  if (!currentUser) return;
-
-  try {
-    await fetch('/api/auth/clear-progress', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' }
-    });
-    console.log('Progress cleared - will start as tadpole on next login');
-  } catch (error) {
-    console.error('Clear progress error:', error);
-  }
-}
-
-// Save progress to server
-async function saveProgressToServer() {
-  if (!currentUser) return;
-
-  const now = Date.now();
-  if (now - lastSaveTime < SAVE_INTERVAL) return; // Rate limit saves
-  lastSaveTime = now;
-
-  try {
-    // Prepare creature data
-    const creatures = myTadpoles.map(tad => ({
-      type: tad.type,
-      name: tad.name,
-      // Position
-      x: tad.x,
-      y: tad.y,
-      angle: tad.angle || 0,
-      // Stats
-      health: tad.health,
-      food: tad.food,
-      // Tadpole upgrades
-      healthLevel: tad.healthLevel || 0,
-      strengthLevel: tad.strengthLevel || 0,
-      perks: tad.perks || [],
-      body: tad.body || null,
-      lines: tad.lines || [],
-      group: tad.group || null,
-      items: tad.items || {},
-      capacityLevel: tad.capacityLevel || 0,
-      maxHealthBonus: tad.maxHealthBonus || 0,
-      strengthBonus: tad.strengthBonus || 0,
-      // Cell upgrades
-      cellHealthLevel: tad.cellHealthLevel || 0,
-      cellStrengthLevel: tad.cellStrengthLevel || 0,
-      cellCapacityLevel: tad.cellCapacityLevel || 0,
-      cellSpeedLevel: tad.cellSpeedLevel || 0,
-      hasCellTail: tad.hasCellTail || false,
-      job: tad.job || null,
-      atp: tad.atp || 0,
-      hasProtector: tad.hasProtector || false,
-      hasSword: tad.hasSword || false,
-      canHibernate: tad.canHibernate || false,
-      // Bacteria-specific
-      isFarming: tad.isFarming || false
-    }));
-
-    // Calculate highest evolution
-    let highestEvolution = 'tadpole';
-    for (const c of creatures) {
-      if (c.type === 'cell') {
-        highestEvolution = 'cell';
-        break;
-      }
-      if (c.type === 'bacteria') {
-        highestEvolution = 'bacteria';
-        // Don't break - cell is considered higher evolution than bacteria
-      }
-    }
-
-    await fetch('/api/auth/save-progress', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        creatures,
-        stats: {
-          totalFoodCollected: totalFoodCollected || 0,
-          totalKills: totalKills || 0,
-          totalDeaths: totalDeaths || 0,
-          highestEvolution
-        }
-      })
-    });
-    // Progress saved silently - continuous auto-save makes notification unnecessary
-  } catch (error) {
-    console.error('Save progress error:', error);
-  }
-}
-
-// Load progress from server (silently loads when logged in)
-function loadProgressFromServer(progress) {
-  if (!progress || !progress.creature_data || progress.creature_data.length === 0) return;
-  if (isSecondaryWindow) return; // It shows the creatures of the first window
-
-  // Clear current creatures
-  myTadpoles = [];
-  selectedTadpoles.clear();
-
-  // Recreate creatures from saved data
-  progress.creature_data.forEach((savedTad, index) => {
-    // Validate position - use saved value only if it's a valid finite number (not null/undefined/NaN)
-    const isValidX = typeof savedTad.x === 'number' && isFinite(savedTad.x);
-    const isValidY = typeof savedTad.y === 'number' && isFinite(savedTad.y);
-    const startX = isValidX ? savedTad.x : (Math.random() - 0.5) * 500;
-    const startY = isValidY ? savedTad.y : (Math.random() - 0.5) * 500;
-    if (!isValidX || !isValidY) {
-      console.warn(`Creature ${index} had invalid position (${savedTad.x}, ${savedTad.y}), using random: (${startX}, ${startY})`);
-    }
-    // Determine color and radius based on type
-    let color = '#FFFFFF';
-    let radius = TADPOLE_RADIUS;
-    let defaultHealth = MAX_HEALTH;
-    if (savedTad.type === 'cell') {
-      color = '#4a5f7f';
-      radius = CELL_RADIUS;
-      defaultHealth = CELL_MAX_HEALTH;
-    } else if (savedTad.type === 'bacteria') {
-      color = '#7fbf7f';
-      radius = BACTERIA_RADIUS;
-      defaultHealth = BACTERIA_MAX_HEALTH;
-    }
-
-    const tad = {
-      id: `saved_${Date.now()}_${index}`,
-      // Restore exact position, or random if not saved
-      x: startX,
-      y: startY,
-      renderX: startX,
-      renderY: startY,
-      vx: 0,
-      vy: 0,
-      color: color,
-      radius: radius,
-      name: savedTad.name || currentUser.username,
-      type: savedTad.type || 'tadpole',
-      health: savedTad.health || defaultHealth,
-      maxHealth: defaultHealth,
-      food: savedTad.food || 0,
-      angle: savedTad.angle !== undefined ? savedTad.angle : Math.random() * Math.PI * 2,
-      wiggleOffset: Math.random() * Math.PI * 2,
-      lastHit: 0,
-      lastAttack: 0,
-      // Tadpole upgrades
-      healthLevel: savedTad.healthLevel || 0,
-      strengthLevel: savedTad.strengthLevel || 0,
-      perks: savedTad.perks || [],
-      body: savedTad.body || null,
-      lines: savedTad.lines || [],
-      group: savedTad.group || null,
-      items: savedItems(savedTad),
-      capacityLevel: savedTad.capacityLevel || 0,
-      maxHealthBonus: savedTad.maxHealthBonus || 0,
-      strengthBonus: savedTad.strengthBonus || 0,
-      // Cell upgrades
-      cellHealthLevel: savedTad.cellHealthLevel || 0,
-      cellStrengthLevel: savedTad.cellStrengthLevel || 0,
-      cellCapacityLevel: savedTad.cellCapacityLevel || 0,
-      cellSpeedLevel: savedTad.cellSpeedLevel || 0,
-      hasCellTail: savedTad.hasCellTail || false,
-      job: savedTad.job || null,
-      atp: savedTad.atp || 0,
-      hasProtector: savedTad.hasProtector || false,
-      hasSword: savedTad.hasSword || false,
-      canHibernate: savedTad.canHibernate || false,
-      // Bacteria-specific
-      isFarming: savedTad.isFarming || false
-    };
-
-    // Initialize type-specific properties
-    if (tad.type === 'tadpole') {
-      initializeTadpole(tad);
-    }
-
-    myTadpoles.push(tad);
-    if (index === 0) {
-      selectedTadpoles.add(tad.id);
-    }
-  });
-
-  // Older saves: whoever supported another is now in a group with it
-  progress.creature_data.forEach((saved, i) => {
-    if (!saved.supportMode || !myTadpoles[saved.supportLeaderIndex]) return;
-    myTadpoles[i].group = myTadpoles[saved.supportLeaderIndex].group ||= `g${saved.supportLeaderIndex}`;
-  });
-
-  updateSelectionCount();
-}
-
 
 // Flash a button to indicate an action can't be performed
 function flashButton(button) {
@@ -403,124 +65,6 @@ function flashButton(button) {
     flashCount++;
   }, 100);
 }
-
-// Stats tracking
-let totalFoodCollected = 0;
-let totalKills = 0;
-let totalDeaths = 0;
-
-// Login modal event listeners
-loginBtn?.addEventListener('click', () => {
-  loginModal.classList.remove('hidden');
-});
-
-loginCloseBtn?.addEventListener('click', () => {
-  loginModal.classList.add('hidden');
-});
-
-tabLogin?.addEventListener('click', () => {
-  tabLogin.classList.add('active');
-  tabRegister.classList.remove('active');
-  loginForm.classList.remove('hidden');
-  registerForm.classList.add('hidden');
-  loginError.textContent = '';
-});
-
-tabRegister?.addEventListener('click', () => {
-  tabRegister.classList.add('active');
-  tabLogin.classList.remove('active');
-  registerForm.classList.remove('hidden');
-  loginForm.classList.add('hidden');
-  registerError.textContent = '';
-});
-
-loginForm?.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const email = document.getElementById('loginEmail').value;
-  const password = document.getElementById('loginPassword').value;
-  login(email, password);
-});
-
-registerForm?.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const username = document.getElementById('registerUsername').value;
-  const email = document.getElementById('registerEmail').value;
-  const password = document.getElementById('registerPassword').value;
-  const confirm = document.getElementById('registerConfirm').value;
-
-  if (password !== confirm) {
-    registerError.textContent = 'Passwords do not match';
-    return;
-  }
-  register(username, email, password);
-});
-
-// Close modal on background click
-loginModal?.addEventListener('click', (e) => {
-  if (e.target === loginModal) {
-    loginModal.classList.add('hidden');
-  }
-});
-
-// Auto-save periodically when logged in
-setInterval(() => {
-  if (currentUser && myTadpoles.length > 0) {
-    saveProgressToServer();
-  }
-}, SAVE_INTERVAL);
-
-// Sync creatures to server - call this immediately when creatures change
-function syncCreaturesToServer() {
-  if (myTadpoles.length > 0 && socket && socket.connected) {
-    const creatures = myTadpoles.map(tad => ({
-      id: tad.id,
-      type: tad.type,
-      name: tad.name,
-      x: tad.x,
-      y: tad.y,
-      angle: tad.angle || 0,
-      act: Cells.report(tad),
-      health: tad.health,
-      maxHealth: tad.maxHealth || (tad.type === 'cell' ? CELL_MAX_HEALTH : MAX_HEALTH),
-      food: tad.food,
-      radius: tad.radius,
-      healthLevel: tad.healthLevel || 0,
-      strengthLevel: tad.strengthLevel || 0,
-      perks: tad.perks || [],
-      body: tad.body || null,
-      lines: tad.lines || [],
-      group: tad.group || null,
-      items: tad.items || {},
-      capacityLevel: tad.capacityLevel || 0,
-      maxHealthBonus: tad.maxHealthBonus || 0,
-      strengthBonus: tad.strengthBonus || 0,
-      cellHealthLevel: tad.cellHealthLevel || 0,
-      cellStrengthLevel: tad.cellStrengthLevel || 0,
-      cellCapacityLevel: tad.cellCapacityLevel || 0,
-      cellSpeedLevel: tad.cellSpeedLevel || 0,
-      cellSpeedBonus: tad.cellSpeedBonus || 0,
-      cellStrengthBonus: tad.cellStrengthBonus || 0,
-      cellMaxHealthBonus: tad.cellMaxHealthBonus || 0,
-      hasProtector: tad.hasProtector || false,
-      hasSword: tad.hasSword || false,
-      hasCellTail: tad.hasCellTail || false,
-      job: tad.job || null,
-      atp: tad.atp || 0,
-      canHibernate: tad.canHibernate || false,
-      isFarming: tad.isFarming || false
-    }));
-    socket.emit('syncCreatures', { creatures });
-  }
-}
-
-// Periodic sync of creature state to server
-// This ensures server has recent state even if page closes abruptly
-setInterval(syncCreaturesToServer, 3000);
-
-// Check session on page load
-checkSession();
-
-// ===== End Authentication System =====
 
 // ===== Hibernation Menu System =====
 const sleepingCell = () => myTadpoles.find(t => t.isHibernating && selectedTadpoles.has(t.id));
@@ -952,21 +496,14 @@ resizeCanvas();
 Sea.init();
 window.addEventListener('resize', resizeCanvas);
 
-// Socket.IO connection
-const socket = io();
-
 // Game state
-let myId = null;
 let myTadpoles = []; // Array of tadpoles the player controls
-let players = {}; // Other players
 let npcs = {}; // NPC tadpoles
 let keys = {};
 let food = {};
 let selectedTadpoles = new Set(); // Set of selected tadpole IDs
 let isDead = false;
 let testMode = false; // Cheat mode: infinite food, NPCs ignore you
-let isSecondaryWindow = false; // True if this is a secondary window for same user (view-only)
-let playedOn = null; // The connection this page last played on
 let particles = []; // Ambient floating particles
 let damageTexts = []; // Array of damage text instances
 let vanishingFood = []; // Food items that are fading out
@@ -1107,709 +644,19 @@ function updateStatsDisplay() {
   renderCreatureList();
 }
 
-// Socket event handlers
-socket.on('connect', () => {
-  statusEl.textContent = 'Connected';
-  statusEl.className = 'connected';
-});
-
-socket.on('disconnect', () => {
-  statusEl.textContent = 'Disconnected';
-  statusEl.className = 'disconnected';
-});
-
-// The window that played was closed: start this one again, as the one that plays
-socket.on('primaryChanged', ({ newPrimaryId }) => {
-  if (isSecondaryWindow && newPrimaryId === socket.id) location.reload();
-});
-
-// Restore explored regions when logging in
-socket.on('restoreExploredRegions', (data) => {
-  if (data.regions && Array.isArray(data.regions)) {
-    console.log(`[MAP] Restoring ${data.regions.length} explored regions from server`);
-    data.regions.forEach(region => exploredRegions.add(region));
-    console.log(`[MAP] Total explored regions now: ${exploredRegions.size}`);
-  }
-});
-
-// Restore position from idle NPC when reconnecting
-socket.on('restorePosition', (data) => {
-  console.log(`Restoring position from idle NPC: (${data.x}, ${data.y})`);
-  if (myTadpoles.length > 0) {
-    myTadpoles.forEach(tad => {
-      tad.x = data.x;
-      tad.y = data.y;
-      tad.renderX = data.x;
-      tad.renderY = data.y;
-      tad.vx = 0;
-      tad.vy = 0;
-      // Restore protector state from idle NPC
-      if (data.hasProtector !== undefined) {
-        tad.hasProtector = data.hasProtector;
-      }
-    });
-  }
-});
-
-// Restore all creatures from idle NPCs when reconnecting
-socket.on('restoreCreatures', (data) => {
-  console.log(`Restoring ${data.creatures.length} creatures from idle NPCs`);
-
-  // Clear current creatures and rebuild from restored data
+// The run is over: every creature is gone. The colony keeps its tree
+function showDeath(title = 'You Died', text = '') {
+  isDead = true;
   myTadpoles = [];
   selectedTadpoles.clear();
-
-  data.creatures.forEach((creature, index) => {
-    // Determine type-specific defaults
-    let defaultColor = '#FFFFFF';
-    let defaultRadius = TADPOLE_RADIUS;
-    let defaultHealth = MAX_HEALTH;
-    if (creature.type === 'cell') {
-      defaultColor = '#4a5f7f';
-      defaultRadius = CELL_RADIUS;
-      defaultHealth = CELL_MAX_HEALTH;
-    } else if (creature.type === 'bacteria') {
-      defaultColor = '#7fbf7f';
-      defaultRadius = BACTERIA_RADIUS;
-      defaultHealth = BACTERIA_MAX_HEALTH;
-    }
-
-    // Validate position (typeof check needed because isFinite(null) returns true)
-    const isValidX = typeof creature.x === 'number' && isFinite(creature.x);
-    const isValidY = typeof creature.y === 'number' && isFinite(creature.y);
-    const validX = isValidX ? creature.x : (Math.random() - 0.5) * 500;
-    const validY = isValidY ? creature.y : (Math.random() - 0.5) * 500;
-    if (!isValidX || !isValidY) {
-      console.warn(`Restored creature ${index} had invalid position, using random`);
-    }
-
-    const tad = {
-      id: creature.id || `restored_${Date.now()}_${index}`,
-      x: validX,
-      y: validY,
-      renderX: validX,
-      renderY: validY,
-      vx: 0,
-      vy: 0,
-      color: defaultColor,
-      radius: creature.radius || defaultRadius,
-      name: currentUser ? currentUser.username : creature.name,
-      type: creature.type || 'tadpole',
-      health: creature.health || defaultHealth,
-      maxHealth: creature.maxHealth || defaultHealth,
-      food: creature.food || 0,
-      angle: creature.angle || 0,
-      wiggleOffset: Math.random() * Math.PI * 2,
-      lastHit: 0,
-      lastAttack: 0,
-      // Tadpole upgrades
-      healthLevel: creature.healthLevel || 0,
-      strengthLevel: creature.strengthLevel || 0,
-      perks: creature.perks || [],
-      body: creature.body || null,
-      lines: creature.lines || [],
-      group: creature.group || null,
-      items: savedItems(creature),
-      capacityLevel: creature.capacityLevel || 0,
-      maxHealthBonus: creature.maxHealthBonus || 0,
-      strengthBonus: creature.strengthBonus || 0,
-      // Cell upgrades
-      cellHealthLevel: creature.cellHealthLevel || 0,
-      cellStrengthLevel: creature.cellStrengthLevel || 0,
-      cellCapacityLevel: creature.cellCapacityLevel || 0,
-      cellSpeedLevel: creature.cellSpeedLevel || 0,
-      cellSpeedBonus: creature.cellSpeedBonus || 0,
-      cellStrengthBonus: creature.cellStrengthBonus || 0,
-      hasProtector: creature.hasProtector || false,
-      hasSword: creature.hasSword || false,
-      hasCellTail: creature.hasCellTail || false,
-      job: creature.job || null,
-      atp: creature.atp || 0,
-      canHibernate: creature.canHibernate || false,
-      // Bacteria-specific
-      isFarming: creature.isFarming || false
-    };
-
-    // Initialize type-specific properties
-    if (tad.type === 'tadpole') {
-      initializeTadpole(tad);
-    } else if (tad.type === 'cell') {
-      tad.wiggleOffset = Math.random() * Math.PI * 2;
-      if (tad.hasCellTail) {
-        initializeCellTail(tad);
-      }
-    }
-
-    myTadpoles.push(tad);
-    if (index === 0) {
-      selectedTadpoles.add(tad.id);
-    }
-  });
-
-  // Initialize particles around first creature
-  if (myTadpoles.length > 0) {
-    initializeParticles(myTadpoles[0].x, myTadpoles[0].y);
-  }
-
+  resetColony();
+  document.getElementById('deathTitle').textContent = title;
+  document.getElementById('deathText').textContent = text;
+  deathScreen.classList.remove('hidden');
   updateSelectionCount();
-  console.log(`Restored ${myTadpoles.length} creatures`);
-});
-
-socket.on('init', async (data) => {
-  myId = data.id;
-
-  // Check if user died while inactive FIRST - before any other logic
-  if (data.diedWhileInactive) {
-    console.log('You died while inactive (before reconnecting)');
-    isDead = true;
-    myTadpoles = [];
-    selectedTadpoles.clear();
-
-    // Clear saved progress so player starts fresh as tadpole
-    clearProgressOnDeath();
-
-    // Update death screen message
-    const deathTitle = deathScreen.querySelector('h1');
-    if (deathTitle) {
-      deathTitle.textContent = 'You Died While Inactive';
-    }
-    deathScreen.classList.remove('hidden');
-    return; // Don't initialize anything else
-  }
-
-  // Wait for session check to complete (with timeout)
-  let waitCount = 0;
-  while (!sessionCheckComplete && waitCount < 50) {
-    await new Promise(resolve => setTimeout(resolve, 50));
-    waitCount++;
-  }
-
-  // If server sent restored creatures from idle NPCs, use those
-  if (data.restoredCreatures && data.restoredCreatures.length > 0) {
-    console.log(`Restoring ${data.restoredCreatures.length} creatures from server (idle NPCs)`);
-
-    // Clear current creatures and rebuild from restored data
-    myTadpoles = [];
-    selectedTadpoles.clear();
-
-    data.restoredCreatures.forEach((creature, index) => {
-      // Determine type-specific defaults
-      let defaultColor = '#FFFFFF';
-      let defaultRadius = TADPOLE_RADIUS;
-      let defaultHealth = MAX_HEALTH;
-      if (creature.type === 'cell') {
-        defaultColor = '#4a5f7f';
-        defaultRadius = CELL_RADIUS;
-        defaultHealth = CELL_MAX_HEALTH;
-      } else if (creature.type === 'bacteria') {
-        defaultColor = '#7fbf7f';
-        defaultRadius = BACTERIA_RADIUS;
-        defaultHealth = BACTERIA_MAX_HEALTH;
-      }
-
-      // Validate position (typeof check needed because isFinite(null) returns true)
-      const isValidX = typeof creature.x === 'number' && isFinite(creature.x);
-      const isValidY = typeof creature.y === 'number' && isFinite(creature.y);
-      const validX = isValidX ? creature.x : (Math.random() - 0.5) * 500;
-      const validY = isValidY ? creature.y : (Math.random() - 0.5) * 500;
-      if (!isValidX || !isValidY) {
-        console.warn(`Init creature ${index} had invalid position, using random`);
-      }
-
-      const tad = {
-        id: creature.id || `creature_${index}`,
-        x: validX,
-        y: validY,
-        renderX: validX,
-        renderY: validY,
-        vx: 0,
-        vy: 0,
-        color: defaultColor,
-        radius: creature.radius || defaultRadius,
-        health: creature.health || defaultHealth,
-        maxHealth: creature.maxHealth || defaultHealth,
-        food: creature.food || 0,
-        angle: creature.angle || 0,
-        type: creature.type || 'tadpole',
-        lastHit: 0,
-        lastAttack: 0,
-        name: currentUser?.username || data.player.name || 'Player',
-        // Tadpole upgrades
-        healthLevel: creature.healthLevel || 0,
-        strengthLevel: creature.strengthLevel || 0,
-        perks: creature.perks || [],
-        body: creature.body || null,
-        lines: creature.lines || [],
-        group: creature.group || null,
-        items: savedItems(creature),
-        capacityLevel: creature.capacityLevel || 0,
-        maxHealthBonus: creature.maxHealthBonus || 0,
-        strengthBonus: creature.strengthBonus || 0,
-        // Cell upgrades
-        cellHealthLevel: creature.cellHealthLevel || 0,
-        cellStrengthLevel: creature.cellStrengthLevel || 0,
-        cellCapacityLevel: creature.cellCapacityLevel || 0,
-        cellSpeedLevel: creature.cellSpeedLevel || 0,
-        cellSpeedBonus: creature.cellSpeedBonus || 0,
-        cellStrengthBonus: creature.cellStrengthBonus || 0,
-        cellMaxHealthBonus: creature.cellMaxHealthBonus || 0,
-        hasProtector: creature.hasProtector || false,
-        hasSword: creature.hasSword || false,
-        hasCellTail: creature.hasCellTail || false,
-        job: creature.job || null,
-        atp: creature.atp || 0,
-        canHibernate: creature.canHibernate || false,
-        // Bacteria-specific
-        isFarming: creature.isFarming || false
-      };
-
-      // Initialize type-specific properties
-      if (tad.type === 'tadpole') {
-        initializeTadpole(tad);
-      } else if (tad.type === 'cell') {
-        tad.wiggleOffset = Math.random() * Math.PI * 2;
-        if (tad.hasCellTail) {
-          initializeCellTail(tad);
-        }
-      }
-
-      myTadpoles.push(tad);
-      if (index === 0) {
-        selectedTadpoles.add(tad.id);
-      }
-    });
-
-    // Initialize particles around first creature
-    if (myTadpoles.length > 0) {
-      initializeParticles(myTadpoles[0].x, myTadpoles[0].y);
-    }
-
-    // Clear movement target so creatures stay still
-    moveTarget = null;
-
-    updateSelectionCount();
-    console.log(`Restored ${myTadpoles.length} creatures from idle NPCs`);
-
-    // Still need to call setName to update server tracking
-    if (currentUser && !data.isSecondary) {
-      socket.emit('setName', currentUser.username);
-    }
-    return;
-  }
-
-  // Another window plays these creatures, so this one only watches. Unless it has just lost its connection: then that other window is itself
-  const watching = data.isSecondary && (!playedOn || playedOn === socket.id);
-  if (!watching) playedOn = socket.id;
-
-  // If we already have creatures loaded from saved progress, don't overwrite them
-  if (myTadpoles.length > 0 && !watching) {
-    console.log('Keeping loaded creatures, skipping default spawn');
-
-    // Use username if logged in (but only call setName for primary windows)
-    if (currentUser) {
-      myTadpoles.forEach(tad => {
-        tad.name = currentUser.username;
-      });
-      // Only call setName for primary windows - secondary windows are already handled by server
-      if (!data.isSecondary) {
-        socket.emit('setName', currentUser.username);
-      }
-    }
-
-    // Initialize particles around first creature
-    const firstTad = myTadpoles[0];
-    initializeParticles(firstTad.x, firstTad.y);
-
-    // Initialize tails and ensure zero velocity for loaded creatures
-    myTadpoles.forEach(tad => {
-      // Start stationary
-      tad.vx = 0;
-      tad.vy = 0;
-
-      if (tad.type === 'tadpole') {
-        initializeTadpole(tad);
-      } else if (tad.type === 'cell') {
-        tad.angle = tad.angle || 0;
-        tad.wiggleOffset = tad.wiggleOffset || Math.random() * Math.PI * 2;
-        if (tad.hasCellTail) {
-          initializeCellTail(tad);
-        }
-      }
-    });
-
-    // Clear movement target so creatures stay still
-    moveTarget = null;
-
-    // Select the first creature
-    selectedTadpoles.clear();
-    selectedTadpoles.add(firstTad.id);
-    updateSelectionCount();
-    return;
-  }
-
-  const player = data.player;
-  player.renderX = player.x;
-  player.renderY = player.y;
-  player.vx = 0; // Start stationary
-  player.vy = 0;
-  player.health = player.health || MAX_HEALTH;
-  player.lastHit = 0;
-  player.lastAttack = 0;
-  player.type = player.type || 'tadpole';
-  player.food = player.food || 0;
-  player.radius = player.radius || TADPOLE_RADIUS;
-
-  // Clear any movement target so player stays still
-  moveTarget = null;
-
-  // For secondary windows, server already knows the user - don't call setName
-  // For primary windows, set the name
-  if (!data.isSecondary && currentUser) {
-    player.name = currentUser.username;
-    socket.emit('setName', currentUser.username);
-  } else if (data.isSecondary) {
-    console.log('Secondary window - view only mode (another window controls this tadpole)');
-    isSecondaryWindow = true;
-    // Use the player's name from server data
-    player.name = player.name || currentUser?.username || 'Player';
-
-    // Show visual indicator that this is a secondary (view-only) window
-    const viewOnlyBanner = document.createElement('div');
-    viewOnlyBanner.id = 'view-only-banner';
-    viewOnlyBanner.innerHTML = 'VIEW ONLY - Control from other window';
-    viewOnlyBanner.style.cssText = `
-      position: fixed;
-      top: 10px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: rgba(255, 165, 0, 0.9);
-      color: #000;
-      padding: 8px 16px;
-      border-radius: 4px;
-      font-family: monospace;
-      font-size: 12px;
-      font-weight: bold;
-      z-index: 10000;
-      pointer-events: none;
-    `;
-    document.body.appendChild(viewOnlyBanner);
-  }
-
-  initializeTadpole(player);
-  myTadpoles = [player];
-
-  // Always select the initial tadpole
-  selectedTadpoles.clear();
-  selectedTadpoles.add(player.id);
-  updateSelectionCount();
-
-  // Reinitialize particles and NPCs around the player's spawn position
-  initializeParticles(player.x, player.y);
-
-  // Move NPCs to be around the player's spawn position
-  const npcSpawnRange = 2000;
-  Object.values(npcs).forEach(npc => {
-    const angle = Math.random() * Math.PI * 2;
-    const dist = npcSpawnRange * 0.4 + Math.random() * npcSpawnRange * 0.6;
-    npc.x = player.x + Math.cos(angle) * dist;
-    npc.y = player.y + Math.sin(angle) * dist;
-    npc.renderX = npc.x;
-    npc.renderY = npc.y;
-  });
-
-  // Initialize tutorial for new players
-  tutorialState.startPos = { x: player.x, y: player.y };
-  checkTutorialTriggers();
-});
-
-socket.on('players', (serverPlayers) => {
-  Object.keys(serverPlayers).forEach(id => {
-    if (id !== myId) {
-      const player = serverPlayers[id];
-      player.renderX = player.x;
-      player.renderY = player.y;
-      // Preserve server values, only set defaults if not provided
-      player.health = player.health || MAX_HEALTH;
-      player.maxHealth = player.maxHealth || MAX_HEALTH;
-      player.lastHit = player.lastHit || 0;
-      player.lastAttack = 0;
-      player.type = player.type || 'tadpole';
-      player.color = player.color || '#4a5a6a'; // Dark blue-grey for other players
-      player.creatures = player.creatures || [];
-      initializeTadpole(player);
-      players[id] = player;
-    }
-  });
-});
-
-socket.on('playerJoined', (player) => {
-  // Don't add our own player to the players dict - we control our creatures directly
-  if (player.id === myId) {
-    console.log('Ignoring playerJoined for own player');
-    return;
-  }
-
-  player.renderX = player.x;
-  player.renderY = player.y;
-  // Preserve server values, only set defaults if not provided
-  player.health = player.health || MAX_HEALTH;
-  player.maxHealth = player.maxHealth || MAX_HEALTH;
-  player.lastHit = player.lastHit || 0;
-  player.lastAttack = 0;
-  player.type = player.type || 'tadpole';
-  player.color = player.color || '#4a5a6a'; // Dark blue-grey for other players
-  player.creatures = player.creatures || [];
-  initializeTadpole(player);
-  players[player.id] = player;
-});
-
-socket.on('playerLeft', (id) => {
-  delete players[id];
-  // Also remove from NPCs in case they were idle
-  delete npcs[id];
-});
-
-socket.on('playerIdle', (data) => {
-  const playerId = data.id;
-  const playerData = data.player;
-  const serverCreatures = data.creatures || [];
-
-  // Don't convert own player to NPC
-  if (playerId === myId) return;
-
-  // Remove from players
-  delete players[playerId];
-
-  console.log('Converting idle player to idle NPC:', playerData.name || playerId,
-              `(${serverCreatures.length} creatures from server)`);
-
-  // If server sent creatures array, use those IDs (they'll be synced via npcUpdate)
-  // Otherwise fall back to creating a single NPC
-  if (serverCreatures.length > 0) {
-    // Server will send the NPCs via npcUpdate, so just remove the player
-    // The NPCs will have IDs like ${playerId}_creature_0, ${playerId}_creature_1
-    // Don't create local NPCs here - let npcUpdate handle it to avoid duplicates
-    return;
-  }
-
-  // Fallback: single creature case (no creatures array from server)
-  const wasCell = playerData.type === 'cell';
-  const idleHealth = wasCell ? NPC_CELL_HEALTH : NPC_TADPOLE_HEALTH;
-  const npc = {
-    id: playerId,
-    x: playerData.x,
-    y: playerData.y,
-    vx: 0,
-    vy: 0,
-    renderX: playerData.x,
-    renderY: playerData.y,
-    color: '#a0a0a0',
-    radius: wasCell ? NPC_CELL_RADIUS : NPC_TADPOLE_RADIUS,
-    score: 0,
-    name: playerData.name || '',
-    health: idleHealth,
-    maxHealth: idleHealth,
-    lastHit: 0,
-    lastAttack: 0,
-    type: wasCell ? 'cell' : 'tadpole',
-    moveTarget: null,
-    targetChangeTime: Date.now(),
-    provoked: false,
-    food: playerData.food || 0,
-    isIdlePlayer: true
-  };
-
-  if (wasCell) {
-    npc.angle = playerData.angle || 0;
-    npc.wiggleOffset = playerData.wiggleOffset || Math.random() * Math.PI * 2;
-    npc.tail = null;
-    npc.chaseEnergy = 100;
-    npc.maxChaseEnergy = 100;
-    npc.isTired = false;
-    npc.tiredStartTime = 0;
-  } else {
-    initializeTadpole(npc);
-  }
-
-  npcs[playerId] = npc;
-});
-
-socket.on('playerActive', (data) => {
-  const playerId = data.id;
-
-  // Find and remove ALL NPCs that belong to this player
-  // (both ${playerId} and ${playerId}_creature_*)
-  const playerNpcIds = Object.keys(npcs).filter(npcId =>
-    npcId === playerId || npcId.startsWith(`${playerId}_creature_`)
-  );
-
-  if (playerNpcIds.length > 0) {
-    console.log(`Player ${playerId} became active again, removing ${playerNpcIds.length} NPCs`);
-    playerNpcIds.forEach(npcId => {
-      delete npcs[npcId];
-    });
-  }
-
-  // Server will send playerJoined with the player data, so we don't need to create it here
-});
-
-socket.on('playerMoved', (data) => {
-  // If this is our own player (multi-window: another window moved it), sync to myTadpoles
-  // Only do immediate sync for secondary windows - primary windows control locally
-  if (data.id === myId && isSecondaryWindow && myTadpoles.length > 0) {
-    // Only sync primary creature position from playerMoved
-    // Full creature sync happens via playerStateUpdate
-    const primaryTad = myTadpoles[0];
-    if (primaryTad) {
-      const dx = data.x - primaryTad.x;
-      const dy = data.y - primaryTad.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist > 200) {
-        // Teleport if too far
-        primaryTad.x = data.x;
-        primaryTad.y = data.y;
-        primaryTad.renderX = data.x;
-        primaryTad.renderY = data.y;
-      }
-      primaryTad.vx = data.vx;
-      primaryTad.vy = data.vy;
-    }
-    return;
-  }
-
-  if (players[data.id]) {
-    players[data.id].x = data.x;
-    players[data.id].y = data.y;
-    players[data.id].vx = data.vx;
-    players[data.id].vy = data.vy;
-  }
-});
-
-socket.on('playerUpdated', (player) => {
-  const myTad = myTadpoles.find(t => t.id === player.id);
-  if (myTad) {
-    myTad.name = player.name;
-  } else if (players[player.id]) {
-    players[player.id].name = player.name;
-  }
-});
-
-// A second window shows the same creatures as the first, gliding after their news
-function mirrorCreatures(list) {
-  const name = currentUser?.username, count = myTadpoles.length;
-  myTadpoles = list.map((seen, i) => {
-    let tad = myTadpoles.find(t => t.id === seen.id) || (i === 0 && myTadpoles[0]);
-    if (!tad) {
-      tad = { name, color: { cell: '#4a5f7f', bacteria: '#7fbf7f' }[seen.type] || '#FFFFFF', x: seen.x, y: seen.y, lastHit: 0, lastAttack: 0 };
-      initializeTadpole(tad);
-    }
-    if (selectedTadpoles.delete(tad.id)) selectedTadpoles.add(seen.id);
-    const { x, y } = tad, near = Math.hypot(seen.x - x, seen.y - y) < 200;
-    Object.assign(tad, seen);
-    if (near) Object.assign(tad, { x: x + (seen.x - x) * 0.3, y: y + (seen.y - y) * 0.3 });
-    else Object.assign(tad, { renderX: seen.x, renderY: seen.y });
-    return tad;
-  });
-  if (myTadpoles.length !== count) updateSelectionCount();
 }
 
-// Server authoritative state update - sync all player state continuously
-socket.on('playerStateUpdate', (playerStates) => {
-  for (let playerId in playerStates) {
-    const state = playerStates[playerId];
-
-    // Skip our own player by ID or by username
-    // This prevents seeing a flashing "other player view" of yourself
-    const isOwnById = playerId === myId;
-    const isOwnByName = currentUser && state.name === currentUser.username;
-
-    if (isOwnById || isOwnByName) {
-      // For PRIMARY windows: skip entirely - we're the source of truth
-      if (!isSecondaryWindow) continue;
-
-      if (state.creatures?.length) mirrorCreatures(state.creatures);
-      continue;
-    }
-
-    // IMPORTANT: If this player exists in server state, clean up any orphaned NPCs for them
-    // This prevents the bug where both NPCs and player.creatures exist simultaneously
-    const orphanedNpcIds = Object.keys(npcs).filter(npcId =>
-      npcId === playerId || npcId.startsWith(`${playerId}_creature_`)
-    );
-    if (orphanedNpcIds.length > 0) {
-      console.log(`[SYNC FIX] Cleaning up ${orphanedNpcIds.length} orphaned NPCs for active player ${playerId}`);
-      orphanedNpcIds.forEach(npcId => delete npcs[npcId]);
-    }
-
-    if (players[playerId]) {
-      // Update existing player with server state
-      const p = players[playerId];
-
-      // Store server target position for smooth interpolation
-      // Instead of snapping, we'll smoothly blend towards server position
-      p.serverX = state.x;
-      p.serverY = state.y;
-      p.vx = state.vx;
-      p.vy = state.vy;
-
-      // If this is the first update or player teleported far, snap immediately
-      const dx = state.x - (p.x || state.x);
-      const dy = state.y - (p.y || state.y);
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist > 200 || !p.x) {
-        // Teleport - snap to position
-        p.x = state.x;
-        p.y = state.y;
-        p.renderX = state.x;
-        p.renderY = state.y;
-      }
-      // Otherwise, let interpolateVisuals handle smooth movement
-      p.health = state.health;
-      p.maxHealth = state.maxHealth;
-      p.food = state.food;
-      p.type = state.type;
-      p.radius = state.radius;
-      p.name = state.name;
-      p.color = state.color;
-      p.score = state.score;
-      p.angle = state.angle;
-      p.lastHit = state.lastHit;
-      p.hasProtector = state.hasProtector;
-      p.hasSword = state.hasSword;
-      p.hasCellTail = state.hasCellTail;
-      p.creatures = state.creatures || [];
-      // Debug: log when we receive creatures for other players (rate-limited)
-      if (state.creatures && state.creatures.length > 1) {
-        if (!window._lastSyncInLog || !window._lastSyncInLog[playerId] || Date.now() - window._lastSyncInLog[playerId] > 5000) {
-          console.log(`[SYNC IN] Received ${state.creatures.length} creatures for player ${playerId}:`, state.creatures.map(c => `${c.type}@${Math.round(c.x)},${Math.round(c.y)}`).join(', '));
-          if (!window._lastSyncInLog) window._lastSyncInLog = {};
-          window._lastSyncInLog[playerId] = Date.now();
-        }
-      }
-    } else {
-      // New player we didn't know about - add them
-      players[playerId] = {
-        ...state,
-        renderX: state.x,
-        renderY: state.y
-      };
-      initializeTadpole(players[playerId]);
-    }
-  }
-
-  // Remove players that are no longer in server state
-  for (let playerId in players) {
-    if (playerId !== myId && !playerStates[playerId]) {
-      delete players[playerId];
-    }
-  }
-});
-
 // Food event handlers
-socket.on('food', (serverFood) => {
-  food = serverFood;
-});
-
 socket.on('foodSpawned', (newFood) => {
   if (newFood) {
     newFood.spawnTime = Date.now(); // For spawn animation
@@ -1823,7 +670,7 @@ socket.on('foodSpawned', (newFood) => {
 });
 
 // Is anyone close enough to have eaten it?
-const eaterNear = ({ x, y }) => [...myTadpoles, ...Object.values(npcs), ...Object.values(players), ...Object.values(players).flatMap(p => p.creatures || [])]
+const eaterNear = ({ x, y }) => [...myTadpoles, ...Object.values(npcs), ...Object.values(strangers)]
   .some(c => Math.hypot(c.x - x, c.y - y) < (c.radius || 9) + 60);
 
 socket.on('foodEaten', (data) => {
@@ -1842,152 +689,7 @@ socket.on('foodEaten', (data) => {
   delete food[data.foodId];
 });
 
-socket.on('foodReset', (serverFood) => {
-  // Clear all existing food and set to new sparse food
-  food = serverFood;
-  console.log('Food reset - now extremely sparse');
-});
-
-// NPC handlers - NPCs are now server-authoritative
-socket.on('npcs', (serverNpcs) => {
-  // Initial NPC state from server
-  npcs = {};
-  Object.values(serverNpcs).forEach(npcData => {
-    // Skip the current user's own idle NPCs (they should have been deleted, but just in case)
-    // Check by ID first (more reliable), then by name
-    const isOwnNpcById = myId && (npcData.id === myId || npcData.id.startsWith(`${myId}_creature_`));
-    const isOwnNpcByName = npcData.isIdlePlayer && currentUser &&
-        (npcData.name === currentUser.username || npcData.ownerName === currentUser.username);
-
-    if (isOwnNpcById || isOwnNpcByName) {
-      return;
-    }
-
-    const npc = { ...npcData };
-    npc.renderX = npc.x;
-    npc.renderY = npc.y;
-    // Ensure maxHealth is set for health bar display
-    if (!npc.maxHealth) {
-      npc.maxHealth = npc.type === 'cell' ? NPC_CELL_HEALTH : NPC_TADPOLE_HEALTH;
-    }
-    if (npc.type === 'cell') {
-      npc.angle = 0;
-      npc.wiggleOffset = Math.random() * Math.PI * 2;
-      // Initialize cell tail if this cell has Motor Tail upgrade
-      if (npc.hasCellTail) {
-        initializeCellTail(npc);
-      }
-    } else if (npc.type === 'tadpole') {
-      initializeTadpole(npc);
-    }
-    npcs[npc.id] = npc;
-  });
-  console.log(`Received ${Object.keys(npcs).length} NPCs from server`);
-});
-
-socket.on('npcUpdate', (serverNpcs) => {
-  // Continuous NPC state updates from server
-  Object.values(serverNpcs).forEach(serverNpc => {
-    // Always skip the current user's own idle NPCs - check by ID first (more reliable)
-    // This prevents flashing inactive versions of yourself
-    const isOwnNpcById = myId && (serverNpc.id === myId || serverNpc.id.startsWith(`${myId}_creature_`));
-    const isOwnNpcByName = serverNpc.isIdlePlayer && currentUser &&
-        (serverNpc.name === currentUser.username || serverNpc.ownerName === currentUser.username);
-
-    if (isOwnNpcById || isOwnNpcByName) {
-      // If it somehow got added, remove it
-      if (npcs[serverNpc.id]) {
-        delete npcs[serverNpc.id];
-      }
-      return;
-    }
-
-    if (npcs[serverNpc.id]) {
-      // Update existing NPC
-      const npc = npcs[serverNpc.id];
-
-      // Check if NPC was teleported (large position change) - skip interpolation
-      const dx = serverNpc.x - npc.x;
-      const dy = serverNpc.y - npc.y;
-      const distChange = Math.sqrt(dx * dx + dy * dy);
-      const wasTeleported = distChange > 500; // Teleport threshold
-
-      npc.x = serverNpc.x;
-      npc.y = serverNpc.y;
-      npc.vx = serverNpc.vx;
-      npc.vy = serverNpc.vy;
-      npc.health = serverNpc.health;
-      npc.maxHealth = serverNpc.maxHealth || npc.maxHealth;
-      npc.provoked = serverNpc.provoked;
-      npc.isTired = serverNpc.isTired;
-      npc.chaseEnergy = serverNpc.chaseEnergy;
-      npc.isSprinting = serverNpc.isSprinting;
-      // Preserve idle player properties from server
-      npc.isIdlePlayer = serverNpc.isIdlePlayer || false;
-      npc.name = serverNpc.name || npc.name || '';
-      npc.color = serverNpc.color || npc.color;
-      npc.venomed = serverNpc.venomed || false;
-      // Preserve protector properties for idle players
-      npc.hasProtector = serverNpc.hasProtector || false;
-      // Convert server lunge time to client time - if it's a new attack, use current time
-      if (serverNpc.attackLungeTime && serverNpc.attackLungeTime !== npc.lastServerLungeTime) {
-        npc.attackLungeTime = Date.now(); // Use client time for animation
-        npc.lastServerLungeTime = serverNpc.attackLungeTime;
-      }
-      npc.attackLungeAngle = serverNpc.attackLungeAngle;
-
-      // If teleported, snap render position immediately (no interpolation)
-      if (wasTeleported) {
-        npc.renderX = npc.x;
-        npc.renderY = npc.y;
-      } else if (!npc.renderX) {
-        npc.renderX = npc.x;
-        npc.renderY = npc.y;
-      }
-    } else {
-      // New NPC - add it (but skip if it's the current user's idle self)
-      // This prevents race conditions where old npcUpdate messages re-add deleted idle NPCs
-      const isOwnNpcById = myId && (serverNpc.id === myId || serverNpc.id.startsWith(`${myId}_creature_`));
-      const isOwnNpcByName = serverNpc.isIdlePlayer && currentUser &&
-          (serverNpc.name === currentUser.username || serverNpc.ownerName === currentUser.username);
-
-      if (isOwnNpcById || isOwnNpcByName) {
-        // Skip - this is the current user's idle NPC that should have been deleted
-        return;
-      }
-
-      const npc = { ...serverNpc };
-      npc.renderX = npc.x;
-      npc.renderY = npc.y;
-      npc.spawnTime = Date.now(); // For spawn animation
-      if (npc.type === 'cell') {
-        npc.angle = 0;
-        npc.wiggleOffset = Math.random() * Math.PI * 2;
-        // Initialize cell tail if this cell has Motor Tail upgrade
-        if (npc.hasCellTail) {
-          initializeCellTail(npc);
-        }
-      } else if (npc.type === 'tadpole') {
-        initializeTadpole(npc);
-      }
-      npcs[npc.id] = npc;
-    }
-  });
-
-  // Clean up client-side NPCs that no longer exist on the server
-  // This fixes "ghost" NPCs that got stuck due to missed death events
-  for (let npcId in npcs) {
-    if (!serverNpcs[npcId]) {
-      console.log(`Removing ghost NPC ${npcId} (no longer on server)`);
-      delete npcs[npcId];
-      // Clear attack target if we were targeting this NPC
-      if (attackTarget && attackTarget.id === npcId) {
-        attackTarget = null;
-      }
-    }
-  }
-});
-
+// Fights
 socket.on('npcDamaged', (data) => {
   // Show damage text when NPC is hit
   if (npcs[data.npcId]) {
@@ -2010,63 +712,6 @@ socket.on('idlePlayerDied', (data) => {
 
   // Remove from NPCs
   delete npcs[data.id];
-
-  // Check if this was the current user's idle self
-  if (currentUser && data.name === currentUser.username) {
-    console.log('Your inactive self was killed!');
-    // Show death screen with inactive message
-    isDead = true;
-    myTadpoles = [];
-    selectedTadpoles.clear();
-
-    // Clear saved progress so player starts fresh as tadpole
-    clearProgressOnDeath();
-
-    // Update death screen message
-    const deathTitle = deathScreen.querySelector('h1');
-    if (deathTitle) {
-      deathTitle.textContent = 'You Died While Inactive';
-    }
-
-    // Add subtitle if not already there
-    let deathSubtitle = deathScreen.querySelector('.death-subtitle');
-    if (!deathSubtitle) {
-      deathSubtitle = document.createElement('p');
-      deathSubtitle.className = 'death-subtitle';
-      deathScreen.insertBefore(deathSubtitle, deathScreen.querySelector('button'));
-    }
-    deathSubtitle.textContent = 'Someone killed your idle avatar while you were away.';
-
-    deathScreen.classList.remove('hidden');
-  }
-});
-
-// Handle server notification that user died while inactive (sent via setName handler)
-socket.on('diedWhileInactive', () => {
-  console.log('Server notified: You died while inactive');
-  isDead = true;
-  myTadpoles = [];
-  selectedTadpoles.clear();
-
-  // Clear saved progress so player starts fresh as tadpole
-  clearProgressOnDeath();
-
-  // Update death screen message
-  const deathTitle = deathScreen.querySelector('h1');
-  if (deathTitle) {
-    deathTitle.textContent = 'You Died While Inactive';
-  }
-
-  // Add subtitle if not already there
-  let deathSubtitle = deathScreen.querySelector('.death-subtitle');
-  if (!deathSubtitle) {
-    deathSubtitle = document.createElement('p');
-    deathSubtitle.className = 'death-subtitle';
-    deathScreen.insertBefore(deathSubtitle, deathScreen.querySelector('button'));
-  }
-  deathSubtitle.textContent = 'Someone killed your idle avatar while you were away.';
-
-  deathScreen.classList.remove('hidden');
 });
 
 socket.on('npcAttack', (data) => {
@@ -2096,129 +741,26 @@ socket.on('npcAttack', (data) => {
   }
 });
 
-// Handle player damage broadcast (server-authoritative)
-socket.on('playerDamaged', (data) => {
-  // Update player health from server
-  if (players[data.playerId]) {
-    players[data.playerId].health = data.health;
-    players[data.playerId].maxHealth = data.maxHealth;
-    spawnDamageText(data.x, data.y, data.damage);
-  }
+// Somebody struck a creature of another player
+socket.on('playerDamaged', (data) => { if (data.playerId !== myId) spawnDamageText(data.x, data.y, data.damage); });
+
+// Another player's creature died
+socket.on('otherCreatureDied', ({ creatureId, x, y }) => {
+  const creature = strangers[creatureId];
+  claimSpoils(creatureId, x, y);
+  Dust.die(x, y, creature?.radius || 8, creature, false, false);
+  if (creature) loseStranger(creature);
 });
 
-// Handle other player dying (from PvP or other causes)
-socket.on('otherPlayerDied', (data) => {
-  // Check if this is OUR player dying (from server-side PvP death detection)
-  if (data.playerId === socket.id) {
-    console.log('We died from PvP (server-authoritative)');
-
-    Dust.die(data.x, data.y, myTadpoles[0]?.radius || 8, myTadpoles[0], true, false);
-
-    // Clear all our tadpoles
-    myTadpoles = [];
-    selectedTadpoles.clear();
-
-    // Show death screen
-    isDead = true;
-    deathScreen.classList.remove('hidden');
-
-    // Clear saved progress so player starts fresh as tadpole
-    clearProgressOnDeath();
-
-    // Notify server (for cleanup)
-    socket.emit('playerDied', { x: data.x, y: data.y });
-    return;
-  }
-
-  const player = players[data.playerId];
-  if (player) {
-    Dust.die(data.x, data.y, player.radius || 8, player, false, false);
-
-    // Remove from players list so they disappear
-    delete players[data.playerId];
-    console.log(`Player ${data.playerId} died`);
-  }
-});
-
-// Handle other player's creature dying (they still have more creatures)
-socket.on('otherCreatureDied', (data) => {
-  const player = players[data.playerId];
-  if (player && player.creatures) {
-    const creature = player.creatures.find(c => c.id === data.creatureId);
-    Dust.die(data.x, data.y, creature?.radius || 8, creature && { color: player.color, ...creature }, false, false);
-
-    // Remove the specific creature from their creatures array
-    player.creatures = player.creatures.filter(c => c.id !== data.creatureId);
-
-    // Clear render cache for this creature
-    if (player._creatureRenderCache) {
-      delete player._creatureRenderCache[data.creatureId];
-    }
-  }
-});
-
-// Handle player-vs-player attacks
+// Another player struck one of ours. How much that hurts is worked out here
 socket.on('playerAttacked', (data) => {
-  // Another player attacked us - apply damage to our tadpole
-  if (myTadpoles.length > 0) {
-    // Find the closest tadpole to the attacker
-    const attacker = data.x === undefined ? players[data.attackerId] : data;
-    let closestTad = myTadpoles[0];
-
-    if (attacker) {
-      let closestDist = Infinity;
-      for (let tad of myTadpoles) {
-        const dx = tad.x - attacker.x;
-        const dy = tad.y - attacker.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist < closestDist) {
-          closestDist = dist;
-          closestTad = tad;
-        }
-      }
-    }
-
-    const from = data.x === undefined ? attacker || closestTad : { x: data.x, y: data.y };
-    const victim = takeHit(closestTad, from, data.damage);
-    raiseAlarm(victim, players[data.attackerId]);
-    victim.vx += data.knockbackX || 0;
-    victim.vy += data.knockbackY || 0;
-  }
+  const target = myTadpoles.find(t => t.id === data.creatureId);
+  if (!target) return;
+  const victim = takeHit(target, data, data.damage);
+  raiseAlarm(victim, strangers[data.by]);
+  victim.vx += data.knockbackX || 0;
+  victim.vy += data.knockbackY || 0;
 });
-
-socket.on('worldReset', (data) => {
-  // Clear all other players (keep myTadpoles - our controlled creatures)
-  players = {};
-  // Clear all NPCs and set to new ones
-  npcs = {};
-  if (data.npcs) {
-    Object.values(data.npcs).forEach(npcData => {
-      const npc = { ...npcData };
-      npc.renderX = npc.x;
-      npc.renderY = npc.y;
-      if (npc.type === 'cell') {
-        npc.angle = 0;
-        npc.wiggleOffset = Math.random() * Math.PI * 2;
-        // Cell fatigue system
-        npc.chaseEnergy = 100;
-        npc.maxChaseEnergy = 100;
-        npc.isTired = false;
-        npc.tiredStartTime = 0;
-      } else {
-        initializeTadpole(npc);
-      }
-      npcs[npc.id] = npc;
-    });
-  }
-  // Reset food
-  food = data.food || {};
-  // DON'T reset fog of war - explored regions persist across sessions and world resets
-  // exploredRegions.clear();
-  // Keep myTadpoles intact - player's creatures are preserved
-  console.log('World reset complete - NPCs and food regenerated, your creatures and explored map preserved');
-});
-
-// NPCs are now initialized by the server - no local initialization needed
 
 // Initialize ambient particles around a center point
 function initializeParticles(centerX = 0, centerY = 0) {
@@ -2241,18 +783,6 @@ function initializeParticles(centerX = 0, centerY = 0) {
   }
 }
 initializeParticles(); // Initial spawn around origin, will be recycled when player spawns
-
-// Get player display name (username if logged in, or PlayerXXX)
-function getPlayerName() {
-  if (currentUser) {
-    return currentUser.username;
-  }
-  // Use stored name or the name from first tadpole
-  if (myTadpoles.length > 0 && myTadpoles[0].name) {
-    return myTadpoles[0].name;
-  }
-  return 'Player' + Math.floor(Math.random() * 1000);
-}
 
 // Display a chat message on screen
 function displayChatMessage(name, message) {
@@ -2291,251 +821,253 @@ chatInput.addEventListener('keydown', (e) => {
     const input = chatInput.value.trim();
     if (!input) return;
 
-    // Check for cheat commands
-    if (/^\/(plankton|food) /.test(input)) {
-      const amount = parseInt(input.split(' ')[1]);
-      if (!isNaN(amount)) {
-        // Add food to all tadpoles
-        myTadpoles.forEach(tad => {
-          tad.food = (tad.food || 0) + amount;
-        });
-        chatInput.value = '';
-        console.log(`Food adjusted by ${amount} for all creatures`);
-        updateStatsDisplay();
-      }
-      return;
-    }
-
-    if (input.startsWith('/health ')) {
-      const amount = parseInt(input.substring(8));
-      if (!isNaN(amount)) {
-        playerHealth = Math.max(0, amount);
-        // Apply to all player's tadpoles
-        myTadpoles.forEach(tad => {
-          tad.health = playerHealth;
-        });
-        updateStatsDisplay();
-        chatInput.value = '';
-        console.log(`Health set to ${playerHealth}`);
-      }
-      return;
-    }
-
-    if (input.startsWith('/strength ')) {
-      const amount = parseInt(input.substring(10));
-      if (!isNaN(amount)) {
-        playerStrength = Math.max(0, amount);
-        updateStatsDisplay();
-        chatInput.value = '';
-        console.log(`Strength set to ${playerStrength}`);
-      }
-      return;
-    }
-
-    if (input === '/split') {
-      if (myTadpoles.length > 0) {
-        const selectedId = selectedTadpoles.size > 0 ? Array.from(selectedTadpoles)[0] : myTadpoles[0].id;
-        const selectedTad = myTadpoles.find(t => t.id === selectedId);
-        if (selectedTad) {
-          // Create new tadpole
-          const newTad = {
-            id: `${myId}_${Date.now()}`,
-            x: selectedTad.x + 30,
-            y: selectedTad.y + 30,
-            vx: 0,
-            vy: 0,
-            renderX: selectedTad.x + 30,
-            renderY: selectedTad.y + 30,
-            color: '#FFFFFF',
-            radius: TADPOLE_RADIUS,
-            food: 0,
-            name: selectedTad.name,
-            health: MAX_HEALTH,
-            lastHit: 0,
-            lastAttack: 0,
-            type: 'tadpole'
-          };
-          initializeTadpole(newTad);
-          myTadpoles.push(newTad);
-          syncCreaturesToServer(); // Immediately sync new creature
-
-          chatInput.value = '';
-          console.log('New tadpole spawned via /split cheat');
-        }
-      }
-      return;
-    }
-
-    if (input.startsWith('/xp ')) {
-      const amount = parseInt(input.substring(4));
-      if (amount > 0) gainXp(Math.min(amount, 100000));
-      chatInput.value = '';
-      return;
-    }
-
-    if (input.startsWith('/event ')) {
-      socket.emit('spawnEvent', input.substring(7).trim());
-      chatInput.value = '';
-      return;
-    }
-
-    // Cheat: raiders at your colony right now
-    if (input === '/raid') {
-      socket.emit('raidMe');
-      chatInput.value = '';
-      return;
-    }
-
-    if (input === '/op') {
-      invincibilityMode = !invincibilityMode;
-      chatInput.value = '';
-      console.log(`Invincibility mode ${invincibilityMode ? 'enabled' : 'disabled'}`);
-      return;
-    }
-
-    if (input === '/reset') {
-      socket.emit('resetWorld');
-      chatInput.value = '';
-      console.log('World reset requested');
-      return;
-    }
-
-    if (input === '/tutorial' || input === '/tutorial off') {
-      tutorialState.completed = true;
-      localStorage.setItem('tutorialCompleted', 'true');
-      hideTutorialTooltip();
-      chatInput.value = '';
-      console.log('Tutorial disabled');
-      return;
-    }
-
-    if (input === '/tutorial on' || input === '/tutorial reset') {
-      tutorialState.completed = false;
-      tutorialState.currentStep = 0;
-      tutorialState.hasCollectedFood = false;
-      tutorialState.hasUpgraded = false;
-      tutorialState.movementDistance = 0;
-      tutorialState.startPos = myTadpoles.length > 0 ? { x: myTadpoles[0].x, y: myTadpoles[0].y } : null;
-      localStorage.setItem('tutorialCompleted', 'false');
-      chatInput.value = '';
-      console.log('Tutorial reset');
-      checkTutorialTriggers();
-      return;
-    }
-
-    if (input === '/mitosis') {
-      if (myTadpoles.length > 0) {
-        const selectedId = selectedTadpoles.size > 0 ? Array.from(selectedTadpoles)[0] : myTadpoles[0].id;
-        const selectedTad = myTadpoles.find(t => t.id === selectedId);
-        if (selectedTad && selectedTad.type === 'tadpole' && !selectedTad.isTransforming) {
-          // Start transformation without cost
-          selectedTad.isTransforming = true;
-          selectedTad.transformationStartTime = Date.now();
-          selectedTad.baseRadius = selectedTad.radius;
-          chatInput.value = '';
-          console.log('Mitosis cheat: transformation started without cost');
-        }
-      }
-      return;
-    }
-
-    // Cheat: two of every item for the selected creature
-    if (input === '/items') {
-      const tad = activeCreature() || myTadpoles[0];
-      for (const kind of Object.keys(Landmarks.ITEMS)) if (tad) changeItem(tad, kind, 2);
-      chatInput.value = '';
-      return;
-    }
-
-    // Cheat: the whole colony tree, researched
-    if (input === '/research') {
-      researchEverything();
-      chatInput.value = '';
-      spawnDamageText(myTadpoles[0]?.x || 0, myTadpoles[0]?.y || 0, 0, 'ALL RESEARCHED');
-      return;
-    }
-
-    // Cheat: nothing costs items any more (again to switch it off)
-    if (input === '/freeitems') {
-      freeItems = !freeItems;
-      chatInput.value = '';
-      updateUpgradeMenu();
-      spawnDamageText(myTadpoles[0]?.x || 0, myTadpoles[0]?.y || 0, 0, freeItems ? 'ITEMS NOT NEEDED' : 'ITEMS NEEDED AGAIN');
-      return;
-    }
-
-    // Cheat: swim to the nearest landmark of a kind
-    if (input.startsWith('/goto ')) {
-      const kind = input.substring(6).trim();
-      const from = myTadpoles[0];
-      if (from && Biomes.BIOMES[kind]) {
-        // In front of the great structure in the middle of it
-        const at = Biomes.nearest(kind, from.x, from.y), great = Terrain.structuresNear(at.x, at.y, 10).find(s => s.great);
-        const { x, y } = Terrain.clearSpot(at.x, at.y + (great ? great.size + 130 : 0), 60);
-        myTadpoles.forEach(tad => Object.assign(tad, { x, y, renderX: x, renderY: y, vx: 0, vy: 0 }));
-        moveTarget = null;
-      }
-      const sight = from && Scenery.visit(kind, from.x, from.y);
-      if (sight) {
-        myTadpoles.forEach(tad => Object.assign(tad, { x: sight.x, y: sight.y, renderX: sight.x, renderY: sight.y, vx: 0, vy: 0 }));
-        moveTarget = null;
-      }
-      const target = from && Landmarks.KINDS[kind] && Landmarks.landmarksNear(from.x, from.y, 6000)
-        .filter(l => l.kind === kind)
-        .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
-      if (target) {
-        // Land beside it, not in a vent's plume
-        const x = target.x + (kind === 'vent' ? 140 : 0), y = target.y + (kind === 'reef' ? 0 : kind === 'soup' ? 450 : 60); // Out of sight of a pool's guards
-        myTadpoles.forEach(tad => Object.assign(tad, { x, y, renderX: x, renderY: y, vx: 0, vy: 0 }));
-        moveTarget = null;
-      }
-      chatInput.value = '';
-      return;
-    }
-
-    if (input.startsWith('/tp ')) {
-      const coords = input.substring(4).split('/');
-      if (coords.length === 2) {
-        const x = parseFloat(coords[0]);
-        const y = parseFloat(coords[1]);
-        if (!isNaN(x) && !isNaN(y)) {
-          // Teleport all player's creatures to the coordinates
-          myTadpoles.forEach(tad => {
-            tad.x = x;
-            tad.y = y;
-            tad.renderX = x;
-            tad.renderY = y;
-            tad.vx = 0;
-            tad.vy = 0;
-          });
-          // Clear movement target so creatures stay still
-          moveTarget = null;
-          chatInput.value = '';
-          console.log(`Teleported to ${x}, ${y}`);
-        }
-      }
-      return;
-    }
-
-    // Test mode cheat: infinite food + NPC cells ignore you
-    if (input === '/testmode' || input === '/god') {
-      testMode = !testMode;
-      socket.emit('testMode', { enabled: testMode });
-      chatInput.value = '';
-      console.log(`Test mode ${testMode ? 'ENABLED' : 'DISABLED'}: infinite food, NPCs ignore you`);
-      // Visual feedback
-      spawnDamageText(myTadpoles[0]?.x || 0, myTadpoles[0]?.y || 0, 0, testMode ? 'TEST MODE ON' : 'TEST MODE OFF');
-      return;
-    }
-
-    // Send chat message (not a cheat command)
-    const playerName = getPlayerName();
-    socket.emit('chat', { name: playerName, message: input });
-    // Display own message immediately
-    displayChatMessage(playerName, input);
+    if (me.cheats || input.startsWith('/tutorial')) runCheat(input);
+    if (!chatInput.value) return;
+    // The server knows who is speaking. Orders (/kick...) only it can carry out
+    socket.emit('chat', { message: input });
+    if (!input.startsWith('/')) displayChatMessage(me.name, input);
     chatInput.value = '';
   }
 });
+
+// Runs a cheat, and empties the input if it was one
+function runCheat(input) {
+  if (/^\/(plankton|food) /.test(input)) {
+    const amount = parseInt(input.split(' ')[1]);
+    if (!isNaN(amount)) {
+      // Add food to all tadpoles
+      myTadpoles.forEach(tad => {
+        tad.food = (tad.food || 0) + amount;
+      });
+      chatInput.value = '';
+      console.log(`Food adjusted by ${amount} for all creatures`);
+      updateStatsDisplay();
+    }
+    return;
+  }
+
+  if (input.startsWith('/health ')) {
+    const amount = parseInt(input.substring(8));
+    if (!isNaN(amount)) {
+      playerHealth = Math.max(0, amount);
+      // Apply to all player's tadpoles
+      myTadpoles.forEach(tad => {
+        tad.health = playerHealth;
+      });
+      updateStatsDisplay();
+      chatInput.value = '';
+      console.log(`Health set to ${playerHealth}`);
+    }
+    return;
+  }
+
+  if (input.startsWith('/strength ')) {
+    const amount = parseInt(input.substring(10));
+    if (!isNaN(amount)) {
+      playerStrength = Math.max(0, amount);
+      updateStatsDisplay();
+      chatInput.value = '';
+      console.log(`Strength set to ${playerStrength}`);
+    }
+    return;
+  }
+
+  if (input === '/split') {
+    if (myTadpoles.length > 0) {
+      const selectedId = selectedTadpoles.size > 0 ? Array.from(selectedTadpoles)[0] : myTadpoles[0].id;
+      const selectedTad = myTadpoles.find(t => t.id === selectedId);
+      if (selectedTad) {
+        // Create new tadpole
+        const newTad = {
+          id: `${myId}_${Date.now()}`,
+          x: selectedTad.x + 30,
+          y: selectedTad.y + 30,
+          vx: 0,
+          vy: 0,
+          renderX: selectedTad.x + 30,
+          renderY: selectedTad.y + 30,
+          color: '#FFFFFF',
+          radius: TADPOLE_RADIUS,
+          food: 0,
+          name: selectedTad.name,
+          health: MAX_HEALTH,
+          lastHit: 0,
+          lastAttack: 0,
+          type: 'tadpole'
+        };
+        initializeTadpole(newTad);
+        myTadpoles.push(newTad);
+        syncCreaturesToServer(); // Immediately sync new creature
+
+        chatInput.value = '';
+        console.log('New tadpole spawned via /split cheat');
+      }
+    }
+    return;
+  }
+
+  if (input.startsWith('/xp ')) {
+    const amount = parseInt(input.substring(4));
+    if (amount > 0) gainXp(Math.min(amount, 100000));
+    chatInput.value = '';
+    return;
+  }
+
+  if (input.startsWith('/event ')) {
+    socket.emit('spawnEvent', input.substring(7).trim());
+    chatInput.value = '';
+    return;
+  }
+
+  // Cheat: raiders at your colony right now
+  if (input === '/raid') {
+    socket.emit('raidMe');
+    chatInput.value = '';
+    return;
+  }
+
+  if (input === '/op') {
+    invincibilityMode = !invincibilityMode;
+    chatInput.value = '';
+    console.log(`Invincibility mode ${invincibilityMode ? 'enabled' : 'disabled'}`);
+    return;
+  }
+
+  if (input === '/reset') {
+    socket.emit('resetWorld');
+    chatInput.value = '';
+    console.log('World reset requested');
+    return;
+  }
+
+  if (input === '/tutorial' || input === '/tutorial off') {
+    tutorialState.completed = true;
+    localStorage.setItem('tutorialCompleted', 'true');
+    hideTutorialTooltip();
+    chatInput.value = '';
+    console.log('Tutorial disabled');
+    return;
+  }
+
+  if (input === '/tutorial on' || input === '/tutorial reset') {
+    tutorialState.completed = false;
+    tutorialState.currentStep = 0;
+    tutorialState.hasCollectedFood = false;
+    tutorialState.hasUpgraded = false;
+    tutorialState.movementDistance = 0;
+    tutorialState.startPos = myTadpoles.length > 0 ? { x: myTadpoles[0].x, y: myTadpoles[0].y } : null;
+    localStorage.setItem('tutorialCompleted', 'false');
+    chatInput.value = '';
+    console.log('Tutorial reset');
+    checkTutorialTriggers();
+    return;
+  }
+
+  if (input === '/mitosis') {
+    if (myTadpoles.length > 0) {
+      const selectedId = selectedTadpoles.size > 0 ? Array.from(selectedTadpoles)[0] : myTadpoles[0].id;
+      const selectedTad = myTadpoles.find(t => t.id === selectedId);
+      if (selectedTad && selectedTad.type === 'tadpole' && !selectedTad.isTransforming) {
+        // Start transformation without cost
+        selectedTad.isTransforming = true;
+        selectedTad.transformationStartTime = Date.now();
+        selectedTad.baseRadius = selectedTad.radius;
+        chatInput.value = '';
+        console.log('Mitosis cheat: transformation started without cost');
+      }
+    }
+    return;
+  }
+
+  // Cheat: two of every item for the selected creature
+  if (input === '/items') {
+    const tad = activeCreature() || myTadpoles[0];
+    for (const kind of Object.keys(Landmarks.ITEMS)) if (tad) changeItem(tad, kind, 2);
+    chatInput.value = '';
+    return;
+  }
+
+  // Cheat: the whole colony tree, researched
+  if (input === '/research') {
+    researchEverything();
+    chatInput.value = '';
+    spawnDamageText(myTadpoles[0]?.x || 0, myTadpoles[0]?.y || 0, 0, 'ALL RESEARCHED');
+    return;
+  }
+
+  // Cheat: nothing costs items any more (again to switch it off)
+  if (input === '/freeitems') {
+    freeItems = !freeItems;
+    chatInput.value = '';
+    updateUpgradeMenu();
+    spawnDamageText(myTadpoles[0]?.x || 0, myTadpoles[0]?.y || 0, 0, freeItems ? 'ITEMS NOT NEEDED' : 'ITEMS NEEDED AGAIN');
+    return;
+  }
+
+  // Cheat: swim to the nearest landmark of a kind
+  if (input.startsWith('/goto ')) {
+    const kind = input.substring(6).trim();
+    const from = myTadpoles[0];
+    if (from && Biomes.BIOMES[kind]) {
+      // In front of the great structure in the middle of it
+      const at = Biomes.nearest(kind, from.x, from.y), great = Terrain.structuresNear(at.x, at.y, 10).find(s => s.great);
+      const { x, y } = Terrain.clearSpot(at.x, at.y + (great ? great.size + 130 : 0), 60);
+      myTadpoles.forEach(tad => Object.assign(tad, { x, y, renderX: x, renderY: y, vx: 0, vy: 0 }));
+      moveTarget = null;
+    }
+    const sight = from && Scenery.visit(kind, from.x, from.y);
+    if (sight) {
+      myTadpoles.forEach(tad => Object.assign(tad, { x: sight.x, y: sight.y, renderX: sight.x, renderY: sight.y, vx: 0, vy: 0 }));
+      moveTarget = null;
+    }
+    const target = from && Landmarks.KINDS[kind] && Landmarks.landmarksNear(from.x, from.y, 6000)
+      .filter(l => l.kind === kind)
+      .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
+    if (target) {
+      // Land beside it, not in a vent's plume
+      const x = target.x + (kind === 'vent' ? 140 : 0), y = target.y + (kind === 'reef' ? 0 : kind === 'soup' ? 450 : 60); // Out of sight of a pool's guards
+      myTadpoles.forEach(tad => Object.assign(tad, { x, y, renderX: x, renderY: y, vx: 0, vy: 0 }));
+      moveTarget = null;
+    }
+    chatInput.value = '';
+    return;
+  }
+
+  if (input.startsWith('/tp ')) {
+    const coords = input.substring(4).split('/');
+    if (coords.length === 2) {
+      const x = parseFloat(coords[0]);
+      const y = parseFloat(coords[1]);
+      if (!isNaN(x) && !isNaN(y)) {
+        // Teleport all player's creatures to the coordinates
+        myTadpoles.forEach(tad => {
+          tad.x = x;
+          tad.y = y;
+          tad.renderX = x;
+          tad.renderY = y;
+          tad.vx = 0;
+          tad.vy = 0;
+        });
+        // Clear movement target so creatures stay still
+        moveTarget = null;
+        chatInput.value = '';
+        console.log(`Teleported to ${x}, ${y}`);
+      }
+    }
+    return;
+  }
+
+  // Test mode cheat: infinite food + NPC cells ignore you
+  if (input === '/testmode' || input === '/god') {
+    testMode = !testMode;
+    socket.emit('testMode', { enabled: testMode });
+    chatInput.value = '';
+    console.log(`Test mode ${testMode ? 'ENABLED' : 'DISABLED'}: infinite food, NPCs ignore you`);
+    // Visual feedback
+    spawnDamageText(myTadpoles[0]?.x || 0, myTadpoles[0]?.y || 0, 0, testMode ? 'TEST MODE ON' : 'TEST MODE OFF');
+    return;
+  }
+}
 
 // Listen for chat messages from other players
 socket.on('chat', (data) => {
@@ -2730,17 +1262,8 @@ canvas.addEventListener('click', (e) => {
     }
   }
 
-  // Check other players (bigger hit zone for easier attacking)
-  if (!clickedEntity) {
-    for (let player of Object.values(players)) {
-      const dx = worldX - player.x;
-      const dy = worldY - player.y;
-      if (Math.sqrt(dx * dx + dy * dy) < player.radius + 20) {
-        clickedEntity = player;
-        break;
-      }
-    }
-  }
+  // Other players' creatures (bigger hit zone for easier attacking)
+  if (!clickedEntity) clickedEntity = Object.values(strangers).find(c => Math.hypot(worldX - c.x, worldY - c.y) < c.radius + 20) || null;
 
   // Check own tadpoles
   if (!clickedEntity) {
@@ -2934,199 +1457,6 @@ document.addEventListener('keyup', (e) => {
   keys[e.key.toLowerCase()] = false;
 });
 
-// Force save progress immediately (bypass rate limit)
-async function forceSaveProgress() {
-  if (!currentUser || myTadpoles.length === 0) return;
-
-  try {
-    const creatures = myTadpoles.map(tad => ({
-      type: tad.type,
-      name: tad.name,
-      x: tad.x,
-      y: tad.y,
-      angle: tad.angle || 0,
-      health: tad.health,
-      food: tad.food,
-      healthLevel: tad.healthLevel || 0,
-      strengthLevel: tad.strengthLevel || 0,
-      perks: tad.perks || [],
-      body: tad.body || null,
-      lines: tad.lines || [],
-      group: tad.group || null,
-      items: tad.items || {},
-      capacityLevel: tad.capacityLevel || 0,
-      cellHealthLevel: tad.cellHealthLevel || 0,
-      cellStrengthLevel: tad.cellStrengthLevel || 0,
-      cellCapacityLevel: tad.cellCapacityLevel || 0,
-      cellSpeedLevel: tad.cellSpeedLevel || 0,
-      hasCellTail: tad.hasCellTail || false,
-      job: tad.job || null,
-      atp: tad.atp || 0,
-      hasProtector: tad.hasProtector || false,
-      hasSword: tad.hasSword || false,
-      canHibernate: tad.canHibernate || false,
-    }));
-
-    let highestEvolution = 'tadpole';
-    for (const c of creatures) {
-      if (c.type === 'cell') {
-        highestEvolution = 'cell';
-        break;
-      }
-    }
-
-    await fetch('/api/auth/save-progress', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        creatures,
-        stats: { highestEvolution }
-      })
-    });
-  } catch (error) {
-    console.error('Force save error:', error);
-  }
-}
-
-// Detect when player tab becomes inactive
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    // Tab is hidden - save progress immediately before going inactive
-    forceSaveProgress();
-    // Send all creatures to server for idle NPC conversion (include all upgrade data)
-    const creatures = myTadpoles.map(tad => ({
-      id: tad.id,
-      type: tad.type,
-      name: tad.name,
-      x: tad.x,
-      y: tad.y,
-      angle: tad.angle || 0,
-      health: tad.health,
-      maxHealth: tad.maxHealth || (tad.type === 'cell' ? CELL_MAX_HEALTH : MAX_HEALTH),
-      food: tad.food,
-      radius: tad.radius,
-      // Tadpole upgrades
-      healthLevel: tad.healthLevel || 0,
-      strengthLevel: tad.strengthLevel || 0,
-      perks: tad.perks || [],
-      body: tad.body || null,
-      lines: tad.lines || [],
-      group: tad.group || null,
-      items: tad.items || {},
-      capacityLevel: tad.capacityLevel || 0,
-      maxHealthBonus: tad.maxHealthBonus || 0,
-      strengthBonus: tad.strengthBonus || 0,
-      // Cell upgrades
-      cellHealthLevel: tad.cellHealthLevel || 0,
-      cellStrengthLevel: tad.cellStrengthLevel || 0,
-      cellCapacityLevel: tad.cellCapacityLevel || 0,
-      cellSpeedLevel: tad.cellSpeedLevel || 0,
-      cellSpeedBonus: tad.cellSpeedBonus || 0,
-      cellStrengthBonus: tad.cellStrengthBonus || 0,
-      hasProtector: tad.hasProtector || false,
-      hasSword: tad.hasSword || false,
-      hasCellTail: tad.hasCellTail || false,
-      job: tad.job || null,
-      atp: tad.atp || 0,
-      canHibernate: tad.canHibernate || false
-    }));
-    socket.emit('playerInactive', { creatures });
-  } else {
-    // Tab is visible again - notify server
-    socket.emit('playerActive');
-  }
-});
-
-// Send creatures to server via WebSocket immediately before page closes
-window.addEventListener('beforeunload', () => {
-  if (myTadpoles.length > 0 && socket && socket.connected) {
-    const creatures = myTadpoles.map(tad => ({
-      id: tad.id,
-      type: tad.type,
-      name: tad.name,
-      x: tad.x,
-      y: tad.y,
-      angle: tad.angle || 0,
-      health: tad.health,
-      maxHealth: tad.maxHealth || (tad.type === 'cell' ? CELL_MAX_HEALTH : MAX_HEALTH),
-      food: tad.food,
-      radius: tad.radius,
-      healthLevel: tad.healthLevel || 0,
-      strengthLevel: tad.strengthLevel || 0,
-      perks: tad.perks || [],
-      body: tad.body || null,
-      lines: tad.lines || [],
-      group: tad.group || null,
-      items: tad.items || {},
-      capacityLevel: tad.capacityLevel || 0,
-      maxHealthBonus: tad.maxHealthBonus || 0,
-      strengthBonus: tad.strengthBonus || 0,
-      cellHealthLevel: tad.cellHealthLevel || 0,
-      cellStrengthLevel: tad.cellStrengthLevel || 0,
-      cellCapacityLevel: tad.cellCapacityLevel || 0,
-      cellSpeedLevel: tad.cellSpeedLevel || 0,
-      cellSpeedBonus: tad.cellSpeedBonus || 0,
-      cellStrengthBonus: tad.cellStrengthBonus || 0,
-      cellMaxHealthBonus: tad.cellMaxHealthBonus || 0,
-      hasProtector: tad.hasProtector || false,
-      hasSword: tad.hasSword || false,
-      hasCellTail: tad.hasCellTail || false,
-      job: tad.job || null,
-      atp: tad.atp || 0,
-      canHibernate: tad.canHibernate || false,
-      isFarming: tad.isFarming || false
-    }));
-    // Try to send via WebSocket (may not complete before page unloads)
-    socket.emit('syncCreatures', { creatures });
-  }
-});
-
-// Also save progress via HTTP beacon for database persistence
-window.addEventListener('beforeunload', () => {
-  if (!currentUser || myTadpoles.length === 0) return;
-
-  const creatures = myTadpoles.map(tad => ({
-    type: tad.type,
-    name: tad.name,
-    x: tad.x,
-    y: tad.y,
-    angle: tad.angle || 0,
-    health: tad.health,
-    food: tad.food,
-    healthLevel: tad.healthLevel || 0,
-    strengthLevel: tad.strengthLevel || 0,
-    perks: tad.perks || [],
-    body: tad.body || null,
-    lines: tad.lines || [],
-    group: tad.group || null,
-    items: tad.items || {},
-    capacityLevel: tad.capacityLevel || 0,
-    cellHealthLevel: tad.cellHealthLevel || 0,
-    cellStrengthLevel: tad.cellStrengthLevel || 0,
-    cellCapacityLevel: tad.cellCapacityLevel || 0,
-    cellSpeedLevel: tad.cellSpeedLevel || 0,
-    hasCellTail: tad.hasCellTail || false,
-    job: tad.job || null,
-    atp: tad.atp || 0,
-    hasProtector: tad.hasProtector || false,
-    hasSword: tad.hasSword || false,
-    canHibernate: tad.canHibernate || false,
-    isFarming: tad.isFarming || false
-  }));
-
-  let highestEvolution = 'tadpole';
-  for (const c of creatures) {
-    if (c.type === 'cell') {
-      highestEvolution = 'cell';
-      break;
-    }
-  }
-
-  // sendBeacon is more reliable for unload events - use Blob for proper Content-Type
-  const blob = new Blob([JSON.stringify({ creatures, stats: { highestEvolution } })], { type: 'application/json' });
-  navigator.sendBeacon('/api/auth/save-progress', blob);
-});
-
 // Menu handlers
 upgradeBtn.addEventListener('click', () => {
   openUpgradeMenu();
@@ -3160,13 +1490,7 @@ farmBtn.addEventListener('click', () => {
   }
 });
 
-restartBtn.addEventListener('click', async () => {
-  // Make sure progress is cleared before reloading (wait for server confirmation)
-  if (currentUser) {
-    await clearProgressOnDeath();
-  }
-  location.reload();
-});
+restartBtn.addEventListener('click', () => location.reload());
 
 // Test mode button handler
 testModeBtn.addEventListener('click', () => {
@@ -3360,7 +1684,7 @@ function updateSelectionCount() {
 
 // Game loop
 function update(deltaTime = 1) {
-  if (isDead) return;
+  if (isDead || !isOnline) return; // Cut off, the sea stands still
   updateExpansion();
   planGroups();
 
@@ -3380,36 +1704,6 @@ function update(deltaTime = 1) {
     });
   }
 
-  // CRITICAL: Remove our own player from the players dict if it somehow got in
-  // This prevents the bug where we see ourselves doubled AND our own duplicate attacks us!
-  if (myId && players[myId]) {
-    console.error('[BUG FIX] Removing own player from players dict - this should not happen!');
-    delete players[myId];
-  }
-
-  // Also remove any player entries for our username (handles edge cases)
-  if (currentUser) {
-    for (let playerId in players) {
-      const p = players[playerId];
-      if (p.name === currentUser.username && playerId !== myId) {
-        console.error(`[BUG FIX] Removing duplicate player with our username: ${playerId}`);
-        delete players[playerId];
-      }
-    }
-  }
-
-  // CRITICAL: Remove our own idle NPCs that may have slipped through
-  // This prevents flashing inactive versions of yourself
-  for (let npcId in npcs) {
-    const npc = npcs[npcId];
-    const isOwnById = myId && (npcId === myId || npcId.startsWith(`${myId}_creature_`));
-    const isOwnByName = npc.isIdlePlayer && currentUser &&
-        (npc.name === currentUser.username || npc.ownerName === currentUser.username);
-    if (isOwnById || isOwnByName) {
-      delete npcs[npcId];
-    }
-  }
-
   // Auto-select single creature (no yellow highlight)
   if (myTadpoles.length === 1 && selectedTadpoles.size === 0) {
     selectedTadpoles.add(myTadpoles[0].id);
@@ -3422,6 +1716,7 @@ function update(deltaTime = 1) {
     if (npc.type === 'tadpole') {
       updateTail(npc, time);
     }
+    driftOn(npc, now);
     // Smooth interpolation for render position
     const interpFactor = 0.2;
     if (npc.renderX !== undefined) {
@@ -3631,8 +1926,7 @@ function update(deltaTime = 1) {
         // Check if target is dead or no longer exists
         const targetIsDead = activeAttackTarget.health <= 0;
         const targetIsNPC = npcs[activeAttackTarget.id] !== undefined;
-        const targetIsPlayer = players[activeAttackTarget.id] !== undefined;
-        const targetExists = targetIsNPC || targetIsPlayer || activeAttackTarget.isObject || myTadpoles.includes(activeAttackTarget);
+        const targetExists = targetIsNPC || strangers[activeAttackTarget.id] || activeAttackTarget.isObject || myTadpoles.includes(activeAttackTarget);
 
         if (targetIsDead || !targetExists) {
           // Clear the attack target (per-creature only - don't clear global since other creatures may use it)
@@ -3717,16 +2011,10 @@ function update(deltaTime = 1) {
                 attackerY: tad.y
               });
               // Don't apply damage locally - server will broadcast npcDamaged event
-            } else if (players[activeAttackTarget.id]) {
-              // Attacking another player - send to server to forward to them
-              socket.emit('attackPlayer', {
-                targetId: activeAttackTarget.id,
-                damage: damage,
-                x: tad.x,
-                y: tad.y,
-                knockbackX: Math.cos(angle) * 1,
-                knockbackY: Math.sin(angle) * 1
-              });
+            } else if (strangers[activeAttackTarget.id]) {
+              // Another player's creature: its own browser works out what the blow does
+              tad.lastFoe = { id: activeAttackTarget.id, time: Date.now() };
+              socket.emit('attackPlayer', { targetId: activeAttackTarget.playerId, creatureId: activeAttackTarget.id, damage, attackerId: tad.id, x: tad.x, y: tad.y });
               // Show damage text locally for attacker feedback
               spawnDamageText(activeAttackTarget.x, activeAttackTarget.y, damage);
             } else {
@@ -4082,12 +2370,12 @@ function update(deltaTime = 1) {
       }
     }
 
-    // Collision with other players' tadpoles
-    for (let otherPlayer of Object.values(players)) {
-      const dx = tad.x - otherPlayer.x;
-      const dy = tad.y - otherPlayer.y;
+    // Collision with other players' creatures
+    for (const other of Object.values(strangers)) {
+      const dx = tad.x - other.x;
+      const dy = tad.y - other.y;
       const distance = Math.sqrt(dx * dx + dy * dy);
-      const minDistance = tad.radius + otherPlayer.radius;
+      const minDistance = tad.radius + other.radius;
 
       if (distance < minDistance && distance > 0) {
         // Calculate bounce
@@ -4199,12 +2487,10 @@ function update(deltaTime = 1) {
         tad.radius = CELL_RADIUS;
         tad.color = '#4a5f7f'; // Less dark hue of dark blue
 
-        // Notify server of type change for NPC aggression logic
-        socket.emit('updateType', { type: 'cell', radius: CELL_RADIUS });
-
         tad.tail = null;
         tad.trail = null;
         tad.grownAt = Date.now(); // For the flash of light
+        syncCreaturesToServer(); // Wild cells leave it alone from now on
 
         // Ensure angle and wiggle offset are set for cell
         if (!tad.angle) {
@@ -4291,269 +2577,24 @@ function update(deltaTime = 1) {
     selectionMenu.classList.add('hidden');
   }
 
-  // Send position (only from primary window - secondary windows are view-only)
-  // Send the position of the creature closest to any hostile NPC (so NPCs can attack it)
-  if (!isSecondaryWindow && myTadpoles.length > 0 && (!update.lastSent || Date.now() - update.lastSent > 50)) {
-    let targetTad = myTadpoles[0];
-
-    // Find creature closest to any hostile NPC (for NPC attack targeting)
-    let closestNpcDist = Infinity;
-    for (let npc of Object.values(npcs)) {
-      // Skip friendly/idle NPCs
-      if (npc.isIdlePlayer) continue;
-
-      for (let tad of myTadpoles) {
-        const dx = tad.x - npc.x;
-        const dy = tad.y - npc.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist < closestNpcDist) {
-          closestNpcDist = dist;
-          targetTad = tad;
-        }
-      }
-    }
-
-    socket.emit('move', {
-      x: targetTad.x,
-      y: targetTad.y,
-      vx: targetTad.vx,
-      vy: targetTad.vy
-    });
-    update.lastSent = Date.now();
-
-    // Sync full state to server less frequently (every 200ms)
-    if (!update.lastStateSync || Date.now() - update.lastStateSync > 200) {
-      const primaryTad = myTadpoles[0];
-      if (primaryTad) {
-        // Build creatures array for ALL creatures (so other players can see them all)
-        const creatures = myTadpoles.map(tad => ({
-          id: tad.id,
-          x: tad.x,
-          y: tad.y,
-          vx: tad.vx,
-          vy: tad.vy,
-          angle: tad.angle || 0,
-          act: Cells.report(tad), // Dividing, sleeping...: they see it too
-          health: tad.health,
-          maxHealth: tad.maxHealth,
-          food: tad.food,
-          type: tad.type,
-          radius: tad.radius,
-          hasProtector: tad.hasProtector,
-          hasSword: tad.hasSword,
-          hasCellTail: tad.hasCellTail,
-          job: tad.job || null,
-          atp: tad.atp || 0,
-          canHibernate: tad.canHibernate,
-          isFarming: tad.isFarming,
-          // Tadpole upgrades
-          healthLevel: tad.healthLevel || 0,
-          strengthLevel: tad.strengthLevel || 0,
-          perks: tad.perks || [],
-          body: tad.body || null,
-          lines: tad.lines || [],
-          group: tad.group || null,
-          items: tad.items || {},
-          capacityLevel: tad.capacityLevel || 0,
-          maxHealthBonus: tad.maxHealthBonus || 0,
-          strengthBonus: tad.strengthBonus || 0,
-          // Cell upgrades
-          cellHealthLevel: tad.cellHealthLevel || 0,
-          cellStrengthLevel: tad.cellStrengthLevel || 0,
-          cellCapacityLevel: tad.cellCapacityLevel || 0,
-          cellSpeedLevel: tad.cellSpeedLevel || 0,
-          cellSpeedBonus: tad.cellSpeedBonus || 0,
-          cellStrengthBonus: tad.cellStrengthBonus || 0,
-          cellMaxHealthBonus: tad.cellMaxHealthBonus || 0
-        }));
-
-        // Debug: log creatures being sent (rate-limited to every 5 seconds)
-        if (creatures.length > 1 && (!window._lastSyncOutLog || Date.now() - window._lastSyncOutLog > 5000)) {
-          console.log(`[SYNC OUT] Sending ${creatures.length} creatures:`, creatures.map(c => `${c.type}@${Math.round(c.x)},${Math.round(c.y)}`).join(', '));
-          window._lastSyncOutLog = Date.now();
-        }
-        socket.emit('syncState', {
-          health: primaryTad.health,
-          maxHealth: primaryTad.maxHealth,
-          food: primaryTad.food,
-          type: primaryTad.type,
-          radius: primaryTad.radius,
-          hasProtector: primaryTad.hasProtector,
-          hasSword: primaryTad.hasSword,
-          // Tadpole upgrades
-          healthLevel: primaryTad.healthLevel || 0,
-          strengthLevel: primaryTad.strengthLevel || 0,
-          perks: primaryTad.perks || [],
-          body: primaryTad.body || null,
-          lines: primaryTad.lines || [],
-          group: primaryTad.group || null,
-          items: primaryTad.items || {},
-          capacityLevel: primaryTad.capacityLevel || 0,
-          maxHealthBonus: primaryTad.maxHealthBonus || 0,
-          strengthBonus: primaryTad.strengthBonus || 0,
-          // Cell upgrades
-          cellHealthLevel: primaryTad.cellHealthLevel || 0,
-          cellStrengthLevel: primaryTad.cellStrengthLevel || 0,
-          cellCapacityLevel: primaryTad.cellCapacityLevel || 0,
-          cellSpeedLevel: primaryTad.cellSpeedLevel || 0,
-          cellSpeedBonus: primaryTad.cellSpeedBonus || 0,
-          cellStrengthBonus: primaryTad.cellStrengthBonus || 0,
-          hasCellTail: primaryTad.hasCellTail || false,
-          job: primaryTad.job || null,
-          atp: primaryTad.atp || 0,
-          canHibernate: primaryTad.canHibernate || false,
-          creatures: creatures
-        });
-      }
-      update.lastStateSync = Date.now();
-    }
-
-    // Sync explored regions less frequently (every 5 seconds)
-    if (currentUser && exploredRegions.size > 0 && (!update.lastExploredSync || Date.now() - update.lastExploredSync > 5000)) {
-      // Debug: log once per minute
-      if (!update.lastExploredLog || Date.now() - update.lastExploredLog > 60000) {
-        console.log(`[MAP] Syncing ${exploredRegions.size} explored regions to server`);
-        update.lastExploredLog = Date.now();
-      }
-      socket.emit('syncExploredRegions', {
-        regions: Array.from(exploredRegions)
-      });
-      update.lastExploredSync = Date.now();
-    }
-  }
+  tellServer(now);
 }
 
-// Visual interpolation - runs once per render frame (not per physics step)
-function interpolateVisuals() {
-  const time = Date.now() / 1000;
-
-  // Frame-rate independent interpolation factor
-  const interpFactor = 1 - Math.pow(1 - INTERPOLATION_FACTOR, renderDeltaTime / PHYSICS_TIMESTEP);
-
-  // Interpolate other players' positions for smooth rendering
-  // Frame-rate independent interpolation using exponential decay
-  // Formula: factor = 1 - (1 - baseSpeed)^(deltaTime * targetFPS / 1000)
-  const targetFPS = 60;
-  const positionSmoothing = 0.08; // Base smoothing per frame at 60fps
-  const renderSmoothing = 0.25;   // Faster for render position
-
-  // Calculate frame-rate independent lerp factors
-  const posFactor = 1 - Math.pow(1 - positionSmoothing, renderDeltaTime * targetFPS / 1000);
-  const renderFactor = 1 - Math.pow(1 - renderSmoothing, renderDeltaTime * targetFPS / 1000);
-
-  Object.values(players).forEach(player => {
-    // Get server target position
-    const targetX = player.serverX !== undefined ? player.serverX : player.x;
-    const targetY = player.serverY !== undefined ? player.serverY : player.y;
-
-    // Smooth interpolation towards server position (frame-rate independent)
-    player.x += (targetX - player.x) * posFactor;
-    player.y += (targetY - player.y) * posFactor;
-
-    // Render position follows actual position closely
-    if (!player.renderX) player.renderX = player.x;
-    if (!player.renderY) player.renderY = player.y;
-    player.renderX += (player.x - player.renderX) * renderFactor;
-    player.renderY += (player.y - player.renderY) * renderFactor;
-
-    // Update tail based on player type
-    if (player.type === 'cell' && player.hasCellTail) {
-      updateCellTail(player, time, true); // true = isRemote, don't update angle
-    } else if (player.type === 'tadpole') {
-      updateTail(player, time, true); // true = isRemote, don't update angle
-    }
-  });
-}
-
-function handleDeath(entity) {
-  Dust.die(entity.x, entity.y, entity.radius, entity, myTadpoles.includes(entity), false);
-
-  // Only emit spawnDeathFood for player creature deaths
-  // NPC deaths are handled server-side in handleNPCDeath - don't spawn duplicate food
-  const isPlayerCreature = myTadpoles.includes(entity);
-  if (isPlayerCreature) {
-    dropAllItems(entity);
-    socket.emit('spawnDeathFood', {
-      x: entity.x,
-      y: entity.y,
-      count: 1
-    });
-  }
-
-  if (myTadpoles.includes(entity)) {
-    myTadpoles = myTadpoles.filter(t => t !== entity);
-    selectedTadpoles.delete(entity.id);
-
-    // Emit creature death event (NOT playerDied - that's only when ALL creatures die)
-    socket.emit('creatureDied', {
-      creatureId: entity.id,
-      x: entity.x,
-      y: entity.y,
-      remainingCreatures: myTadpoles.length
-    });
-
-    // Sync remaining creatures (if any) immediately after death
-    if (myTadpoles.length > 0) {
-      syncCreaturesToServer();
-    }
-
-    // Update UI (hides creature list when down to 1 creature)
+// One of ours has died
+function handleDeath(tad) {
+  Dust.die(tad.x, tad.y, tad.radius, tad, true, false);
+  dropAllItems(tad);
+  report(); // The server should know it where it died
+  myTadpoles = myTadpoles.filter(t => t !== tad);
+  selectedTadpoles.delete(tad.id);
+  socket.emit('creatureDied', { creatureId: tad.id });
+  if (myTadpoles.length) {
+    syncCreaturesToServer();
     updateSelectionCount();
-
-    if (myTadpoles.length === 0) {
-      // ONLY now do we notify that the player fully died (all creatures dead)
-      socket.emit('playerDied', { x: entity.x, y: entity.y });
-      isDead = true;
-      deathScreen.classList.remove('hidden');
-      // Clear saved progress so player starts fresh as tadpole
-      clearProgressOnDeath();
-    }
-  } else if (npcs[entity.id]) {
-    const wasCell = entity.type === 'cell';
-    delete npcs[entity.id];
-
-    // Respawn NPC with same type
-    const npc = {
-      id: entity.id,
-      x: (Math.random() - 0.5) * WORLD_SIZE,
-      y: (Math.random() - 0.5) * WORLD_SIZE,
-      vx: 0,
-      vy: 0,
-      renderX: 0,
-      renderY: 0,
-      color: '#505050', // Darker shade of grey
-      radius: wasCell ? NPC_CELL_RADIUS : NPC_TADPOLE_RADIUS,
-      score: 0,
-      name: '',
-      health: NPC_MAX_HEALTH,
-      lastHit: 0,
-      lastAttack: 0,
-      type: wasCell ? 'cell' : 'tadpole',
-      moveTarget: null,
-      targetChangeTime: Date.now(),
-      provoked: false // Respawned NPCs are peaceful again
-    };
-    npc.renderX = npc.x;
-    npc.renderY = npc.y;
-
-    if (wasCell) {
-      // Cells don't have tails, they're hexagons
-      npc.angle = 0;
-      npc.wiggleOffset = Math.random() * Math.PI * 2;
-      // Cell fatigue system
-      npc.chaseEnergy = 100;
-      npc.maxChaseEnergy = 100;
-      npc.isTired = false;
-      npc.tiredStartTime = 0;
-    } else {
-      initializeTadpole(npc);
-    }
-
-    npcs[npc.id] = npc;
-  } else if (players[entity.id]) {
-    // Other player died
-    delete players[entity.id];
+    return;
   }
+  socket.emit('playerDied');
+  showDeath();
 }
 
 function spawnDamageText(x, y, damage, customText = null) {
@@ -4792,6 +2833,7 @@ function render() {
         cached.y += (creature.y - cached.y) * posFactor;
         cached.renderX += (cached.x - cached.renderX) * renderFactor;
         cached.renderY += (cached.y - cached.renderY) * renderFactor;
+        Object.assign(creature, { renderX: cached.renderX, renderY: cached.renderY }); // Whoever attacks it aims there
 
         // Estimate velocity per frame from position change (for tail animation)
         // Use smooth interpolation to avoid jerky velocity changes
@@ -4875,9 +2917,6 @@ function render() {
           delete player._creatureRenderCache[id];
         }
       }
-    } else {
-      // Fallback: draw main player entity if no creatures array
-      drawEntity(player, false, false);
     }
   });
 
@@ -5206,18 +3245,11 @@ const cellSizeOf = (entity) => (entity.seams ? BODY_CELL / entity.radius : 1 + (
 
 // Update explored regions based on creature positions
 function updateExploredRegions() {
-  myTadpoles.forEach(tad => {
-    // Mark current region and nearby regions as explored (vision radius)
-    const visionRadius = 1; // How many regions around the creature are visible
-    const rx = Math.floor(tad.x / FOG_REGION_SIZE);
-    const ry = Math.floor(tad.y / FOG_REGION_SIZE);
-
-    for (let dx = -visionRadius; dx <= visionRadius; dx++) {
-      for (let dy = -visionRadius; dy <= visionRadius; dy++) {
-        exploredRegions.add(`${rx + dx},${ry + dy}`);
-      }
-    }
-  });
+  for (const tad of myTadpoles) {
+    const rx = Math.floor(tad.x / FOG_REGION_SIZE), ry = Math.floor(tad.y / FOG_REGION_SIZE);
+    // And the regions around it
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) explore(`${rx + dx},${ry + dy}`);
+  }
 }
 
 // Check if a world position is in an explored region
@@ -5312,7 +3344,7 @@ function drawMinimap() {
   };
 
   Object.values(npcs).forEach(drawOnMinimap);
-  Object.values(players).forEach(drawOnMinimap);
+  Object.values(strangers).forEach(drawOnMinimap);
 
   // Always draw own tadpoles at center (green/blue)
   myTadpoles.forEach((tad, index) => {
@@ -5454,11 +3486,8 @@ function drawFullMap() {
     drawEntity(npc, color, npc.type === 'cell' ? 5 : 3);
   });
 
-  // Draw other players
-  Object.values(players).forEach(player => {
-    if (player.health <= 0) return;
-    drawEntity(player, 'rgba(255, 255, 100, 0.8)', 4);
-  });
+  // Other players' creatures nearby
+  for (const c of Object.values(strangers)) if (c.health > 0) drawEntity(c, 'rgba(255, 255, 100, 0.8)', 4);
 
   // Draw own creatures (larger, bright)
   myTadpoles.forEach(tad => {
@@ -5525,9 +3554,6 @@ function gameLoop() {
     accumulatedTime -= PHYSICS_TIMESTEP;
   }
 
-  // Visual interpolation runs once per render frame (frame-rate independent)
-  interpolateVisuals();
-
   // Update fog of war explored regions
   updateExploredRegions();
 
@@ -5539,3 +3565,4 @@ function gameLoop() {
 
 initExpansion();
 gameLoop();
+goOnline();

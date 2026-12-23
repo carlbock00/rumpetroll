@@ -4,12 +4,15 @@
 const Landmarks = require('./public/landmarks');
 const Biomes = require('./public/biomes');
 const Terrain = require('./public/terrain');
+const { bucket } = require('./gate');
 
 const LOOSE_TTL = 60000;       // Loose items dissolve after this long
-const MAX_LOOSE = 400;         // Oldest go first beyond this
+const MAX_LOOSE = 1500;        // Oldest go first beyond this
 const MAX_DROP = 30;           // Most items one creature can spill
 const MAX_STACK = 150;         // Plankton spills as one stack, at most what a vacuole holds
+const DROPS = [5, 200];        // Items a player can put into the sea: a second for long, and at once
 const HIT_RANGE = 220;         // Furthest a creature can hit from (reach plus lag)
+const HAND_RANGE = 420;        // Furthest from its creatures a player can take or drop things
 const HEAL_AFTER = 45000;      // A damaged object left alone is whole again
 
 module.exports = function createItems(ctx) {
@@ -63,15 +66,15 @@ module.exports = function createItems(ctx) {
   }
 
   // Drops { kind: count }, ignoring anything that isn't a real item
-  function dropAll(items, x, y, owner) {
+  function dropAll(items, x, y, owner, may = () => true) {
     let left = MAX_DROP;
     for (const [kind, { stacks }] of Object.entries(Landmarks.ITEMS)) {
       const count = Math.min(stacks ? MAX_STACK : left, Math.max(0, Math.floor(Number(items?.[kind]) || 0)));
       if (stacks) {
-        if (count) drop(kind, x, y, owner, count);
+        if (count && may()) drop(kind, x, y, owner, count);
         continue;
       }
-      for (let i = 0; i < count; i++) drop(kind, x, y, owner);
+      for (let i = 0; i < count && may(); i++) drop(kind, x, y, owner);
       left -= count;
     }
   }
@@ -98,9 +101,15 @@ module.exports = function createItems(ctx) {
 
   const objectState = (id) => {
     const s = objects.get(id);
-    return { id, hp: s ? s.hp : null, broken: !!s?.regrowAt }; // hp null = whole
+    const { x, y } = Landmarks.objectById(id) || {};
+    return { id, x, y, hp: s ? s.hp : null, broken: !!s?.regrowAt }; // hp null = whole
   };
   const isBroken = (id) => !!objects.get(id)?.regrowAt;
+
+  // Whether one of a player's creatures is about there
+  function isWithin(player, x, y, range) {
+    return Number.isFinite(x) && Number.isFinite(y) && !!player && [player, ...player.creatures].some(c => Math.hypot(c.x - x, c.y - y) < range);
+  }
 
   function register(socket) {
     socket.on('getItems', (reply) => {
@@ -108,12 +117,13 @@ module.exports = function createItems(ctx) {
     });
 
     socket.on('hitObject', (data) => {
-      if (!ctx.players()[socket.id] || typeof data?.id !== 'string') return;
+      const player = ctx.players()[socket.id];
+      if (!player || typeof data?.id !== 'string') return;
       const object = Landmarks.objectById(data.id);
       if (!object || isBroken(object.id)) return;
       if (object.kind === 'spawner' && !ctx.isCleared(object.id.split(':')[0])) return;
-      if (!(Math.hypot(data.x - object.x, data.y - object.y) < HIT_RANGE)) return;
-      const damage = Math.min(1000, Math.max(0, Number(data.damage) || 0));
+      const damage = ctx.blow(player, data, object, HIT_RANGE);
+      if (!damage) return;
       const info = Landmarks.OBJECTS[object.kind];
       const state = objects.get(object.id) || { hp: object.hp };
       state.hp = Math.max(0, state.hp - damage);
@@ -129,7 +139,7 @@ module.exports = function createItems(ctx) {
     socket.on('takeItem', (id, room, reply) => {
       if (typeof room === 'function') [room, reply] = [1, room];
       const item = Object.hasOwn(loose, id) ? loose[id] : null;
-      const n = item && !item.sealed ? Math.min(item.n, Math.max(0, Math.floor(Number(room) || 0))) : 0;
+      const n = item && !item.sealed && isWithin(ctx.players()[socket.id], item.x, item.y, HAND_RANGE) ? Math.min(item.n, Math.max(0, Math.floor(Number(room) || 0))) : 0;
       if (n && n < item.n) {
         item.n -= n;
         io.emit('itemLeft', { id, n: item.n });
@@ -137,9 +147,10 @@ module.exports = function createItems(ctx) {
       if (typeof reply === 'function') reply(n ? item.kind : null, n);
     });
 
+    const mayDrop = bucket(...DROPS);
     socket.on('dropItems', (data) => {
-      if (!ctx.players()[socket.id] || !Number.isFinite(data?.x) || !Number.isFinite(data?.y)) return;
-      dropAll(data.items, data.x, data.y, data.thrown ? socket.id : null);
+      if (!isWithin(ctx.players()[socket.id], data?.x, data?.y, HAND_RANGE * 2)) return;
+      dropAll(data.items, data.x, data.y, data.thrown ? socket.id : null, mayDrop);
     });
   }
 
@@ -157,15 +168,17 @@ module.exports = function createItems(ctx) {
     }
   }, 1000);
 
-  // Currents carry loose items, as they do plankton
+  // Currents carry loose items, as they do plankton. Browsers do the same by themselves;
+  // once a second they are told where things really are
+  let ticks = 0;
   setInterval(() => {
-    const moved = [];
+    const moved = [], isTold = ++ticks % 10 === 0;
     for (const item of Object.values(loose)) {
       const flow = Landmarks.currentAt(item.x, item.y);
       if (!flow.x && !flow.y) continue;
       item.x += flow.x * 6; // 6 frames of drift per tenth of a second
       item.y += flow.y * 6;
-      moved.push([item.id, Math.round(item.x * 10) / 10, Math.round(item.y * 10) / 10]);
+      if (isTold) moved.push([item.id, Math.round(item.x * 10) / 10, Math.round(item.y * 10) / 10]);
     }
     if (moved.length) io.emit('itemDrift', moved);
   }, 100);

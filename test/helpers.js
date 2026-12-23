@@ -1,0 +1,115 @@
+// Starts a server of its own, with an empty data folder, and talks to it as browsers do
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const WebSocket = require('ws');
+
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+async function until(test, what = 'it', ms = 6000) {
+  for (const end = Date.now() + ms; ;) {
+    const value = await test();
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`Waited in vain for ${what}`);
+    await sleep(25);
+  }
+}
+
+// prepare: gets the data folder before the server starts
+async function startServer({ env = {}, prepare } = {}) {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rumpetroll-test-'));
+  prepare?.(dataDir);
+  let log = '', child, port = 0; // 0: any that is free
+  async function start() {
+    child = spawn(process.execPath, ['server.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: port, DATA_DIR: dataDir, CHEATS: 'off', ...env } });
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (text) => { log += text; });
+    child.gone = new Promise(resolve => child.on('exit', resolve));
+    const from = log.length;
+    const line = await until(() => /runs on .*\b(\d+)\)?$/m.exec(log.slice(from)) || (child.exitCode !== null && Promise.reject(new Error(log))), 'the server', 15000);
+    port = line[1];
+  }
+  const halt = async () => { child.kill('SIGTERM'); return child.gone; };
+  await start();
+  const url = `http://localhost:${port}`;
+  return {
+    url, dataDir, log: () => log, browser: () => new Browser(url),
+    restart: async (settings) => { await halt(); Object.assign(env, settings); await start(); },
+    stop: async () => { await halt(); fs.rmSync(dataDir, { recursive: true, force: true }); }
+  };
+}
+
+class Browser {
+  constructor(url) { this.url = url; this.cookies = new Map(); }
+  get cookie() { return [...this.cookies].map(pair => pair.join('=')).join('; '); }
+  async fetch(where, options = {}) {
+    const answer = await fetch(this.url + where, { redirect: 'manual', ...options, headers: { cookie: this.cookie, ...options.headers } });
+    for (const line of answer.headers.getSetCookie()) {
+      const [, name, value] = /^([^=]+)=([^;]*)/.exec(line);
+      value ? this.cookies.set(name, value) : this.cookies.delete(name);
+    }
+    return answer;
+  }
+  async page(where) { const answer = await this.fetch(where); return { status: answer.status, text: await answer.text() }; }
+  async ask(action) { return (await this.fetch(`/api/auth/${action}`)).json(); }
+  async post(action, body = {}, headers = {}) {
+    const answer = await this.fetch(`/api/auth/${action}`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers } });
+    return { status: answer.status, ...await answer.json() };
+  }
+  // Opens the game. The answer to `init` is in .me
+  async play(auth = {}) {
+    const window = new Window(this, auth);
+    window.me = await window.next('init');
+    return window;
+  }
+}
+
+// One window with the game: the few parts of socket.io's protocol that are needed
+class Window {
+  constructor(browser, auth) {
+    Object.assign(this, { heard: [], replies: new Map(), asked: 0, inSight: new Map(), isOpen: true });
+    this.ws = new WebSocket(`${browser.url.replace('http', 'ws')}/socket.io/?EIO=4&transport=websocket`, { headers: { cookie: browser.cookie } });
+    this.ws.on('close', () => { this.isOpen = false; });
+    this.ws.on('message', (data) => {
+      const text = String(data);
+      if (text[0] === '0') return this.ws.send(`40${JSON.stringify(auth)}`);
+      if (text === '2') return this.ws.send('3');
+      const [, kind, id, body] = /^(4\d)(\d*)(.*)$/s.exec(text) || [];
+      if (kind === '43') return this.replies.get(Number(id))?.(...JSON.parse(body));
+      if (kind !== '42') return;
+      const [event, message] = JSON.parse(body);
+      if (event === 'stillThere') return this.ws.send(`43${id}[]`);
+      if (event === 'sight') this.look(message);
+      this.heard.push({ event, message });
+    });
+  }
+  say(...message) { this.ws.send(`42${JSON.stringify(message)}`); }
+  ask(...message) {
+    return new Promise(resolve => {
+      this.replies.set(this.asked, resolve);
+      this.ws.send(`42${this.asked++}${JSON.stringify(message)}`);
+    });
+  }
+  // The next message of this kind (that passes the test), also one that has come already
+  async next(event, test = () => true, ms = 6000) {
+    const isIt = (h) => h.event === event && test(h.message);
+    await until(() => this.heard.some(isIt), `"${event}"`, ms);
+    return this.heard.splice(this.heard.findIndex(isIt), 1)[0].message;
+  }
+  look({ r, a = [], m = [], t = [], c = [], g = [] }) {
+    if (r) this.inSight.clear();
+    for (const n of g) this.inSight.delete(n);
+    for (const [n, kind, record] of a) this.inSight.set(n, { kind, ...record });
+    for (let i = 0; i < m.length; i += 5) Object.assign(this.inSight.get(m[i]) || {}, { x: m[i + 1], y: m[i + 2] });
+    for (let i = 0; i < t.length; i += 4) Object.assign(this.inSight.get(t[i]) || {}, { x: t[i + 1], y: t[i + 2] });
+    for (const [n, news] of c) Object.assign(this.inSight.get(n) || {}, news);
+  }
+  sees(test) { return [...this.inSight.values()].find(test); }
+  // Puts its first creature somewhere, and tells more about it
+  put(x, y, more = {}) {
+    this.say('report', { c: [{ id: this.me.creatures[0].id, x, y, ...more }] });
+    this.say('move', { x, y, vx: 0, vy: 0 });
+  }
+  async close() { this.ws.close(); await until(() => !this.isOpen, 'the window to close'); await sleep(60); }
+}
+
+module.exports = { startServer, sleep, until };

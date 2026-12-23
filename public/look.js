@@ -179,7 +179,7 @@ const healthRgb = (share) => share > 0.6 ? '110, 225, 160' : share > 0.3 ? '255,
 // Whose creature it is. Every creature says where its name goes; they are written over all of them
 let nameTags = [];
 function drawNameTag(entity, x, y, isMe) {
-  const name = isMe ? currentUser?.username || myTadpoles[0].name : entity.ownerName || entity.name;
+  const name = isMe ? me.name : entity.ownerName || entity.name;
   if (name) nameTags.push({ name, x, y, body: entity.seams && entity.body?.id, color: isMe ? '#8ff0cf' : entity.isIdlePlayer ? '#9a9ab0' : '#e4f0ff' });
 }
 function drawNames() {

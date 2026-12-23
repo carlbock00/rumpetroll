@@ -1,127 +1,94 @@
 # Rumpetroll
 
-A massive-multiplayer experiment built with WebSockets and HTML5 Canvas. Real-time, browser-based multiplayer interactions with fluid, responsive gameplay.
+A game about early life, played in the browser together with everybody else who is there. You begin as a tadpole in a prehistoric sea, eat plankton, turn into cells, join them into bodies, research a tree for your whole colony, and defend all of it against the sea and against other players. Your colony stays in the sea while you are away.
 
-## Features
+## Run it on your computer
 
-- **Real-time multiplayer**: Powered by Socket.IO for low-latency communication
-- **Tadpole aesthetics**: Cute tadpole characters with wiggling animated tails
-- **Click-to-swim navigation**: Click anywhere to swim there, or use keyboard controls
-- **Infinite world**: Limitless space to explore with no boundaries
-- **Camera follow**: Smooth camera that keeps your tadpole centered
-- **Swimming animation**: Realistic tail wiggling that adapts to movement speed
-- **HTML5 Canvas rendering**: High-performance graphics with water effects
-- **Persistent state**: Player data saved to JSON files
-- **Customizable names**: Players can set their own names
-- **Colorful tadpoles**: Each player gets a unique color
-
-## Tech Stack
-
-- **Backend**: Node.js + Express + Socket.IO
-- **Frontend**: Vanilla JavaScript + HTML5 Canvas
-- **Storage**: Simple JSON file persistence
-- **Real-time**: WebSocket connections
-
-## Setup
-
-### Prerequisites
-
-- Node.js (v14 or higher)
-- npm
-
-### Installation
-
-1. Install dependencies:
 ```bash
 npm install
-```
-
-2. Start the server:
-```bash
 npm start
 ```
 
-Or for development with auto-reload:
+Then open http://localhost:3000. On your own computer everybody may cheat; the list of cheats is at the top right.
+
 ```bash
-npm run dev
+npm test
 ```
 
-3. Open your browser and navigate to:
-```
-http://localhost:3000
-```
+starts servers of its own with empty data folders and checks accounts, security, the world and moving old data over. It takes less than a minute.
 
-## How to Play
+## Settings
 
-- **Click anywhere** on the canvas to swim there
-- Use **Arrow Keys** or **WASD** for keyboard control (optional)
-- Type in the name input field to set your custom name
-- Watch other tadpoles swim around in real-time
-- Explore the infinite water world
-- Player positions are automatically saved every 30 seconds
+All of them are environment variables, and all are optional.
 
-## Architecture
+| Name | What for |
+| --- | --- |
+| `SITE_URL` | The address people use, e.g. `https://example.com`. Links in mails start with it |
+| `SITE_NAME` | The name shown on all pages (default: Rumpetroll) |
+| `CONTACT_EMAIL` | Shown on the privacy page. Without it no address is shown |
+| `ADMIN_EMAILS` | Accounts that may keep order and cheat, separated by commas. Sign up first and set it afterwards: these addresses can't be used to sign up |
+| `RESEND_API_KEY`, `MAIL_FROM` | Sends the mails for lost passwords through [Resend](https://resend.com), e.g. from `Rumpetroll <hello@example.com>`. Without them nobody can set a new password by mail |
+| `DATA_DIR` | Where accounts and colonies are kept (default: `/data` if there is one, else this folder) |
+| `SESSION_SECRET` | Signs the login cookies. Made up and kept in the data folder if missing |
+| `CHEATS` | `on` or `off` for everybody (default: only on your own computer) |
+| `PORT` | Default: 3000 |
 
-### Server (server.js)
-- Express server serving static files
-- Socket.IO handling real-time connections
-- In-memory player state with JSON file persistence
-- Auto-save mechanism (30-second intervals)
-- Graceful shutdown handling
+## Going live on Render
 
-### Client (public/game.js)
-- Canvas rendering with 60 FPS game loop
-- Client-side prediction for own player
-- Interpolation for other players (smooth movement)
-- Throttled position updates to reduce network traffic
-- Click-to-move and keyboard input handling
-- Camera system following the player
-- Tadpole rendering with animated tails
+1. **Service**: a web service from this repository, branch `main`, build command `npm install`, start command `npm start`, health check path `/healthz`. Every push to `main` puts the new version online. `.node-version` says which Node it runs on.
+2. **Disk**: accounts and colonies need a disk mounted at `/data`; 1 GB is plenty. Render only offers disks with paid instances. Without one, everything is lost at every restart. `https://your-address/healthz` says `"keepsData":true` when it is there.
+3. **Settings**: at least `SITE_URL`, `CONTACT_EMAIL` and `ADMIN_EMAILS`, under *Environment*.
+4. **Domain**: under *Settings → Custom Domains* add the domain. At the company where you bought it, point the root (`ALIAS`, `ANAME` or, at Cloudflare, `CNAME`) and `www` (`CNAME`) to the `onrender.com` address, and remove any `AAAA` records. The certificate comes by itself. Then set `SITE_URL` to the new address.
+5. **Mails**: at Resend add the domain, copy the DNS records it shows, and set `RESEND_API_KEY` and `MAIL_FROM`.
 
-### Key Features for Fluid Performance
+`./deploy.sh` runs the tests, commits everything and pushes it.
 
-1. **Client-side interpolation**: Other players' positions are smoothly interpolated between server updates
-2. **Client-side prediction**: Your own movement is instant without waiting for server confirmation
-3. **Update throttling**: Position updates sent to server max every 50ms to reduce bandwidth
-4. **Optimized rendering**: Using requestAnimationFrame for smooth 60 FPS rendering
-5. **Velocity-based movement**: Physics-based movement with friction for natural feel
-6. **Camera smoothing**: Smooth camera follow with interpolation
-7. **Infinite world rendering**: Only visible water ripples are rendered for performance
-8. **Adaptive tail animation**: Tail wiggle speed and intensity adapt to movement speed
+**Backups.** Once a day a copy of the database goes to `backups/` in the data folder, and the last seven are kept. To go back to one, stop the server and put it in the place of `rumpetroll.db`, without the `-wal` and `-shm` files next to it.
 
-## Customization
+## Keeping order
 
-### Change server port
-Set the `PORT` environment variable:
-```bash
-PORT=8080 npm start
-```
+Admins write these into the chat:
 
-### Adjust game parameters
-Edit `public/game.js`:
-- `MOVE_SPEED`: Higher = faster tadpole acceleration (default: 1.5)
-- `FRICTION`: Lower = more sliding movement (default: 0.92)
-- `CAMERA_SMOOTHING`: Higher = faster camera follow (default: 0.1)
-- `TAIL_SEGMENTS`: More segments = smoother tail (default: 8)
-- `TAIL_LENGTH`: Longer tails for your tadpoles (default: 60)
-- `ARRIVAL_THRESHOLD`: How close to click target before stopping (default: 5)
+| Order | What it does |
+| --- | --- |
+| `/who` | Who is here |
+| `/say text` | Says something as the server |
+| `/kick name` | Closes somebody's windows |
+| `/silence name 30` | Can't talk for 30 minutes (default: 60) |
+| `/ban name 7`, `/unban name` | Can't log in for 7 days (default: 365) |
 
-### Player colors
-Edit `server.js` to modify the `colors` array in the `randomColor` function
+## How it works
 
-## File Structure
+The server owns the sea: wild creatures, plankton, items, breakable things, who is where. A player's own creatures live in the player's browser, so that they answer at once, and are reported to the server a few times a second. While a player is away they sleep in the sea as creatures of the server.
 
-```
-rumpetroll/
-├── server.js           # Node.js server
-├── package.json        # Dependencies
-├── players.json        # Player data (auto-generated)
-├── public/
-│   ├── index.html     # Main HTML
-│   ├── style.css      # Styles
-│   └── game.js        # Client-side game logic
-└── README.md          # This file
-```
+The server doesn't believe everything: it knows who somebody is from the login and not from the message, cuts reports down to what the game allows, and checks how far, how hard and how often somebody strikes and how fast a colony can have grown. What a player's own creatures eat, spend and suffer is still worked out in the browser, so somebody determined can cheat with their own colony.
+
+A browser is only told about what its creatures could see, and only what has changed. That is about 10 KB a second for each player.
+
+| Server | |
+| --- | --- |
+| `server.js` | Puts everything together; wild creatures and plankton |
+| `people.js` | Who is here, which window plays, what stays when somebody leaves, saving |
+| `creature.js` | What a creature is, and what a browser may say about one |
+| `sight.js` | What each browser gets to know |
+| `fights.js` | Blows, eating, dying |
+| `gate.js` | Limits, and which messages are let in at all. **A new message has to be listed here** |
+| `auth.js`, `sessions.js`, `mail.js`, `chat.js` | Accounts, logins, mails, chat |
+| `pages.js`, `portrait.js`, `html.js` | The pages around the game |
+| `db.js`, `oldsaves.js` | The database; bringing over data of older versions |
+| `world.js`, `items.js`, `guards.js`, `colonies.js`, `expansion.js` | Landmarks, items, guards, raids, events and levels |
+
+| Browser (`public/`) | |
+| --- | --- |
+| `net.js`, `login.js` | The line to the server; logging in |
+| `game.js` | The game loop, input and menus |
+| `groups.js`, `bodies.js`, `jobs.js` | Groups, joined cells, special cells |
+| `expansion.js`, `items.js`, `world.js` | Tree, upgrades, items, landmarks |
+| `biomes.js`, `terrain.js`, `landmarks.js`, `structures.js` | Rules shared with the server |
+| `sea.js`, `cells.js`, `look.js` and the rest | How it all looks |
+| `account.js`, `site.css` | The pages around the game |
+
+The scripts of the game share one scope and are loaded in the order given in `index.html`. The page only runs scripts from files, none written into the page.
 
 ## License
 

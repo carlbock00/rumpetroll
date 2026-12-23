@@ -153,18 +153,19 @@ module.exports = function createWorld(ctx) {
   }, TICK);
 
   // Currents carry plankton and other food. Browsers move it smoothly every
-  // frame; the server sends the true positions of drifting food 10 times a second.
+  // frame; once a second the server sends the true positions of what drifts.
   const DRIFT_TICK = 100;
   const FRAMES_PER_TICK = 60 * DRIFT_TICK / 1000; // Drift speeds are per 60fps frame
+  let driftTicks = 0;
   setInterval(() => {
-    const moved = [];
+    const moved = [], isTold = ++driftTicks % 10 === 0;
     for (const item of Object.values(ctx.food())) {
       const flow = Landmarks.currentAt(item.x, item.y);
       if (!flow.x && !flow.y) continue;
       item.x += flow.x * FRAMES_PER_TICK;
       item.y += flow.y * FRAMES_PER_TICK;
       if (Terrain.distanceAt(item.x, item.y) < 9) Terrain.collide(item, 9);
-      moved.push([item.id, Math.round(item.x * 10) / 10, Math.round(item.y * 10) / 10]);
+      if (isTold) moved.push([item.id, Math.round(item.x * 10) / 10, Math.round(item.y * 10) / 10]);
     }
     if (moved.length) io.emit('foodDrift', moved);
   }, DRIFT_TICK);

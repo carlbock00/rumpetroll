@@ -3,9 +3,10 @@ players.json
 npm-debug.log
 .DS_Store
 
-# SQLite database
+# SQLite databases
 *.db
-rumpetroll.db
+*.db-shm
+*.db-wal
 
 # Runtime data files
 .session_secret

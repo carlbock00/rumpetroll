@@ -313,7 +313,7 @@ function takeJob(tad, id) {
 
 const newColony = () => ({ level: 1, xp: 0, picks: 0, mutations: {}, tech: [], found: [] });
 let colony = newColony(); // picks = unspent DNA, mutations = gene ranks
-let colonyLoadedFor = null; // Whose saved colony we have (a username or 'guest')
+let colonyLoadedFor = null; // Whose saved colony we have
 let lastColonyLoadAttempt = 0;
 let colonyDirty = false;
 let lastColonySync = 0;
@@ -547,7 +547,7 @@ function applyColonyTech(tad) {
   if (tad.type === 'cell' && tad.hasCellTail && !tad.cellTail) tad.cellTail = []; // Filled in by updateCellTail
 }
 
-// Every path that ends a run goes through clearProgressOnDeath(), which calls this
+// When a run is over (showDeath).
 // The colony remembers its tree. Lost are the creatures, what they carried and
 // the progress towards the next level
 function resetColony() {
@@ -557,16 +557,23 @@ function resetColony() {
   renderColonyHud();
 }
 
+// Somebody else is going to play in this window
+function forgetColony() {
+  colony = newColony();
+  colonyLoadedFor = null;
+  colonyDirty = false;
+}
+
 // Nothing is sent until the saved colony has been fetched, so a fresh page
 // can't overwrite saved progress with a level 1 colony.
 function syncColony(now) {
-  if (!sessionCheckComplete || isSecondaryWindow || !socket.connected) return;
-  const who = currentUser ? currentUser.username : 'guest';
+  if (isSecondaryWindow || !isOnline) return;
+  const who = me.name;
   if (colonyLoadedFor !== who) {
     if (now - lastColonyLoadAttempt < 1500) return;
     lastColonyLoadAttempt = now;
     socket.emit('colonyLoad', (reply) => {
-      if (reply.pending && currentUser) return; // Server hasn't linked the login yet, retry
+      if (who !== me.name) return;
       if (reply.colony && !isDead) {
         colony = { ...newColony(), ...reply.colony };
       }
@@ -1064,7 +1071,7 @@ function initExpansion() {
   // The game loop stops in a hidden tab, so send unsaved progress right away
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden || !colonyDirty || isSecondaryWindow) return;
-    if (colonyLoadedFor !== (currentUser ? currentUser.username : 'guest')) return;
+    if (colonyLoadedFor !== me.name || !isOnline) return;
     socket.emit('colonySync', colony);
     colonyDirty = false;
   });

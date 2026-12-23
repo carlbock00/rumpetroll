@@ -1,0 +1,135 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { startServer, sleep, until } = require('./helpers');
+
+let server;
+test.before(async () => { server = await startServer(); });
+test.after(() => server.stop());
+
+const FAR = 40000;
+let lane = 0;
+// Two players side by side, away from all others
+async function pair() {
+  const y = FAR + 5000 * ++lane, a = await server.browser().play(), b = await server.browser().play();
+  a.put(0, y);
+  b.put(60, y);
+  const isAt = (window, x) => (c) => c.id === window.me.creatures[0].id && c.x === x && Math.abs(c.y - y) < 1;
+  await until(() => a.sees(isAt(b, 60)) && b.sees(isAt(a, 0)), 'them to see each other');
+  return { a, b, y };
+}
+const closeAll = (...windows) => Promise.all(windows.map(w => w.close()));
+
+test('players see each other when they are near, and only then', async () => {
+  const { a, b, y } = await pair(), id = b.me.creatures[0].id;
+  const owner = a.sees(p => p.kind === 1 && p.id === b.me.id);
+  assert.equal(owner.name, b.me.you.name);
+  b.put(400, y);
+  await until(() => a.sees(c => c.id === id && c.x === 400), 'the movement');
+  b.put(FAR, -FAR);
+  await until(() => !a.sees(c => c.id === id), 'the other to be out of sight');
+  await closeAll(a, b);
+});
+
+test('a creature that is struck hears by how much, and only its owner decides', async () => {
+  const { a, b, y } = await pair();
+  a.say('attackPlayer', { targetId: b.me.id, creatureId: b.me.creatures[0].id, attackerId: a.me.creatures[0].id, damage: 1e9, x: 0, y });
+  const blow = await b.next('playerAttacked');
+  assert.equal(blow.creatureId, b.me.creatures[0].id);
+  assert.ok(blow.damage > 0 && blow.damage < 40, `${blow.damage}`); // 14 is what a tadpole deals
+  // From too far away it is nothing
+  a.put(1500, y);
+  await sleep(150);
+  a.say('attackPlayer', { targetId: b.me.id, creatureId: b.me.creatures[0].id, attackerId: a.me.creatures[0].id, damage: 14, x: 60, y });
+  await assert.rejects(b.next('playerAttacked', undefined, 500));
+  await closeAll(a, b);
+});
+
+test('blows cannot come faster than a creature can strike', async () => {
+  const { a, b, y } = await pair();
+  for (let i = 0; i < 60; i++) a.say('attackPlayer', { targetId: b.me.id, creatureId: b.me.creatures[0].id, attackerId: a.me.creatures[0].id, damage: 14, x: 0, y });
+  await sleep(400);
+  const total = b.heard.filter(h => h.event === 'playerAttacked').reduce((sum, h) => sum + h.message.damage, 0);
+  assert.ok(total < 160, `${total} in an instant`);
+  await closeAll(a, b);
+});
+
+test('nobody can speak in the name of somebody else', async () => {
+  const { a, b } = await pair();
+  a.say('chat', { message: 'hello <b>there</b>', name: b.me.you.name, username: b.me.you.name });
+  const said = await b.next('chat', m => JSON.stringify(m).includes('hello'));
+  assert.ok(JSON.stringify(said).includes(a.me.you.name));
+  assert.ok(!JSON.stringify(said).includes(b.me.you.name));
+  await closeAll(a, b);
+});
+
+test('a level that was not earned does not count', async () => {
+  const window = await server.browser().play();
+  window.say('colonySync', { level: 150, xp: 0, picks: 149, tech: [], mutations: {}, found: [] });
+  await sleep(100);
+  const { colony } = await window.ask('colonyLoad');
+  assert.ok(!colony || colony.level === 1, JSON.stringify(colony));
+  await window.close();
+});
+
+test('cheats are only for those who may', async () => {
+  const window = await server.browser().play();
+  assert.equal(window.me.you.cheats, false);
+  window.say('spawnEvent', 'boss');
+  window.say('resetWorld');
+  window.say('raidMe');
+  await assert.rejects(window.next('worldEvent', undefined, 700));
+  await window.close();
+});
+
+test('nonsense brings nothing down', async () => {
+  const window = await server.browser().play(), { url } = server;
+  const events = ['move', 'report', 'attackNPC', 'attackPlayer', 'areaAttack', 'glandShoot', 'hitObject', 'eatFood', 'takeItem', 'dropItems', 'getItems', 'colonySync', 'colonyLoad', 'chat', 'syncExploredRegions', 'creatureDied', 'playerActive', 'playerInactive', 'noSuchThing', '__proto__', 'constructor'];
+  const nonsense = [undefined, null, 0, -1, 1e308, '', 'x'.repeat(5000), '__proto__', [], [[]], [null], {}, { x: 'a', y: {} }, { x: null }, { c: 5 }, { c: [null, 1, 'a', {}] }, { ids: [{}, null], c: {} }, { npcId: '__proto__' }, { targetId: 'constructor', creatureId: 'constructor' }, { id: '__proto__', damage: NaN }, { items: { plankton: 1e9, silica: -5 }, x: 0, y: 0 }, { regions: [1, {}, 'a,b'] }, { message: {} }, { message: 'x'.repeat(9999) }, true];
+  for (const event of events) for (const data of nonsense) window.say(event, data, data);
+  for (const raw of ['42', '42[]', '42{}', '4', '9', '42["move"', '451-["x",{"_placeholder":true,"num":0}]']) {
+    const w = await server.browser().play();
+    w.ws.send(raw);
+  }
+  await sleep(500);
+  assert.equal((await fetch(`${url}/healthz`)).status, 200);
+  const after = await server.browser().play();
+  assert.ok(after.me.creatures.length === 1);
+  assert.ok(!server.log().includes('Stopping because of an error'), server.log().slice(-2000));
+});
+
+test('online, nobody gets across the sea in one leap', async () => {
+  const live = await startServer({ env: { NODE_ENV: 'production' } });
+  try {
+    const window = await live.browser().play(), { x, y } = window.me.creatures[0];
+    for (let i = 1; i <= 10; i++) { window.put(x + i * 60, y); await sleep(100); } // Swimming is fine
+    await assert.rejects(window.next('init', undefined, 100));
+    window.put(x + 30000, y);
+    const { creatures } = await window.next('init');
+    assert.equal(Math.round(creatures[0].x - x), 600);
+  } finally {
+    await live.stop();
+  }
+});
+
+test('a swarm hunts and bites without being provoked', async () => {
+  const wild = await startServer({ env: { CHEATS: 'on' } });
+  try {
+    const window = await wild.browser().play(), { x, y } = window.me.creatures[0];
+    window.put(x, y);
+    window.say('spawnEvent', 'swarm');
+    await until(() => { window.put(x, y); return window.heard.some(h => h.event === 'npcAttack'); }, 'a bite', 20000);
+    const { npcId } = await window.next('npcAttack');
+    assert.equal(window.sees(c => c.id === npcId)?.variant, 'swarm');
+  } finally {
+    await wild.stop();
+  }
+});
+
+test('nobody can flood the sea with items', async () => {
+  const { a, b, y } = await pair();
+  for (let i = 0; i < 40; i++) a.say('dropItems', { items: { silica: 30, enzyme: 30 }, x: 0, y });
+  await sleep(500);
+  const came = b.heard.filter(h => h.event === 'itemSpawned').length;
+  assert.ok(came > 20 && came <= 205, `${came}`);
+  await closeAll(a, b);
+});

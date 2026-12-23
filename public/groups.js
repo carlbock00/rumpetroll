@@ -109,7 +109,7 @@ function groupNumbers() {
 // ---------- Orders ----------
 const STEER_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'];
 const isSteered = (tad) => selectedTadpoles.has(tad.id) && STEER_KEYS.some(k => keys[k]);
-const isAlive = (foe) => !!foe && !(foe.health <= 0) && !!(npcs[foe.id] || players[foe.id] || foe.isObject || myTadpoles.includes(foe));
+const isAlive = (foe) => !!foe && !(foe.health <= 0) && !!(npcs[foe.id] || strangers[foe.id] || foe.isObject || myTadpoles.includes(foe));
 // Where the player sent it. Stays until all who were sent have arrived
 const goalOf = (tad) => tad.moveTarget || (selectedTadpoles.has(tad.id) && moveTarget) || null;
 const isOnTheWay = (tad) => !!goalOf(tad) && tad.reachedTarget !== goalOf(tad);
@@ -117,7 +117,7 @@ const isOnTheWay = (tad) => !!goalOf(tad) && tad.reachedTarget !== goalOf(tad);
 // as they defend each other, so a badly hurt one may back off
 function sentAt(tad) {
   const foe = tad.attackTarget || (selectedTadpoles.has(tad.id) && attackTarget);
-  return isAlive(foe) && !(wentOnTo.has(foe.id) && isGrouped(tad)) ? npcs[foe.id] || players[foe.id] || foe : null;
+  return isAlive(foe) && !(wentOnTo.has(foe.id) && isGrouped(tad)) ? npcs[foe.id] || strangers[foe.id] || foe : null;
 }
 const hasOrders = (tad) => isSteered(tad) || isOnTheWay(tad) || !!sentAt(tad);
 const isBusy = (tad) => hasOrders(tad) || tasks.has(tad) || !!dockOf(tad);
@@ -273,7 +273,7 @@ function teamsOf(groups) {
 
 // Everyone they have to deal with
 function foesOf(team, able, before, now) {
-  const foes = new Map(), add = (foe) => isAlive(foe) && foes.set(foe.id, npcs[foe.id] || players[foe.id] || foe);
+  const foes = new Map(), add = (foe) => isAlive(foe) && foes.set(foe.id, npcs[foe.id] || strangers[foe.id] || foe);
   const isNear = (foe, range) => able.some(t => distanceBetween(t, foe) < range);
   const fought = new Set([...before.values()].map(task => task.foe?.id)); // Followed a little further, or they would run to and fro at the edge
   const isInLeash = (foe, camp) => distanceBetween(foe, camp) < ALARM_LEASH + (fought.has(foe.id) ? 80 : 0);
@@ -285,7 +285,7 @@ function foesOf(team, able, before, now) {
   for (const head of team.camps) {
     const camp = camps.get(head), hits = alarms.get(alarmKey(head)) || new Map();
     for (const [id, at] of hits) {
-      const foe = npcs[id] || players[id];
+      const foe = npcs[id] || strangers[id];
       if (!isAlive(foe) || now - at > ALARM_TIME) hits.delete(id);
       else if (isInLeash(foe, camp) || (now - at < 1500 && isNear(foe, 120))) add(foe);
     }
@@ -638,7 +638,7 @@ function closeIn(tad, foe) {
 function otherFoes() {
   if (!attackTarget) return [];
   const foes = new Map();
-  for (const [tad, { foe }] of tasks) if (foe && foe.id !== attackTarget.id && selectedTadpoles.has(tad.id) && isAlive(foe)) foes.set(foe.id, npcs[foe.id] || foe);
+  for (const [tad, { foe }] of tasks) if (foe && foe.id !== attackTarget.id && selectedTadpoles.has(tad.id) && isAlive(foe)) foes.set(foe.id, npcs[foe.id] || strangers[foe.id] || foe);
   return [...foes.values()];
 }
 

@@ -1,0 +1,132 @@
+// A creature as the server keeps it. Browsers report their own creatures; this is the only
+// place that takes those reports in: known fields only, each within what the game allows.
+const Structures = require('./public/structures');
+const Landmarks = require('./public/landmarks');
+
+const TYPES = {
+  tadpole: { radius: 9, health: 70, items: 6 },
+  cell: { radius: 30, health: 120, items: 12 },
+  bacteria: { radius: 18, health: 60, items: 8 }
+};
+// As in the browser (game.js); test/rules.test.js compares them
+const HEALTH = [25, 55, 95, 145, 200], STRENGTH = [8, 18, 32, 50, 75], CAPACITY = [7, 14, 20];
+const CELL_HEALTH = [30, 60, 90], CELL_STRENGTH = [15, 30, 50, 75], CELL_CAPACITY = [15, 30, 50], CELL_SPEED = [0.15, 0.25, 0.4];
+const BASE_DAMAGE = 14, SWORD_DAMAGE = 25, TADPOLE_FOOD = 10, CELL_FOOD = 50, BACTERIA_FOOD = 30;
+const MOST_CREATURES = 80;
+const EDGE = 1e6; // Nobody gets this far out
+
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const number = (lo, hi) => (v) => (Number.isFinite(v) ? clamp(v, lo, hi) : undefined);
+const whole = (hi) => (v) => (Number.isFinite(v) ? clamp(Math.floor(v), 0, hi) : undefined);
+const flag = (v) => !!v;
+const word = (v, longest = 60) => (typeof v === 'string' && v.length > 0 && v.length <= longest ? v : null);
+
+function items(v) {
+  const out = {};
+  if (v && typeof v === 'object') {
+    for (const kind of Object.keys(Landmarks.ITEMS)) {
+      const n = Object.hasOwn(v, kind) && Number.isFinite(v[kind]) ? clamp(Math.floor(v[kind]), 0, 60) : 0;
+      if (n && kind !== 'plankton') out[kind] = n;
+    }
+  }
+  return out;
+}
+const words = (most) => (v) => (Array.isArray(v) ? [...new Set(v.filter(w => word(w)))].slice(0, most) : undefined);
+const perks = (v) => words(40)(v)?.filter(p => /^[a-zA-Z]{1,24}$/.test(p));
+// Its place in a body: { id, q, r, turn }
+function body(v) {
+  if (!v || typeof v !== 'object' || !word(v.id)) return null;
+  const n = (x) => (Number.isFinite(x) ? clamp(x, -100, 100) : 0);
+  return { id: v.id, q: Math.round(n(v.q)), r: Math.round(n(v.r)), turn: n(v.turn) };
+}
+// What it is just doing, for others to see: [kind, how far, how long, ...details]
+const act = (v) => (Array.isArray(v) && word(v[0], 20) ? [v[0], ...v.slice(1, 6).map(x => (Number.isFinite(x) ? x : word(x, 20)))] : null);
+
+const FIELDS = {
+  type: (v) => (Object.hasOwn(TYPES, v) ? v : undefined),
+  x: number(-EDGE, EDGE), y: number(-EDGE, EDGE), vx: number(-60, 60), vy: number(-60, 60), angle: number(-1000, 1000),
+  radius: number(5, 45), // Grows while it turns into a cell
+  health: number(-1e5, 1e5), food: number(0, 1e5), atp: number(0, Structures.STORAGE.atp),
+  act, perks, body, items, lines: words(12), group: (v) => word(v),
+  job: (v) => (typeof v === 'string' && Object.hasOwn(Structures.JOBS, v) ? v : null),
+  healthLevel: whole(HEALTH.length), strengthLevel: whole(STRENGTH.length), capacityLevel: whole(CAPACITY.length),
+  cellHealthLevel: whole(CELL_HEALTH.length), cellStrengthLevel: whole(CELL_STRENGTH.length),
+  cellCapacityLevel: whole(CELL_CAPACITY.length), cellSpeedLevel: whole(CELL_SPEED.length),
+  hasProtector: flag, hasSword: flag, hasCellTail: flag, canHibernate: flag, isFarming: flag
+};
+const PASSING = ['vx', 'vy', 'act']; // Of the moment, not worth saving
+
+const bonus = (table, level) => (level > 0 ? table[level - 1] : 0);
+const has = (c, perk) => !!c.perks?.includes(perk);
+
+function maxHealth(c) {
+  if (c.type === 'cell') return Math.round((TYPES.cell.health + bonus(CELL_HEALTH, c.cellHealthLevel)) * Structures.healthTimes(c));
+  if (c.type === 'bacteria') return TYPES.bacteria.health + (has(c, 'capsule') ? 60 : 0);
+  return TYPES.tadpole.health + bonus(HEALTH, c.healthLevel);
+}
+function mostFood(c) {
+  if (c.job === 'storage') return Structures.STORAGE.plankton;
+  if (c.type === 'cell') return CELL_FOOD + bonus(CELL_CAPACITY, c.cellCapacityLevel);
+  return c.type === 'bacteria' ? BACTERIA_FOOD : TADPOLE_FOOD + bonus(CAPACITY, c.capacityLevel);
+}
+function damage(c) {
+  const own = BASE_DAMAGE + bonus(STRENGTH, c.strengthLevel);
+  return c.type === 'cell' ? (own + bonus(CELL_STRENGTH, c.cellStrengthLevel) + (c.hasSword ? SWORD_DAMAGE : 0)) * 1.5 : own;
+}
+const speedBonus = (c) => bonus(CELL_SPEED, c.cellSpeedLevel);
+
+// Takes a report in. before: what is known of this creature, when the report only says what changed
+function clean(report, before) {
+  if (!report || typeof report !== 'object') return null;
+  const out = before ? { ...before } : { id: word(report.id), type: 'tadpole', x: NaN, y: NaN, angle: 0, food: 0 };
+  if (!out.id) return null;
+  for (const key in FIELDS) {
+    if (!Object.hasOwn(report, key)) continue;
+    const value = FIELDS[key](report[key]);
+    if (value !== undefined) out[key] = value;
+  }
+  if (!Number.isFinite(out.x) || !Number.isFinite(out.y)) return null;
+  if (!out.type) out.type = 'tadpole';
+  out.radius ||= TYPES[out.type].radius;
+  out.maxHealth = maxHealth(out);
+  out.health = Math.min(out.maxHealth, Number.isFinite(out.health) ? out.health : out.maxHealth);
+  out.food = Math.min(mostFood(out), out.food || 0);
+  return out;
+}
+
+// A list of creatures that were saved, in whatever version of the game
+function cleanAll(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  return list.slice(0, MOST_CREATURES).map((c, i) => {
+    if (!c || typeof c !== 'object') return null;
+    const id = word(c.id) && !seen.has(c.id) ? c.id : `s${Date.now().toString(36)}${i}`;
+    seen.add(id);
+    const out = clean({ ...c, id });
+    if (out && c.nucleotides > 0) out.items = { ...out.items, nucleotide: 1 }; // Once a field of its own
+    if (out && !(out.health > 0)) out.health = out.maxHealth;
+    return out;
+  }).filter(Boolean);
+}
+
+// What it was in the middle of when its player left (see `act`): a tadpole turning into a cell
+// is one now; a cell that was dividing or giving birth gets back what it paid for that
+const SPLIT_COST = 15;
+function settle(c) {
+  const doing = c.act?.[0];
+  if (doing === 'turn') return { ...c, type: 'cell', radius: TYPES.cell.radius, health: TYPES.cell.health };
+  if (doing === 'sleep') return { ...c, items: { ...c.items, nucleotide: 1 } };
+  return doing === 'split' ? { ...c, food: Math.min(mostFood(c), (c.food || 0) + SPLIT_COST) } : c;
+}
+
+// Without what only matters at the moment
+function forSaving(creature) {
+  const c = settle(creature), out = { id: c.id, x: 0, y: 0 };
+  for (const key in FIELDS) {
+    const value = c[key];
+    if (value && !PASSING.includes(key) && !(typeof value === 'object' && !Object.keys(value).length)) out[key] = typeof value === 'number' ? Math.round(value * 100) / 100 : value;
+  }
+  return out;
+}
+
+module.exports = { TYPES, FIELDS, MOST_CREATURES, clean, cleanAll, forSaving, maxHealth, mostFood, damage, speedBonus, tables: { HEALTH, STRENGTH, CAPACITY, CELL_HEALTH, CELL_STRENGTH, CELL_CAPACITY, CELL_SPEED } };
