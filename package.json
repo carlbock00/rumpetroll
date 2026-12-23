@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",
+    "postinstall": "node -e \"try { new (require('better-sqlite3'))(':memory:') } catch { process.exit(1) }\" || npm rebuild better-sqlite3",
     "test": "node --test test/*.test.js"
   },
   "keywords": [
