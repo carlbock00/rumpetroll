@@ -335,7 +335,7 @@ function showItemTip(el) {
 }
 
 // ---------- The creature list: one row per creature, with its items ----------
-const activeCreature = () => myTadpoles.find(t => selectedTadpoles.has(t.id)) || (myTadpoles.length === 1 ? myTadpoles[0] : null);
+const activeCreature = () => selectedCreature() || (myTadpoles.length === 1 ? myTadpoles[0] : null);
 
 // What choosing who joins a group makes of each row
 function pickState(tad) {
@@ -403,10 +403,9 @@ function rebuildCreatureList() {
 // Clicks on the row itself (select, group) are handled in game.js
 function creatureRow({ tad, number, isMain, near, selected, pick, chain, items, giving }) {
   const row = document.createElement('div');
-  row.className = ['creature-item', selected && 'selected', chain && `chained chain-${chain}`, pick && `pick-${pick}`, (isMain || near) && 'in-reach'].filter(Boolean).join(' ');
+  row.className = ['creature-item', selected && 'selected', selected && !isMain && 'along', chain && `chained chain-${chain}`, pick && `pick-${pick}`, (isMain || near) && 'in-reach'].filter(Boolean).join(' ');
   row.dataset.creatureId = tad.id;
   row.dataset.creatureIndex = number - 1;
-  const job = Structures.jobOf(tad), kind = job ? `${job.icon} ${job.name}` : { tadpole: '○ Tadpole', cell: '⬡ Cell', bacteria: '◎ Bacteria' }[tad.type];
   // Plankton says how full it is on its own slot; the others share one limit
   const others = Object.entries(items).reduce((sum, [kind, n]) => sum + (kind === 'plankton' ? 0 : n), 0);
   const room = others ? `${others}/${itemCap(tad)}` : '';
@@ -415,7 +414,7 @@ function creatureRow({ tad, number, isMain, near, selected, pick, chain, items, 
   const alone = myTadpoles.length === 1;
   if (alone) row.classList.add('alone');
   const line = (title, notes) => `<div class="creature-line"><span>${title}</span><span class="creature-notes">${notes}</span></div>`;
-  row.innerHTML = !alone ? line(`${kind} #${number}`, [atp, room && `Items ${room}`].filter(Boolean).join(' · ')) : room ? line('Items', room) : '';
+  row.innerHTML = !alone ? line(`${kindOf(tad).icon} ${titleOf(tad)}`, [atp, room && `Items ${room}`].filter(Boolean).join(' · ')) : room ? line('Items', room) : '';
   if (others || items.plankton) {
     const slots = document.createElement('div');
     slots.className = 'inv-slots';

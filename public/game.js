@@ -1092,19 +1092,11 @@ function getFoodCapacity(tad) {
 // Update stats display
 function updateStatsDisplay() {
   // Show stats for selected tadpole, or first tadpole if none selected
-  let displayTad = myTadpoles[0];
-  if (selectedTadpoles.size > 0) {
-    const selectedId = Array.from(selectedTadpoles)[0];
-    const selectedTad = myTadpoles.find(t => t.id === selectedId);
-    if (selectedTad) {
-      displayTad = selectedTad;
-    }
-  }
+  const displayTad = selectedCreature() || myTadpoles[0];
 
   if (displayTad) {
     // Show creature type
-    const typeNames = { tadpole: 'Tadpole', cell: 'Cell', bacteria: 'Bacteria' };
-    typeStat.textContent = typeNames[displayTad.type] || 'Tadpole';
+    typeStat.textContent = titleOf(displayTad);
     healthStat.textContent = Math.round(displayTad.health);
     strengthStat.textContent = Math.round(attackDamageOf(displayTad));
   } else {
@@ -2483,6 +2475,11 @@ chatInput.addEventListener('keydown', (e) => {
         myTadpoles.forEach(tad => Object.assign(tad, { x, y, renderX: x, renderY: y, vx: 0, vy: 0 }));
         moveTarget = null;
       }
+      const sight = from && Scenery.visit(kind, from.x, from.y);
+      if (sight) {
+        myTadpoles.forEach(tad => Object.assign(tad, { x: sight.x, y: sight.y, renderX: sight.x, renderY: sight.y, vx: 0, vy: 0 }));
+        moveTarget = null;
+      }
       const target = from && Landmarks.KINDS[kind] && Landmarks.landmarksNear(from.x, from.y, 6000)
         .filter(l => l.kind === kind)
         .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
@@ -2715,7 +2712,7 @@ canvas.addEventListener('click', (e) => {
   const worldX = clickX - view.width / 2 + camera.x;
   const worldY = clickY - view.height / 2 + camera.y;
 
-  if (joinClick(worldX, worldY) || lineClick(worldX, worldY)) return;
+  if (joinClick(worldX, worldY, e.shiftKey) || lineClick(worldX, worldY)) return;
 
   // Clicking a loose item sends the selected creature to fetch it
   if (!waitingForSupportTarget && fetchItemAt(worldX, worldY)) return;
@@ -3255,12 +3252,14 @@ document.querySelectorAll('.evolution-option').forEach(node => {
   });
 });
 
-const selectedCreature = () => myTadpoles.find(t => t.id === Array.from(selectedTadpoles)[0]);
+// Of all that are selected, the one that was clicked: it is upgraded, and it gives and takes items
+const selectedCreature = () => [...selectedTadpoles].map(id => myTadpoles.find(t => t.id === id)).find(Boolean);
 
 function updateUpgradeMenu() {
   renderColonyTree();
   const selectedTad = selectedCreature();
   document.getElementById('upgradesEmpty').classList.toggle('hidden', !!selectedTad);
+  renderBodyPlan(selectedTad);
   renderCreatureUpgrades(selectedTad);
   updateEvolution();
 }
@@ -3476,7 +3475,7 @@ function update(deltaTime = 1) {
         } else {
           // Bob back (1 to 0) - slower
           lungeProgress = 1 - (timeSinceLunge - ATTACK_LUNGE_DURATION) / ATTACK_LUNGE_DURATION;
-          lungeProgress = Math.max(0, Math.sqrt(lungeProgress)); // Ease out, clamp to 0
+          lungeProgress = Math.sqrt(Math.max(0, lungeProgress)); // Ease out, and stay there
         }
 
         const lungeOffset = lungeProgress * ATTACK_LUNGE_DISTANCE;
@@ -4818,7 +4817,7 @@ function render() {
           vx: cached.vx, // Estimated velocity for tail animation
           vy: cached.vy,
           color: player.color || '#4a5a6a',
-          name: index === 0 ? player.name : null, // Only show name on primary creature
+          name: player.name,
           // Ensure basic properties exist for rendering
           angle: cached.angle, // Use interpolated angle for smooth rotation
           radius: creature.radius || (creature.type === 'cell' ? 15 : (creature.type === 'bacteria' ? 6 : 8)),
@@ -4925,8 +4924,10 @@ function render() {
     }
   });
 
+  Scenery.drawAbove();
+
   // Over all of them, so no rim or neighbour hides which ones are selected
-  myTadpoles.forEach(tad => { if (tad.type === 'cell' && selectedTadpoles.has(tad.id)) Cells.outline(tad); });
+  myTadpoles.forEach(tad => { if ((tad.type === 'cell' || tad.body) && selectedTadpoles.has(tad.id)) Cells.outline(tad); });
 
   // Cursor around attack target, and fainter around the others of its pack that are being fought
   const markFoe = (foe) => drawTargetRing(foe.renderX ?? foe.x, foe.renderY ?? foe.y, foe.radius + 10, '255, 105, 105');
@@ -4941,6 +4942,7 @@ function render() {
   }
 
   drawExpansionWorld();
+  drawNames();
 
   // Draw damage texts
   drawDamageTexts();
@@ -5196,9 +5198,7 @@ function drawTadpole(entity, isMe, isNPC, isSelected) {
   ctx.restore();
 
   // Name (for players and idle players, not regular NPCs)
-  if ((!isNPC || entity.isIdlePlayer) && entity.name) {
-    drawNameTag(entity, x, y - entity.radius - 15, isMe);
-  }
+  if (!isNPC || entity.isIdlePlayer) drawNameTag(entity, x, y - entity.radius - 15, isMe);
 }
 
 // +4% per level. A joined cell fills its slot exactly, so that neighbours share their sides

@@ -146,6 +146,7 @@ function drawLandmarks() {
     else drawCurrent(l, t);
   }
   ctx.restore();
+  Scenery.drawBelow();
   Dust.draw();
   drawObjects(t);
   drawLines();

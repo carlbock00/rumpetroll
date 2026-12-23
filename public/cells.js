@@ -969,7 +969,7 @@ const Cells = (() => {
       if (grown) { shine(() => drawGlow(0, 0, R * (1.4 + 1.6 * grown), '170, 232, 255', (1 - grown) ** 2)); sparks(R, grown, life.seed, { count: 20, reach: 1.4, rgb: '176, 236, 255' }); }
     }
     ctx.restore();
-    if (entity.name) drawNameTag(entity, x, y - entity.radius - 25, isMe);
+    drawNameTag(entity, x, y - entity.radius - 25, isMe);
   }
 
   // The arms of the Leviathan: long, curling, with rows of lights
@@ -1040,14 +1040,26 @@ const Cells = (() => {
     }
   }
 
-  // The border of a selected cell, following its skin. Joined ones have it around their whole body
+  // The border of a selected cell, following its skin. Joined ones have it around their whole
+  // body, and the one of them that was clicked, whose upgrades are shown, a ring of its own
   function outline(entity) {
-    const path = lives.get(entity.id)?.path;
-    if (entity.seams || !path || myTadpoles.length < 2) return; // A lone creature needs no marking
+    if (entity.seams && entity !== selectedCreature()) return;
+    const path = entity.seams ? ringIn(entity) : lives.get(entity.id)?.path;
+    if (!path || myTadpoles.length < 2) return; // A lone creature needs no marking
     ctx.save();
     ctx.translate(entity.renderX || entity.x, entity.renderY || entity.y);
+    if (entity.seams) { ctx.fillStyle = 'rgba(255, 213, 74, 0.16)'; ctx.fill(path); }
     goldLine(path);
     ctx.restore();
+  }
+  function ringIn(entity) {
+    const { sway, swell } = breathOf(entity), path = new Path2D();
+    for (let i = 0; i < 6; i++) {
+      const a = (entity.angle || 0) + sway + SIDE * (i + 0.5);
+      path[i ? 'lineTo' : 'moveTo'](cos(a) * BODY_CELL * swell * 0.93, sin(a) * BODY_CELL * swell * 0.93);
+    }
+    path.closePath();
+    return path;
   }
   function goldLine(path) {
     ctx.lineJoin = 'round';
@@ -1158,7 +1170,7 @@ const Cells = (() => {
     rod(r, t, seed, { tint, glow: farming ? 1 : 0, grown: farming || hasPerk(entity, 'chloro'), chosen: isMe && isSelected && myTadpoles.length > 1 });
     ctx.restore();
 
-    if (entity.name) drawNameTag(entity, x, y - r - 20, isMe);
+    drawNameTag(entity, x, y - r - 20, isMe);
     if (isMe || entity.isIdlePlayer) drawBar(x, y + r + 8, r * 1.5, (entity.food || 0) / BACTERIA_FOOD_CAPACITY, '150, 235, 170');
   }
 
@@ -1239,7 +1251,7 @@ const Cells = (() => {
     if (isMe && isSelected && myTadpoles.length > 1) goldLine(path);
     ctx.globalAlpha = 1;
     ctx.restore();
-    if (entity.name) drawNameTag(entity, x, y - R - 25, isMe);
+    drawNameTag(entity, x, y - R - 25, isMe);
   }
 
   // Light around a tadpole that was just born; returns how big it is by now

@@ -162,21 +162,22 @@ module.exports = function createExpansion(ctx) {
   }
 
   // ---------- World events ----------
+  // Only the Leviathan is announced in the chat (`text`); the others are for finding
   const EVENTS = {
     bloom(player) {
       let at = pointNear(player, 450, 750);
       for (let i = 0; i < 20 && !ctx.isClear(at.x, at.y); i++) at = pointNear(player, 450, 750);
-      return { ...at, ...ctx.openBloom(at.x, at.y) }; // No text: blooms are for finding
+      return { ...at, ...ctx.openBloom(at.x, at.y) };
     },
     golden(player) {
       const at = pointNear(player, 350, 550);
       const npc = spawnVariant('golden', at.x, at.y);
-      return { ...at, npcId: npc.id, duration: VARIANTS.golden.life, text: 'Golden tadpole' };
+      return { ...at, npcId: npc.id, duration: VARIANTS.golden.life };
     },
     swarm(player) {
       const at = pointNear(player, 550, 750);
       for (let i = 0; i < SWARM_SIZE; i++) spawnVariant('swarm', at.x + Math.random() * 80 - 40, at.y + Math.random() * 80 - 40);
-      return { ...at, duration: VARIANTS.swarm.life, text: 'Hungry swarm' };
+      return { ...at, duration: VARIANTS.swarm.life };
     },
     boss(player) {
       lastBossAt = Date.now();

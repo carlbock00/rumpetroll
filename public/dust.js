@@ -295,6 +295,26 @@ const Dust = (() => {
     some(6, (i, way) => add('cloud', x + cos(way) * R * 0.6, y + sin(way) * R * 0.6, { way, out: between(6, 22), fall: 30, from: 0.75, last: between(2, 3.6), size: R * between(0.5, 0.9), tone: mix(water, [196, 204, 190], 0.45), kind: i % 3, thick: 0.5 }));
   }
 
+  // A finger of ice breaks (see scenery.js)
+  function splinter(x, y, tone) {
+    if (!near(x, y)) return;
+    some(22, () => {
+      const way = random() * TAU, fling = { way, from: random() * 0.7, out: between(8, 60), fall: between(1.8, 3.2), tone: mix(tone, [90, 150, 200], random() * 0.6) };
+      shard(x + cos(way) * 5, y + sin(way) * 5, GEM, { ...fling, size: between(3, 9), clear: true, glints: true });
+    });
+    some(16, (i, way) => add('grain', x, y, { way, from: random() * 0.8, out: between(10, 70), fall: between(2.5, 5), size: between(0.5, 1.4), tone }));
+  }
+  // Sand knocked loose from a fall
+  function sift(x, y, R, vx, vy) {
+    if (!near(x, y)) return;
+    const tone = SAND[Biomes.idAt(x, y)] || SAND.lostcity, way = atan2(vy, vx);
+    add('cloud', x, y, { way: way + between(-0.5, 0.5), out: between(8, 34), fall: 8, last: between(1.1, 2), size: R * between(0.35, 0.6) + 4, tone, kind: floor(random() * 3), thick: 0.42 });
+    some(4, () => add('grain', x + between(-1, 1) * R * 0.6, y + between(-1, 1) * R * 0.6, { way: way + between(-0.9, 0.9), out: between(15, 80), fall: between(2.6, 5), size: between(0.5, 1.3), tone: mix(tone, [255, 255, 255], random() * 0.25) }));
+  }
+  const SAND = { iron: [205, 140, 84], lostcity: [206, 216, 198] };
+  // A bubble bursts against someone
+  const pop = (x, y, size) => { if (near(x, y)) add('flash', x, y, { size: size * 1.2, last: 0.22, tone: [215, 245, 255] }); };
+
   // An item nobody wanted lets go of its glow and sinks, crumbling
   function decay(item) {
     if (!near(item.x, item.y)) return;
@@ -367,5 +387,5 @@ const Dust = (() => {
     some(5, () => { const [cx, cy, way] = inside(0.7); add('bubble', cx, cy, { way, out: between(5, 30), wait: random() * 0.4, last: between(0.9, 1.8), rise: between(24, 44), size: between(1.2, 3.4) }); });
   }
 
-  return { draw, crumble, chip, settle, decay, wilt, die, get count() { return pieces.length; } };
+  return { draw, crumble, chip, settle, decay, wilt, die, splinter, pop, sift, get count() { return pieces.length; } };
 })();

@@ -267,8 +267,9 @@ function stopJoining() {
   return true;
 }
 
-// A click while joining: first the edge to snap, then the edge it goes against
-function joinClick(x, y) {
+// A click while joining: first the edge to snap, then the edge it goes against. That
+// ends it, unless `more` are to follow (Shift)
+function joinClick(x, y, more) {
   if (!joining) return false;
   const edge = edgeAt(x, y);
   if (!edge) joining = {};
@@ -278,7 +279,7 @@ function joinClick(x, y) {
   } else {
     const why = swimToJoin(joining.cell, joining.side, edge.cell, edge.side);
     if (why) spawnDamageText(x, y, 0, why);
-    else joining = {};
+    else joining = more ? {} : null;
   }
   updateJoinButton();
   return true;
@@ -550,8 +551,36 @@ function updateJoinButton() {
   if (joining?.cell && !myTadpoles.includes(joining.cell)) joining = {};
   joinBtn.classList.toggle('hidden', !joining && !(picked && canJoin(picked) && myTadpoles.filter(canJoin).length > 1));
   joinBtn.classList.toggle('active', !!joining);
-  joinBtn.textContent = !joining ? 'Join cells' : joining.cell ? 'Click the edge to join' : 'Click an edge (Esc: done)';
+  joinBtn.textContent = !joining ? 'Join cells' : joining.cell ? 'Click the edge to join' : 'Click an edge (Esc: cancel)';
   document.getElementById('unjoinBtn').classList.toggle('hidden', !!joining || !picked?.body);
+}
+
+// The body as it lies in the water, over a creature's upgrades: which cell they are for.
+// A click on another one turns to that
+function renderBodyPlan(tad) {
+  const box = document.getElementById('bodyPlan'), mates = tad?.body ? matesOf(tad) : [];
+  box.classList.toggle('hidden', mates.length < 2 || upgradeMenu.dataset.page === 'colony');
+  const key = JSON.stringify(mates.map(t => [t.id, titleOf(t), kindOf(t).icon, t === tad]));
+  if (box.dataset.key === key) return; // Rebuilding would swallow a click in progress
+  box.dataset.key = key;
+  if (mates.length < 2) return box.replaceChildren();
+  const xs = mates.map(t => t.x), ys = mates.map(t => t.y), left = Math.min(...xs) - 32, top = Math.min(...ys) - 32;
+  const width = Math.max(...xs) + 32 - left, height = Math.max(...ys) + 32 - top, scale = Math.min(1.4, 100 / height, 620 / width);
+  const cells = [...mates].sort((a, b) => (a === tad) - (b === tad)).map(t => { // The chosen one last, so its border lies on top
+    const corners = [0, 1, 2, 3, 4, 5].map(i => (t.angle || 0) + (i + 0.5) * Math.PI / 3).map(a => `${(Math.cos(a) * BODY_CELL * 0.95).toFixed(1)},${(Math.sin(a) * BODY_CELL * 0.95).toFixed(1)}`);
+    return `<g data-id="${t.id}" class="${t === tad ? 'chosen' : ''}" transform="translate(${(t.x - left).toFixed(1)} ${(t.y - top).toFixed(1)})"><title>${titleOf(t)}</title><polygon points="${corners.join(' ')}"/>${kindOf(t).name === 'Cell' ? '' : `<text y="-5">${kindOf(t).icon}</text>`}<text y="${kindOf(t).name === 'Cell' ? 1 : 14}" class="plan-number">#${myTadpoles.indexOf(t) + 1}</text></g>`;
+  });
+  box.innerHTML = `<svg viewBox="0 0 ${width.toFixed(1)} ${height.toFixed(1)}" width="${Math.round(width * scale)}" height="${Math.round(height * scale)}">${cells.join('')}</svg>`;
+}
+
+// Turns to another of the selected ones, which stay selected
+function turnTo(tad) {
+  const others = [...selectedTadpoles].filter(id => id !== tad.id);
+  selectedTadpoles.clear();
+  for (const id of [tad.id, ...others]) selectedTadpoles.add(id);
+  updateSelectionCount();
+  updateStatsDisplay();
+  updateUpgradeMenu();
 }
 
 // Outlines of cells the way they'd sit against the host
@@ -713,6 +742,10 @@ function initBodies() {
     waitingForSupportTarget = false;
     lining = activeCreature();
     updateLineButton();
+  });
+  document.getElementById('bodyPlan').addEventListener('click', (e) => {
+    const tad = myTadpoles.find(t => t.id === e.target.closest('g')?.dataset.id);
+    if (tad) turnTo(tad);
   });
   document.getElementById('unjoinBtn').addEventListener('click', () => {
     const picked = myTadpoles.find(t => selectedTadpoles.has(t.id));

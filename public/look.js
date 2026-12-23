@@ -176,18 +176,29 @@ function drawBar(x, y, width, share, rgb) {
 }
 const healthRgb = (share) => share > 0.6 ? '110, 225, 160' : share > 0.3 ? '255, 200, 95' : '255, 105, 105';
 
+// Whose creature it is. Every creature says where its name goes; they are written over all of them
+let nameTags = [];
 function drawNameTag(entity, x, y, isMe) {
-  // Your own name stands over one creature, not over every one of them
-  if (!entity.name || (isMe && entity !== myTadpoles[0])) return;
+  const name = isMe ? currentUser?.username || myTadpoles[0].name : entity.ownerName || entity.name;
+  if (name) nameTags.push({ name, x, y, body: entity.seams && entity.body?.id, color: isMe ? '#8ff0cf' : entity.isIdlePlayer ? '#9a9ab0' : '#e4f0ff' });
+}
+function drawNames() {
+  // Joined cells are one creature: they share a name, above the topmost of them
+  const creatures = new Map();
+  for (const tag of nameTags) creatures.set(tag.body || tag, [...(creatures.get(tag.body) || []), tag]);
+  nameTags = [];
   ctx.font = `600 12px ${LOOK_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = 'rgba(3, 12, 22, 0.55)';
   ctx.lineWidth = 3;
-  ctx.strokeText(entity.name, x, y);
-  ctx.fillStyle = isMe ? '#8ff0cf' : entity.isIdlePlayer ? '#9a9ab0' : '#e4f0ff';
-  ctx.fillText(entity.name, x, y);
+  for (const tags of creatures.values()) {
+    const { name, color } = tags[0], x = tags.reduce((sum, t) => sum + t.x, 0) / tags.length, y = Math.min(...tags.map(t => t.y));
+    ctx.strokeText(name, x, y);
+    ctx.fillStyle = color;
+    ctx.fillText(name, x, y);
+  }
 }
 
 // Where you are heading: a slow ripple around a small light

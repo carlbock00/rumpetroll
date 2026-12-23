@@ -296,6 +296,8 @@ body {
   background: #9aa9b8;
 }
 .creature-item.selected { background: rgba(255, 213, 74, 0.18); border-color: rgba(255, 213, 74, 0.7); }
+/* Selected along with the one that was clicked */
+.creature-item.selected.along { background: rgba(255, 213, 74, 0.05); border-color: rgba(255, 213, 74, 0.28); }
 .creature-item.pick-source { background: rgba(255, 210, 100, 0.3); border-color: rgba(255, 210, 100, 0.7); }
 .creature-item.pick-target, .creature-item.over { background: rgba(100, 255, 100, 0.25); border-color: rgba(100, 255, 100, 0.7); }
 .creature-line { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; white-space: nowrap; }
@@ -1386,6 +1388,18 @@ body {
 @media (max-width: 1000px) {
   .creature-upgrades { grid-template-columns: minmax(0, 1fr); }
 }
+/* Which cell of a body the page is about */
+.body-plan { display: flex; justify-content: center; margin: -8px 0 4px; }
+.body-plan.hidden { display: none; }
+.body-plan g { cursor: pointer; }
+.body-plan polygon { fill: rgba(120, 170, 210, 0.14); stroke: rgba(170, 205, 235, 0.45); stroke-width: 1.5; stroke-linejoin: round; }
+.body-plan g:hover polygon { fill: rgba(120, 170, 210, 0.32); }
+.body-plan .chosen { cursor: default; }
+.body-plan .chosen polygon, .body-plan .chosen:hover polygon { fill: rgba(255, 213, 74, 0.26); stroke: #ffd54a; stroke-width: 3; }
+.body-plan text { fill: #e8eef5; font-size: 17px; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.body-plan .plan-number { fill: rgba(220, 230, 240, 0.75); font-size: 12px; font-weight: bold; }
+.body-plan .chosen .plan-number { fill: #ffd54a; }
+
 .creature-head { grid-column: 1 / -1; }
 .creature-levels, .creature-side { display: flex; flex-direction: column; gap: 8px; }
 .creature-levels:empty { display: none; }

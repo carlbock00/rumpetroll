@@ -54,6 +54,8 @@
     <span>/goto vent|reef|soup|current</span>
     <span>/goto open|shallows|rift|ice|abyss</span>
     <span>/goto lostcity|gardens|iron</span>
+    <span>/goto fronds|shell|sponges|worms|lake</span>
+    <span>/goto icicle|springs|sandfall|giant</span>
     <span>/tutorial on|off</span>
   </div>
   </div>
@@ -103,6 +105,7 @@
 
       <!-- One window, three pages: the colony tree (T), a creature's upgrades (U) and its evolution (V) -->
       <h1 class="menu-title" id="menuTitle">Colony tree</h1>
+      <div id="bodyPlan" class="body-plan hidden"></div>
 
       <!-- Colony tree, built by expansion.js -->
       <div class="upgrade-page" id="pageTechnology">
@@ -262,6 +265,7 @@
   <script src="look.js"></script>
   <script src="sea.js"></script>
   <script src="minerals.js"></script>
+  <script src="scenery.js"></script>
   <script src="structures.js"></script>
   <script src="bodies.js"></script>
   <script src="groups.js"></script>

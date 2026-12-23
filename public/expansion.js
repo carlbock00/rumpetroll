@@ -196,10 +196,8 @@ function renderCreatureUpgrades(tad) {
   if (!tad) return;
 
   const add = (parent, className, html = '') => parent.appendChild(Object.assign(document.createElement('div'), { className, innerHTML: html }));
-  const index = myTadpoles.indexOf(tad) + 1;
   const job = Structures.jobOf(tad)?.name || fighterTrack(tad);
-  const kind = job || { tadpole: 'Tadpole', cell: 'Cell', bacteria: 'Bacteria' }[tad.type];
-  add(box, 'creature-head', `<strong>${kind}${myTadpoles.length > 1 ? ` #${index}` : ''}</strong><span data-item="plankton"><img class="cost-icon" src="${itemIcon('plankton')}" alt="">Plankton ${heldOf(tad, 'plankton')}/${getFoodCapacity(tad)}</span>`);
+  add(box, 'creature-head', `<strong>${titleOf(tad)}</strong><span data-item="plankton"><img class="cost-icon" src="${itemIcon('plankton')}" alt="">Plankton ${heldOf(tad, 'plankton')}/${getFoodCapacity(tad)}</span>`);
 
   const levels = add(box, 'creature-levels');
   for (const track of tracks) if (track.name !== 'Storage' || tad.job !== 'storage') levels.append(levelRow(tad, track)); // A vacuole holds as much as it can
@@ -287,6 +285,15 @@ function abilityCard(tad, { icon, name, effect, cost }, owned, buy) {
 // ---------- Jobs ----------
 // A cell can work for the colony instead of fighting: for good, and not alongside a track
 const fighterTrack = (tad) => (tad.type === 'cell' && CREATURE_ABILITIES.cell.find(a => a.track && ownsAbility(tad, a.id))?.track) || '';
+
+// What it is to the player: its job, its way of fighting, or plainly its kind
+function kindOf(tad) {
+  const job = Structures.jobOf(tad), track = fighterTrack(tad);
+  if (job) return job;
+  if (track) return { icon: CREATURE_ABILITIES.cell.find(a => a.track === track).icon, name: track };
+  return { tadpole: { icon: '○', name: 'Tadpole' }, cell: { icon: '⬡', name: 'Cell' }, bacteria: { icon: '◎', name: 'Bacteria' } }[tad.type];
+}
+const titleOf = (tad) => kindOf(tad).name + (myTadpoles.length > 1 ? ` #${myTadpoles.indexOf(tad) + 1}` : '');
 
 function takeJob(tad, id) {
   const job = Structures.JOBS[id];

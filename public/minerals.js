@@ -889,29 +889,39 @@ void main() {
   }
 
   // ---------- Getting ready ----------
-  let gl = null, waiting = [], sooner = null;
+  let gl = null, waiting = [], later = [], rest = 0, sooner = null;
   const programs = {};             // name → program, once it is ready
   const SOCKETS = ['uBox', 'uAxis', 'uThing', 'uHow', 'uStand', 'uPart', 'uMore', 'uParts', 'uTone', 'uTone2', 'uGlow', 'uStain', 'uCut', 'uFace'];
-  const api = { on: false, setUp, draw, draws, tones, programs };
+  // Scenery brings shapes of its own, made of the same parts (see scenery.js). They can wait
+  const LEARNT = {}, learn = (shapes) => Object.assign(LEARNT, shapes);
+  const api = { on: false, setUp, draw, draws, tones, programs, learn, use, box, DEPTH, EYE, MAX_PARTS, FOLLOW };
 
   // The browser translates them in the background; until one is ready its things are drawn flat
   function setUp(context) {
     gl = context;
     sooner = gl.getExtension('KHR_parallel_shader_compile');
-    waiting = Object.entries(SHAPES).map(([name, source]) => {
-      const p = gl.createProgram(), steps = /follow\(/.test(source);
-      const parts = [[gl.VERTEX_SHADER, BOX], [gl.FRAGMENT_SHADER, Sea.SHARED + HEAD + (steps ? STEPS : '') + source]].map(([type, text]) => {
-        const shader = gl.createShader(type);
-        gl.shaderSource(shader, text);
-        gl.compileShader(shader);
-        gl.attachShader(p, shader);
-        return shader;
-      });
-      gl.linkProgram(p);
-      return { name, p, parts };
-    });
+    waiting = Object.entries(SHAPES).map(translate);
+    later = Object.entries(LEARNT);
     for (const name in programs) delete programs[name];
     api.on = true;
+  }
+  // The rest one by one, with pauses: all of them together would hold up the game when it starts
+  function nextOne(passed) {
+    if ((rest -= passed) > 0 || !later.length) return;
+    waiting.push(translate(later.shift()));
+    rest = 0.12;
+  }
+  function translate([name, source]) {
+    const p = gl.createProgram(), { vertex = BOX, fragment = source } = source, steps = /follow\(|openAt\(/.test(fragment);
+    const parts = [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, Sea.SHARED + HEAD + (steps ? STEPS : '') + fragment]].map(([type, text]) => {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, text);
+      gl.compileShader(shader);
+      gl.attachShader(p, shader);
+      return shader;
+    });
+    gl.linkProgram(p);
+    return { name, p, parts };
   }
 
   function finishOne() {
@@ -1070,6 +1080,7 @@ void main() {
     frame++;
     const passed = Math.min(0.1, t - lastAt);
     lastAt = t;
+    if (!waiting.length) nextOne(passed);
     // The foot of a thing shows further in than its top, so some are in view though their middle isn't
     const range = Math.max(view.width, view.height) / 2 * (1 + Sea.LEAN) + 90, things = [];
     const add = (o, rock) => {
@@ -1081,12 +1092,12 @@ void main() {
     for (const o of Landmarks.objectsNear(camera.x, camera.y, range)) add(o, ROCK_OF[Biomes.idAt(o.x, o.y)]);
     const marks = Landmarks.landmarksNear(camera.x, camera.y, range), pools = draws('soup') ? marks.filter(l => l.kind === 'soup') : [];
     for (const l of marks) if (l.kind === 'vent') for (const c of chimneysOf(l)) add(c, 0);
-    if (!things.length && !pools.length) return;
-    // What stands further out leans over what stands further in
-    things.sort((a, b) => b.far - a.far);
+    const scenery = Scenery.near(range, t, passed, gl);
+    if (!things.length && !pools.length && !scenery.length) return;
     const ease = (v) => v * v * (3 - 2 * v);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    for (const s of scenery) s.floor?.();
     for (const thing of things) {
       const { whole, broken } = modelOf(thing.o), size = ease(thing.size);
       thing.sink = (1 - size) * (whole.floats ? DEPTH - thing.o.radius : DEPTH + whole.top - 4);
@@ -1096,7 +1107,9 @@ void main() {
     }
     pools.forEach(drawPool);
     for (const thing of things) drawHalo(thing, thing.model, ease(thing.size), t);
-    for (const thing of things) {
+    // What stands further out leans over what stands further in
+    for (const thing of [...things, ...scenery].sort((a, b) => b.far - a.far)) {
+      if (!thing.o) { thing.body?.(); continue; }
       const size = ease(thing.size);
       if (thing.rubble) drawBody(thing, thing.rubble, 1 - size, 0, t);
       if (size > 0.02) drawBody(thing, thing.model, thing.model.stand[0] || thing.model.floats ? Math.max(0.05, size) : 1, thing.sink, t);

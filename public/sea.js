@@ -6,7 +6,7 @@ const Sea = (() => {
   const FIELD = 1024;          // Samples of rock kept on the graphics card, each way: 16 pieces of terrain
   const LAND = 64, LAND_TILE = 160; // Colours of the biomes, one sample per tile
   const LEAN = 0.3;            // The floor looks this much smaller than what swims above it
-  const MAX_LIGHTS = 12;
+  const MAX_LIGHTS = 12, MAX_FALLS = 6;
   const QUALITY = [1.5, 1.25, 1, 0.8, 0.6]; // Canvas pixels per screen pixel. Slow machines go down the list
 
   // Per biome: the floor in shade and in light, sand ripples, cracked ground, sunlight,
@@ -237,7 +237,59 @@ vec3 veil(vec3 color, vec3 glowing, vec2 s, vec3 water, float sun) {
 `;
 
   const PICTURE = SHARED + `
+uniform vec4 uFalls[${MAX_FALLS}], uGiant, uGait; // Where sand runs over an edge, which way it falls, how wide. The giant: where, its heading; how long, how far it has come, how clear it is
+uniform int uFalling;
 out vec4 result;
+
+// Sand running over the edge of a rock. rim: the closest point of the edge. x: how much of it there is, y: where along the edge
+vec2 pouring(vec2 rim) {
+  vec2 best = vec2(0.);
+  for (int i = 0; i < uFalling; i++) {
+    vec2 v = rim - uFalls[i].xy;
+    float along = v.x * -sin(uFalls[i].z) + v.y * cos(uFalls[i].z), much = smoothstep(uFalls[i].w, uFalls[i].w * .55, abs(along)) * smoothstep(uFalls[i].w * 1.5, uFalls[i].w, length(v));
+    if (much > best.x) best = vec2(much, along + uFalls[i].x);
+  }
+  return best;
+}
+// A curtain of it, tearing into threads further down. deep: how far it has fallen. x: how much covers the wall, y: grain
+vec2 curtain(float much, float along, float deep) {
+  float t = uTime * .42, down = sqrt(deep), broad = textureLod(uNoise, vec2(along / 260., t * .05), 1.).r, thread = textureLod(uNoise, vec2(along / 84. + .2, .3 + t * .03 + deep * .02), 0.).r, slim = textureLod(uNoise, vec2(along / 31., .7 + deep * .05 - t * .10), 0.).r;
+  float run = textureLod(uNoise, vec2(along / 120., down * .36 - t * .62), 0.).r, fine = textureLod(uNoise, vec2(along / 44. + .5, down * .30 - t * .90), 0.).r;
+  float shape = smoothstep(.0, .55, much * 1.25 + (broad - .5) * 1.1 + (thread - .5) * .8 - .34 - .16 * deep);
+  float gaps = smoothstep(.40, .60, thread * .40 + slim * .35 + run * .25 + .12 * (1. - deep) * (1. - deep) - .10 * deep + (much - .7) * .12);
+  return vec2(shape * mix(gaps, 1., .55 * (1. - down)) * (1. - .35 * deep), .50 + .75 * (run * .55 + fine * .75 + slim * .4 - .42));
+}
+vec3 sandOf(vec3 ground) { return mix(ground, vec3(1., .84, .58) * (.35 + .75 * dot(ground, vec3(.33))), .55) * 1.25; }
+
+// Something huge, far below. x: how dark it makes the floor, y: its own lights, for where it is dark anyway
+vec2 giant(vec2 q) {
+  vec2 p = q - uGiant.xy;
+  float L = uGait.x, t = uGait.y;
+  p = vec2(dot(p, uGiant.zw), dot(p, vec2(-uGiant.w, uGiant.z))) / L;
+  if (abs(p.x) > .74 || abs(p.y) > .36) return vec2(0.);
+  float x = clamp(p.x + .5, 0., 1.), bend = .040 * sin(x * 6. - t * 1.1) * (1. - x * .75);
+  p.y -= bend;
+  float soft = .015, wide = .088 * pow(max(x, .0001), .55) * pow(max(1. - x, .0001), .30) * 1.75;
+  float body = smoothstep(soft, -soft, abs(p.y) - wide) * smoothstep(-.5 - soft, -.5 + soft, p.x) * smoothstep(.5 + soft, .5 - soft, p.x);
+  // Rows of lobes along both sides, beating one after the other
+  float n = (p.x + .40) / .80 * 13., lobe = 0., lamps = 0.;
+  for (int i = -1; i <= 1; i++) {
+    float id = floor(n) + float(i);
+    if (id < 0. || id > 12.) continue;
+    float beat = sin(t * 1.7 - id * .75), reach = (.060 + .085 * sin(3.14159265 * (id + .5) / 13.)) * (.86 + .14 * beat), out2 = (abs(p.y) - wide * .7) / reach;
+    vec2 v = vec2((n - id - .5 + (.55 + .20 * beat) * out2 * out2) * .78, out2 - .30);
+    lobe = max(lobe, smoothstep(.16, -.16, length(v * vec2(1.15, 1.)) - .62));
+    vec2 lamp = vec2(p.x - ((id + .5) / 13. * .80 - .40), abs(p.y) - wide * .74);
+    lamps += exp(-dot(lamp, lamp) * 9000.) * (.25 + .75 * pow(.5 + .5 * sin(t * 1.3 - id * .55), 3.));
+  }
+  // A fan at its end, and two long arms rolled up in front
+  float fan = 0.;
+  for (int i = -1; i <= 1; i++) { vec2 v = p - vec2(-.49, -bend * .2); float a = 3.14159265 + float(i) * .55 + .12 * sin(t + float(i)); v = vec2(dot(v, vec2(cos(a), sin(a))), dot(v, vec2(-sin(a), cos(a)))); fan = max(fan, smoothstep(.016, -.016, abs(v.y) - .022 * sin(3.14159265 * clamp(v.x / .19, 0., 1.))) * step(0., v.x)); }
+  vec2 v = vec2(p.x - .47, abs(p.y) - .030);
+  float curl = .030 + .010 * sin(t * .9 + sign(p.y)), arm = abs(length(v - vec2(.085, .012)) - .062) - .010 * (1. - smoothstep(.0, .16, v.x));
+  arm = smoothstep(.012, -.012, arm + smoothstep(.02, -.03, v.y + curl) * .08);
+  return vec2(max(max(body, lobe * .72), max(fan * .7, arm * .8)), lamps);
+}
 
 vec3 lava(vec2 p, float hot) {
   vec2 flow = vec2(uTime * .012, uTime * .005), bend = (textureLod(uNoise, p / 700. - flow * .6, level(700.)).gb - .5) * .16;
@@ -285,6 +337,16 @@ void main() {
       color += tone * lights(q, 1.6) * (1. - deep * .5);
       color += tone * caustics(q + deep * 80.) * sun * .5 * light * (1. - deep);
       color += vec3(1., .34, .07) * hotHere.g * hotHere.g * (.25 + .9 * deep) * (.4 + tone);
+      if (uFalling > 0) {
+        vec2 fall = pouring(q - out2 * deep * SLOPE);
+        if (fall.x > .01) {
+          vec2 sheet = curtain(fall.x, fall.y, deep);
+          vec3 grains = sandOf(high.rgb), sand = grains * sheet.y * (.55 + .60 * light + .30 * sun) + grains * lights(q, 1.6);
+          color = mix(color, sand, sheet.x * .95);
+          float cloud = smoothstep(.45, 1., deep) * fall.x * smoothstep(.34, .66, textureLod(uNoise, q / 300. + vec2(0., -uTime * .012), 1.5).r);
+          color = mix(color, grains * (.55 + .45 * sun), cloud * .6);
+        }
+      }
       color = mix(color, water, deep * (.30 + w.a * .55));
     } else {
       q = uCam + s * (1. + LEAN);
@@ -308,6 +370,18 @@ void main() {
       ground = mix(ground * (1. - .38 * shade * (1. - pebble)), high.rgb * (.62 + .4 * b.r), pebble * .55);
       slope -= vec2(dFdx(pebble), -dFdy(pebble)) * uPixels * 2.2;
 
+      // A cone of sand where some runs down, and dust above it
+      float dust = 0.;
+      if (uFalling > 0 && f.r < 86.) {
+        vec2 out2 = slopeAt(q), fall = pouring(q - out2 * f.r);
+        if (fall.x > .01) {
+          float far = (f.r - SLOPE) / 58., heap = fall.x * smoothstep(1., .1, far + (b.r - .5) * .5);
+          ground = mix(ground, sandOf(high.rgb) * (.88 + .08 * sin(f.r * .5 + a.r * 20.)), heap * .9);
+          slope -= out2 * heap * (.50 + .25 * smoothstep(.0, .5, far));
+          dust = fall.x * smoothstep(1.15, 0., far) * smoothstep(.30, .70, textureLod(uNoise, vec2(fall.y, f.r) / 330. - uTime * vec2(.004, .055), 1.5).r);
+        }
+      }
+
       float light = max(0., dot(normalize(vec3(slope * 1.5, 1.)), SUN)) * 1.5;
       // Rock keeps the light away
       float shadow = 1.;
@@ -328,7 +402,19 @@ void main() {
       vec3 seams = ember.rgb * ((1. - smoothstep(.0, .05, c.r)) * 1.25 + (1. - smoothstep(.0, .24, c.r)) * .22) * live;
       lit += seams;
       glowing = seams * .6;
+      lit = mix(lit, sandOf(high.rgb) * (.55 + .40 * sun), dust * .75);
+      vec2 beast = uGait.z > 0. ? giant(q) * uGait.z : vec2(0.);
+      float hidden = beast.x;
+      if (hidden > 0.) {
+        lit *= 1. - .66 * hidden;
+        glowing *= 1. - .8 * hidden;
+        w.a *= 1. - .30 * hidden;
+      }
       color = mix(lit, water, clamp(w.a * (.82 + .36 * drift) - .25 * live * (1. - crack), 0., 1.));
+      color *= 1. - .34 * hidden;
+      vec3 lamps = vec3(.35, .75, 1.) * beast.y * smoothstep(.45, .05, sun) * .55;
+      color += lamps;
+      glowing += lamps;
       if (f.g > .01) {
         float edge = smoothstep(.62, .71, f.g);
         color += vec3(1., .33, .06) * f.g * f.g * .85 * (.25 + ground * 1.6);
@@ -356,8 +442,14 @@ void main() {
     face += tone * lights(top, 1.6) * 1.1;
     face += (tone * .55 + .05) * smoothstep(3.6, .6, inside) * .55; // Its rim catches the light
     face *= mix(1., .86, smoothstep(20., 90., inside));
-    float hot = field(top).g;
-    face += vec3(1., .33, .06) * hot * hot * .35 * tone;
+    if (uFalling > 0 && inside < 60.) { // Sand on its way to the edge
+      vec2 fall = pouring(top + out2 * inside);
+      float far = inside / 54., sheet = smoothstep(.0, .55, fall.x * 1.15 - far * .85 + (textureLod(uNoise, top / 330., 2.6).r - .5) * .9 - .06);
+      if (sheet > .01) {
+        float ripple = .92 + .10 * sin(inside * .62 + uTime * 2.2 + textureLod(uNoise, top / 260., level(260.)).r * 16.), run = textureLod(uNoise, vec2(fall.y / 120., inside * .011 + uTime * .10), 0.).r;
+        face = mix(face, sandOf(high.rgb) * ripple * (.72 + .45 * run) * (.50 + .60 * light + .25 * sun), sheet * .9);
+      }
+    }
     color = mix(color, face, solid);
     glowing = mix(glowing, shine, solid);
   }
@@ -366,7 +458,7 @@ void main() {
 }`;
 
   let gl = null, board = null, program = null, at = {}, textures = {}, quality = 0;
-  const api = { on: false, LEAN, SHARED, draw, init, resize, get quality() { return QUALITY[quality]; } };
+  const api = { on: false, LEAN, SHARED, MAX_FALLS, draw, init, resize, get quality() { return QUALITY[quality]; } };
 
   function build(fragment) {
     const p = gl.createProgram();
@@ -460,6 +552,7 @@ void main() {
 
       program = build(PICTURE);
       at = socketsOf(program);
+      for (const name of ['uFalls', 'uFalling', 'uGiant', 'uGait']) at[name] = gl.getUniformLocation(program, name);
       Minerals.setUp(gl);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       api.on = true;
@@ -578,6 +671,7 @@ void main() {
   }
 
   // ---------- Drawing ----------
+  const spots = new Float32Array(MAX_FALLS * 4);
   // Less sharp where the computer can't keep up. After a while without trouble it tries again
   let slowFrames = 0, frameCount = 0, lastAt = 0, calm = 0, patience = 12, isTrying = false;
   function mindSpeed(now) {
@@ -611,6 +705,12 @@ void main() {
     bringLights(t);
     gl.viewport(0, 0, board.width, board.height);
     share(program, at);
+    const { falls, giant } = Scenery.inFloor();
+    gl.uniform1i(at.uFalling, falls.length);
+    falls.forEach((f, i) => spots.set([f.x, f.y, f.angle, f.wide], i * 4));
+    gl.uniform4fv(at.uFalls, spots);
+    if (giant) gl.uniform4f(at.uGiant, giant.x, giant.y, giant.dx, giant.dy);
+    gl.uniform4f(at.uGait, giant?.size || 0, giant?.gait || 0, giant?.seen || 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     Minerals.draw(t);
     return true;
