@@ -11,3 +11,13 @@ rumpetroll.db
 .session_secret
 idle_npcs.json
 user_positions.json
+
+colonies.json
+bases.json
+colony_work.json
+bases.json.converted
+
+# Local tool settings
+.claude/
+.cursor/
+backups/

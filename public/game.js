@@ -7,33 +7,17 @@ const chatDisplay = document.getElementById('chatDisplay');
 const selectionMenu = document.getElementById('selectionMenu');
 const deathScreen = document.getElementById('deathScreen');
 const upgradeBtn = document.getElementById('upgradeBtn');
+const evolveBtn = document.getElementById('evolveBtn');
 const supportBtn = document.getElementById('supportBtn');
 const hibernateBtn = document.getElementById('hibernateBtn');
-const shieldBtn = document.getElementById('shieldBtn');
 const farmBtn = document.getElementById('farmBtn');
-const giveFoodBtn = document.getElementById('giveFoodBtn');
 const restartBtn = document.getElementById('restartBtn');
 const typeStat = document.getElementById('typeStat');
 const healthStat = document.getElementById('healthStat');
 const strengthStat = document.getElementById('strengthStat');
-const foodStat = document.getElementById('foodStat');
-const foodCapacityStat = document.getElementById('foodCapacityStat');
-const nucleotideStat = document.getElementById('nucleotideStat');
-const nucleotideRow = document.getElementById('nucleotideRow');
 const creatureList = document.getElementById('creatureList');
 const upgradeMenu = document.getElementById('upgradeMenu');
 const upgradeCloseBtn = document.getElementById('upgradeCloseBtn');
-// Legacy elements (hidden but kept for data storage)
-const buyHealthBtn = document.getElementById('buyHealthBtn');
-const buyStrengthBtn = document.getElementById('buyStrengthBtn');
-const transformCellBtn = document.getElementById('transformCellBtn');
-const healthUpgradeLevelEl = document.getElementById('healthUpgradeLevel');
-const strengthUpgradeLevelEl = document.getElementById('strengthUpgradeLevel');
-const capacityUpgradeLevelEl = document.getElementById('capacityUpgradeLevel');
-const healthUpgradeCostEl = document.getElementById('healthUpgradeCost');
-const strengthUpgradeCostEl = document.getElementById('strengthUpgradeCost');
-const capacityUpgradeCostEl = document.getElementById('capacityUpgradeCost');
-const buyCapacityBtn = document.getElementById('buyCapacityBtn');
 
 // ===== Authentication System =====
 const loginModal = document.getElementById('loginModal');
@@ -50,13 +34,10 @@ const registerError = document.getElementById('registerError');
 
 // ===== Hibernation Menu =====
 const hibernationMenu = document.getElementById('hibernationMenu');
-const hibernationTimerFill = document.getElementById('hibernationTimerFill');
 const hibernationTimeLeft = document.getElementById('hibernationTimeLeft');
 const hibernationTadpole = document.getElementById('hibernationTadpole');
 const hibernationBacteria = document.getElementById('hibernationBacteria');
 const hibernationCancelBtn = document.getElementById('hibernationCancelBtn');
-let selectedOffspringType = 'tadpole'; // Default to tadpole
-let hibernationMenuInterval = null;
 
 let currentUser = null;
 let lastSaveTime = 0;
@@ -194,6 +175,7 @@ async function logout() {
 
 // Clear progress on death (so player starts fresh as tadpole)
 async function clearProgressOnDeath() {
+  resetColony();
   if (!currentUser) return;
 
   try {
@@ -227,10 +209,14 @@ async function saveProgressToServer() {
       // Stats
       health: tad.health,
       food: tad.food,
-      nucleotides: tad.nucleotides || 0,
       // Tadpole upgrades
       healthLevel: tad.healthLevel || 0,
       strengthLevel: tad.strengthLevel || 0,
+      perks: tad.perks || [],
+      body: tad.body || null,
+      lines: tad.lines || [],
+      group: tad.group || null,
+      items: tad.items || {},
       capacityLevel: tad.capacityLevel || 0,
       maxHealthBonus: tad.maxHealthBonus || 0,
       strengthBonus: tad.strengthBonus || 0,
@@ -240,14 +226,13 @@ async function saveProgressToServer() {
       cellCapacityLevel: tad.cellCapacityLevel || 0,
       cellSpeedLevel: tad.cellSpeedLevel || 0,
       hasCellTail: tad.hasCellTail || false,
+      job: tad.job || null,
+      atp: tad.atp || 0,
       hasProtector: tad.hasProtector || false,
       hasSword: tad.hasSword || false,
       canHibernate: tad.canHibernate || false,
       // Bacteria-specific
-      isFarming: tad.isFarming || false,
-      // Support relationships - store leader as index for persistence across sessions
-      supportMode: tad.supportMode || false,
-      supportLeaderIndex: tad.supportLeader ? myTadpoles.findIndex(t => t.id === tad.supportLeader) : -1
+      isFarming: tad.isFarming || false
     }));
 
     // Calculate highest evolution
@@ -285,6 +270,7 @@ async function saveProgressToServer() {
 // Load progress from server (silently loads when logged in)
 function loadProgressFromServer(progress) {
   if (!progress || !progress.creature_data || progress.creature_data.length === 0) return;
+  if (isSecondaryWindow) return; // It shows the creatures of the first window
 
   // Clear current creatures
   myTadpoles = [];
@@ -330,7 +316,6 @@ function loadProgressFromServer(progress) {
       health: savedTad.health || defaultHealth,
       maxHealth: defaultHealth,
       food: savedTad.food || 0,
-      nucleotides: savedTad.nucleotides || 0,
       angle: savedTad.angle !== undefined ? savedTad.angle : Math.random() * Math.PI * 2,
       wiggleOffset: Math.random() * Math.PI * 2,
       lastHit: 0,
@@ -338,6 +323,11 @@ function loadProgressFromServer(progress) {
       // Tadpole upgrades
       healthLevel: savedTad.healthLevel || 0,
       strengthLevel: savedTad.strengthLevel || 0,
+      perks: savedTad.perks || [],
+      body: savedTad.body || null,
+      lines: savedTad.lines || [],
+      group: savedTad.group || null,
+      items: savedItems(savedTad),
       capacityLevel: savedTad.capacityLevel || 0,
       maxHealthBonus: savedTad.maxHealthBonus || 0,
       strengthBonus: savedTad.strengthBonus || 0,
@@ -347,24 +337,18 @@ function loadProgressFromServer(progress) {
       cellCapacityLevel: savedTad.cellCapacityLevel || 0,
       cellSpeedLevel: savedTad.cellSpeedLevel || 0,
       hasCellTail: savedTad.hasCellTail || false,
+      job: savedTad.job || null,
+      atp: savedTad.atp || 0,
       hasProtector: savedTad.hasProtector || false,
-      canBubbleShield: savedTad.hasProtector || false,
-      bubbleShieldActive: savedTad.bubbleShieldActive || false,
       hasSword: savedTad.hasSword || false,
       canHibernate: savedTad.canHibernate || false,
       // Bacteria-specific
-      isFarming: savedTad.isFarming || false,
-      // Support relationships - store index temporarily, will convert to ID after all creatures loaded
-      supportMode: savedTad.supportMode || false,
-      supportLeaderIndex: savedTad.supportLeaderIndex !== undefined ? savedTad.supportLeaderIndex : -1
+      isFarming: savedTad.isFarming || false
     };
 
     // Initialize type-specific properties
     if (tad.type === 'tadpole') {
       initializeTadpole(tad);
-    } else if (tad.type === 'bacteria') {
-      // Generate blob shape for bacteria
-      tad.blobShape = generateBlobShape();
     }
 
     myTadpoles.push(tad);
@@ -373,18 +357,10 @@ function loadProgressFromServer(progress) {
     }
   });
 
-  // Restore support relationships by converting indices to new IDs
-  myTadpoles.forEach(tad => {
-    if (tad.supportMode && tad.supportLeaderIndex >= 0 && tad.supportLeaderIndex < myTadpoles.length) {
-      tad.supportLeader = myTadpoles[tad.supportLeaderIndex].id;
-    } else {
-      tad.supportLeader = null;
-      // If no valid leader, disable support mode
-      if (tad.supportMode && tad.supportLeaderIndex >= 0) {
-        tad.supportMode = false;
-      }
-    }
-    delete tad.supportLeaderIndex; // Clean up temporary property
+  // Older saves: whoever supported another is now in a group with it
+  progress.creature_data.forEach((saved, i) => {
+    if (!saved.supportMode || !myTadpoles[saved.supportLeaderIndex]) return;
+    myTadpoles[i].group = myTadpoles[saved.supportLeaderIndex].group ||= `g${saved.supportLeaderIndex}`;
   });
 
   updateSelectionCount();
@@ -503,13 +479,18 @@ function syncCreaturesToServer() {
       x: tad.x,
       y: tad.y,
       angle: tad.angle || 0,
+      act: Cells.report(tad),
       health: tad.health,
       maxHealth: tad.maxHealth || (tad.type === 'cell' ? CELL_MAX_HEALTH : MAX_HEALTH),
       food: tad.food,
-      nucleotides: tad.nucleotides || 0,
       radius: tad.radius,
       healthLevel: tad.healthLevel || 0,
       strengthLevel: tad.strengthLevel || 0,
+      perks: tad.perks || [],
+      body: tad.body || null,
+      lines: tad.lines || [],
+      group: tad.group || null,
+      items: tad.items || {},
       capacityLevel: tad.capacityLevel || 0,
       maxHealthBonus: tad.maxHealthBonus || 0,
       strengthBonus: tad.strengthBonus || 0,
@@ -521,14 +502,12 @@ function syncCreaturesToServer() {
       cellStrengthBonus: tad.cellStrengthBonus || 0,
       cellMaxHealthBonus: tad.cellMaxHealthBonus || 0,
       hasProtector: tad.hasProtector || false,
-      bubbleShieldActive: tad.bubbleShieldActive || false,
       hasSword: tad.hasSword || false,
       hasCellTail: tad.hasCellTail || false,
+      job: tad.job || null,
+      atp: tad.atp || 0,
       canHibernate: tad.canHibernate || false,
-      isFarming: tad.isFarming || false,
-      // Support relationships - store leader as index for persistence across sessions
-      supportMode: tad.supportMode || false,
-      supportLeaderIndex: tad.supportLeader ? myTadpoles.findIndex(t => t.id === tad.supportLeader) : -1
+      isFarming: tad.isFarming || false
     }));
     socket.emit('syncCreatures', { creatures });
   }
@@ -544,109 +523,68 @@ checkSession();
 // ===== End Authentication System =====
 
 // ===== Hibernation Menu System =====
-function showHibernationMenu(cell) {
-  if (!hibernationMenu) return;
+const sleepingCell = () => myTadpoles.find(t => t.isHibernating && selectedTadpoles.has(t.id));
 
-  // Reset selection to tadpole
-  selectedOffspringType = 'tadpole';
-  hibernationTadpole?.classList.add('selected');
-  hibernationBacteria?.classList.remove('selected');
-
-  // Check if Prokaryosis (bacteria) option is available
-  // Requires Nucleus unlock (healthLevel >= 3 for tadpoles, or being a cell)
-  const hasNucleus = (cell.healthLevel || 0) >= 3 || cell.type === 'cell';
-  if (hibernationBacteria) {
-    if (hasNucleus) {
-      hibernationBacteria.classList.remove('locked');
-    } else {
-      hibernationBacteria.classList.add('locked');
-    }
-  }
-
-  // Show the menu
-  hibernationMenu.classList.remove('hidden');
-
-  // Start timer update interval
-  if (hibernationMenuInterval) clearInterval(hibernationMenuInterval);
-  hibernationMenuInterval = setInterval(() => updateHibernationTimer(cell), 100);
+function toggleHibernation(cell) {
+  if (cell.isHibernating) return wakeUp(cell);
+  const price = { nucleotide: 1 };
+  if (!cell.canHibernate || cell.isSplitting || !hasItems(cell, price)) return;
+  spendItems(cell, price);
+  Object.assign(cell, { isHibernating: true, hibernationStartTime: Date.now(), offspring: 'tadpole' });
 }
 
-function hideHibernationMenu() {
-  if (!hibernationMenu) return;
-  hibernationMenu.classList.add('hidden');
-
-  if (hibernationMenuInterval) {
-    clearInterval(hibernationMenuInterval);
-    hibernationMenuInterval = null;
-  }
+function wakeUp(cell) {
+  Object.assign(cell, { isHibernating: false, hibernationStartTime: null, offspring: null });
 }
 
-function updateHibernationTimer(cell) {
-  if (!cell || !cell.isHibernating || !cell.hibernationStartTime) {
-    hideHibernationMenu();
-    return;
-  }
-
-  const HIBERNATION_DURATION = 30000; // 30 seconds
-  const elapsed = Date.now() - cell.hibernationStartTime;
-  const remaining = Math.max(0, HIBERNATION_DURATION - elapsed);
-  const progress = Math.min(elapsed / HIBERNATION_DURATION * 100, 100);
-
-  if (hibernationTimerFill) {
-    hibernationTimerFill.style.width = progress + '%';
-  }
-  if (hibernationTimeLeft) {
-    hibernationTimeLeft.textContent = Math.ceil(remaining / 1000) + 's';
-  }
-
-  // Hide menu when hibernation completes
-  if (remaining <= 0) {
-    hideHibernationMenu();
-  }
+// Something else to give birth to: it starts over
+function chooseOffspring(type) {
+  const cell = sleepingCell();
+  if (cell && cell.offspring !== type) Object.assign(cell, { offspring: type, hibernationStartTime: Date.now() });
 }
 
-// Hibernation menu event listeners
-hibernationTadpole?.addEventListener('click', () => {
-  selectedOffspringType = 'tadpole';
-  hibernationTadpole.classList.add('selected');
-  hibernationBacteria?.classList.remove('selected');
+// The choice floats below the selected cell while it sleeps
+function updateHibernationMenu() {
+  const cell = sleepingCell();
+  hibernationMenu.classList.toggle('hidden', !cell);
+  if (!cell) return;
+  const canBearBacteria = hasItems(cell, { ribozyme: 1 }); // Carried until the birth
+  if (cell.offspring === 'bacteria' && !canBearBacteria) chooseOffspring('tadpole');
+  hibernationBacteria.classList.toggle('locked', !canBearBacteria);
+  hibernationBacteria.classList.toggle('selected', cell.offspring === 'bacteria');
+  hibernationTadpole.classList.toggle('selected', cell.offspring !== 'bacteria');
+  hibernationTimeLeft.textContent = `${Math.max(0, Math.ceil((cell.hibernationStartTime + hibernationDuration(cell) - Date.now()) / 1000))}s`;
+  const x = (cell.renderX ?? cell.x) - camera.x + view.width / 2, y = (cell.renderY ?? cell.y) - camera.y + view.height / 2 + cell.radius * 1.3 + 22;
+  hibernationMenu.style.transform = `translate(calc(${x.toFixed(1)}px - 50%), ${y.toFixed(1)}px)`;
+}
 
-  // Reset hibernation clock when reselecting
-  const selectedId = Array.from(selectedTadpoles)[0];
-  const selectedTad = myTadpoles.find(t => t.id === selectedId);
-  if (selectedTad && selectedTad.isHibernating) {
-    selectedTad.hibernationStartTime = Date.now();
-    console.log('Hibernation clock reset - Tadpole selected');
-  }
-});
+document.getElementById('hibernationPrice').src = itemIcon('ribozyme');
+hibernationTadpole.addEventListener('click', () => chooseOffspring('tadpole'));
+hibernationBacteria.addEventListener('click', () => { if (!hibernationBacteria.classList.contains('locked')) chooseOffspring('bacteria'); });
+hibernationCancelBtn.addEventListener('click', () => { const cell = sleepingCell(); if (cell) wakeUp(cell); });
 
-hibernationBacteria?.addEventListener('click', () => {
-  // Check if locked
-  if (hibernationBacteria.classList.contains('locked')) return;
-
-  selectedOffspringType = 'bacteria';
-  hibernationBacteria.classList.add('selected');
-  hibernationTadpole?.classList.remove('selected');
-
-  // Reset hibernation clock when reselecting
-  const selectedId = Array.from(selectedTadpoles)[0];
-  const selectedTad = myTadpoles.find(t => t.id === selectedId);
-  if (selectedTad && selectedTad.isHibernating) {
-    selectedTad.hibernationStartTime = Date.now();
-    console.log('Hibernation clock reset - Bacteria (Prokaryosis) selected');
-  }
-});
-
-hibernationCancelBtn?.addEventListener('click', () => {
-  // Cancel hibernation for the selected cell
-  const selectedId = Array.from(selectedTadpoles)[0];
-  const selectedTad = myTadpoles.find(t => t.id === selectedId);
-  if (selectedTad && selectedTad.isHibernating) {
-    selectedTad.isHibernating = false;
-    selectedTad.hibernationStartTime = null;
-  }
-  hideHibernationMenu();
-});
+// The sleep is over: the little one swims out through its mother's skin
+function giveBirth(cell) {
+  const asBacteria = cell.offspring === 'bacteria' && hasItems(cell, { ribozyme: 1 });
+  if (asBacteria) spendItems(cell, { ribozyme: 1 });
+  const angle = Terrain.openAngle(cell.x, cell.y, Cells.birthAngle(cell), cell.radius + 40, BACTERIA_RADIUS), at = Date.now();
+  const child = {
+    id: `${asBacteria ? 'bacteria_' : ''}${myId}_${at}`,
+    x: cell.x, y: cell.y, renderX: cell.x, renderY: cell.y, vx: 0, vy: 0, angle,
+    bornFrom: { id: cell.id, at, angle, x: cell.x, y: cell.y, radius: cell.radius },
+    name: cell.name, food: 0, lastHit: 0, lastAttack: 0,
+    ...(asBacteria
+      ? { type: 'bacteria', color: '#7fbf7f', radius: BACTERIA_RADIUS, health: BACTERIA_MAX_HEALTH, maxHealth: BACTERIA_MAX_HEALTH, isFarming: false }
+      : { type: 'tadpole', color: '#FFFFFF', radius: TADPOLE_RADIUS, health: MAX_HEALTH, score: 0 })
+  };
+  if (!asBacteria) initializeTadpole(child);
+  myTadpoles.push(child);
+  birthExtras(cell, child);
+  syncCreaturesToServer(); // Immediately sync new creature
+  wakeUp(cell);
+  cell.gaveBirth = { at, angle, count: hasTech('twins') ? 2 : 1, size: child.radius };
+  updateSelectionCount();
+}
 
 // ===== End Hibernation Menu System =====
 
@@ -665,13 +603,13 @@ const tutorialSteps = [
   },
   {
     id: 'food',
-    text: "Great! See those glowing orbs? Swim into them to collect food!",
+    text: "Great! See those glowing orbs? Swim into them to collect plankton!",
     trigger: 'afterMovement',
     dismissOn: 'collectFood' // Dismissed when food is collected
   },
   {
     id: 'upgrade',
-    text: "Nice catch! Right-click and select 'Upgrade' to grow stronger!",
+    text: "Nice catch! Open 'Upgrades' (U) to make your tadpole stronger!",
     trigger: 'hasFood',
     dismissOn: 'upgrade' // Dismissed when upgrade is purchased
   },
@@ -706,8 +644,8 @@ function showTutorialTooltip(step) {
   tooltipDismiss.style.display = 'none'; // Hide the button
 
   // Set initial position above player (center of screen initially)
-  const screenCenterX = canvas.width / 2;
-  const screenCenterY = canvas.height / 2;
+  const screenCenterX = view.width / 2;
+  const screenCenterY = view.height / 2;
   const offset = 120;
 
   tutorialTooltip.style.left = screenCenterX + 'px';
@@ -736,19 +674,19 @@ function updateTooltipPosition() {
 
   const tad = myTadpoles[0];
   // Convert world position to screen position
-  const screenX = (tad.x - camera.x) * camera.zoom + canvas.width / 2;
-  const screenY = (tad.y - camera.y) * camera.zoom + canvas.height / 2;
+  const screenX = (tad.x - camera.x) * camera.zoom + view.width / 2;
+  const screenY = (tad.y - camera.y) * camera.zoom + view.height / 2;
 
   // Responsive tooltip sizing
-  const tooltipWidth = Math.min(280, canvas.width * 0.8);
+  const tooltipWidth = Math.min(280, view.width * 0.8);
   const tooltipHeight = 80;
-  const offset = Math.max(80, canvas.height * 0.1); // Distance above player
+  const offset = Math.max(80, view.height * 0.1); // Distance above player
 
   let tooltipX = screenX;
   let tooltipY = screenY - offset;
 
   // Keep tooltip on screen
-  tooltipX = Math.max(tooltipWidth / 2 + 10, Math.min(canvas.width - tooltipWidth / 2 - 10, tooltipX));
+  tooltipX = Math.max(tooltipWidth / 2 + 10, Math.min(view.width - tooltipWidth / 2 - 10, tooltipX));
   tooltipY = Math.max(20, tooltipY);
 
   // If too close to top, put it below instead
@@ -882,46 +820,6 @@ function updateTutorialProgress() {
 // Tutorial dismiss button handler (fallback)
 tooltipDismiss.addEventListener('click', advanceTutorial);
 
-// Tech Tree nodes - Health and Strength are root branches, Capacity branches from Health
-const techNodes = {
-  // Health branch (root)
-  techMembrane: { type: 'health', level: 1, cost: 5, requires: null },
-  techCytoplasm: { type: 'health', level: 2, cost: 8, requires: 'techMembrane' },
-  techNucleus: { type: 'health', level: 3, cost: 12, requires: 'techCytoplasm' },
-  // Capacity branch (branches from Health/Membrane)
-  techVacuole: { type: 'capacity', level: 1, cost: 3, requires: 'techMembrane' },
-  techLysosome: { type: 'capacity', level: 2, cost: 5, requires: 'techVacuole' },
-  // Strength branch (root)
-  techFlagellum: { type: 'strength', level: 1, cost: 5, requires: null },
-  techPseudopod: { type: 'strength', level: 2, cost: 8, requires: 'techFlagellum' },
-  techCytoskeleton: { type: 'strength', level: 3, cost: 12, requires: 'techPseudopod' },
-  // Evolution (requires Nucleus)
-  techMitosis: { type: 'transform', level: 1, cost: 20, requires: 'techNucleus' },
-  techBacteria: { type: 'transformBacteria', level: 1, cost: 15, requires: 'techNucleus' }
-};
-
-// Cell-specific technology tree - 3 branches:
-// 1. Health → Protector (defensive shield)
-// 2. Birth → Hibernation (reproduction)
-// 3. Fighter → Tail + Sword (combat add-ons)
-const cellTechNodes = {
-  // Health branch - durability upgrades ending in Protector shield
-  cellTechWall: { type: 'cellHealth', level: 1, cost: 8, requires: null, branch: 'health' },
-  cellTechER: { type: 'cellHealth', level: 2, cost: 12, requires: 'cellTechWall', branch: 'health' },
-  cellTechGolgi: { type: 'cellHealth', level: 3, cost: 18, requires: 'cellTechER', branch: 'health' },
-  cellTechProtector: { type: 'cellProtector', level: 4, cost: 25, requires: 'cellTechGolgi', branch: 'health' },
-  // Birth branch - capacity upgrades ending in Hibernation
-  cellTechStorage: { type: 'cellCapacity', level: 1, cost: 6, requires: null, branch: 'birth' },
-  cellTechLipid: { type: 'cellCapacity', level: 2, cost: 10, requires: 'cellTechStorage', branch: 'birth' },
-  cellTechGlycogen: { type: 'cellCapacity', level: 3, cost: 15, requires: 'cellTechLipid', branch: 'birth' },
-  cellTechHibernate: { type: 'cellHibernate', level: 4, cost: 20, requires: 'cellTechGlycogen', branch: 'birth' },
-  // Fighter branch - combat upgrades ending in Tail + Sword
-  cellTechEnzymes: { type: 'cellStrength', level: 1, cost: 8, requires: null, branch: 'fighter' },
-  cellTechToxin: { type: 'cellStrength', level: 2, cost: 12, requires: 'cellTechEnzymes', branch: 'fighter' },
-  cellTechMotor: { type: 'cellSpeed', level: 3, cost: 18, requires: 'cellTechToxin', branch: 'fighter' },
-  cellTechSword: { type: 'cellSword', level: 4, cost: 25, requires: 'cellTechMotor', branch: 'fighter' }
-};
-
 // Cell upgrade bonuses
 const CELL_HEALTH_BONUSES = [30, 60, 90]; // Cumulative health bonus per level
 const CELL_STRENGTH_BONUSES = [15, 30, 50, 75]; // Cumulative damage bonus per level (4 levels now)
@@ -953,72 +851,9 @@ creatureList.addEventListener('click', (e) => {
       return;
     }
 
-    // If in support selection mode
-    if (waitingForSupportTarget) {
-      if (tad.id === supportSourceId) {
-        // Clicking the source creature cancels selection mode
-        waitingForSupportTarget = false;
-        supportSourceId = null;
-        updateSelectionCount();
-        return;
-      } else if (tad.supportMode) {
-        // Can't support a creature that is already supporting someone else
-        console.log('Cannot support a creature that is already supporting another');
-        return;
-      } else {
-        // Clicking a valid target sets up the support relationship
-        const sourceCreature = myTadpoles.find(t => t.id === supportSourceId);
-        if (sourceCreature) {
-          sourceCreature.supportMode = true;
-          sourceCreature.supportLeader = tad.id;
+    if (lineTo(tad)) return;
 
-          waitingForSupportTarget = false;
-          supportSourceId = null;
-
-          // Select the host creature (the one being supported)
-          selectedTadpoles.clear();
-          selectedTadpoles.add(tad.id);
-          updateSelectionCount();
-        }
-        return;
-      }
-    }
-
-    // If in food transfer selection mode
-    if (waitingForFoodTarget) {
-      if (tad.id === foodSourceId) {
-        // Clicking the source creature cancels selection mode
-        waitingForFoodTarget = false;
-        foodSourceId = null;
-        updateSelectionCount();
-        return;
-      } else {
-        // Clicking a valid target transfers food
-        const sourceCreature = myTadpoles.find(t => t.id === foodSourceId);
-        if (sourceCreature && sourceCreature.food > 0) {
-          // Calculate how much food can be transferred
-          const targetCapacity = tad.type === 'cell' ? CELL_FOOD_CAPACITY : getFoodCapacity(tad);
-          const availableSpace = targetCapacity - (tad.food || 0);
-          const transferAmount = Math.min(sourceCreature.food, availableSpace);
-
-          if (transferAmount > 0) {
-            // Transfer the food
-            sourceCreature.food -= transferAmount;
-            tad.food = (tad.food || 0) + transferAmount;
-            console.log(`Transferred ${transferAmount} food from creature to creature`);
-          }
-
-          waitingForFoodTarget = false;
-          foodSourceId = null;
-
-          // Select the receiving creature
-          selectedTadpoles.clear();
-          selectedTadpoles.add(tad.id);
-          updateSelectionCount();
-        }
-        return;
-      }
-    }
+    if (pickForGroup(tad)) return;
 
     // Normal selection behavior
     const previousSelection = new Set(selectedTadpoles);
@@ -1032,8 +867,7 @@ creatureList.addEventListener('click', (e) => {
       }
     } else {
       // Regular click: clear selection and select only this one
-      selectedTadpoles.clear();
-      selectedTadpoles.add(tad.id);
+      selectGroup(tad);
     }
 
     // Clear move/attack targets when selection changes (not when adding to selection)
@@ -1062,8 +896,6 @@ creatureList.addEventListener('click', (e) => {
           t.collectFoodAt = null;
         }
       });
-      // Hide hibernation menu when selecting a different creature
-      hideHibernationMenu();
     }
 
     updateSelectionCount();
@@ -1079,6 +911,7 @@ creatureList.addEventListener('click', (e) => {
 
 // Double-click on creature list to center camera on that creature (useful for finding lost ones)
 creatureList.addEventListener('dblclick', (e) => {
+  if (e.target.closest('.inv-slot')) return; // Two quick clicks on an item
   let creatureItem = e.target;
   while (creatureItem && !creatureItem.classList.contains('creature-item')) {
     creatureItem = creatureItem.parentElement;
@@ -1103,12 +936,20 @@ creatureList.addEventListener('dblclick', (e) => {
   }
 });
 
-// Set canvas size to fill screen
+// The part of the world in view, in its own pixels. The canvas is finer than that on sharp screens
+const view = { width: 0, height: 0, dpr: 1 };
 function resizeCanvas() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
+  view.width = window.innerWidth;
+  view.height = window.innerHeight;
+  view.dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+  canvas.width = Math.round(view.width * view.dpr);
+  canvas.height = Math.round(view.height * view.dpr);
+  canvas.style.width = view.width + 'px';
+  canvas.style.height = view.height + 'px';
+  Sea.resize();
 }
 resizeCanvas();
+Sea.init();
 window.addEventListener('resize', resizeCanvas);
 
 // Socket.IO connection
@@ -1125,20 +966,13 @@ let selectedTadpoles = new Set(); // Set of selected tadpole IDs
 let isDead = false;
 let testMode = false; // Cheat mode: infinite food, NPCs ignore you
 let isSecondaryWindow = false; // True if this is a secondary window for same user (view-only)
-let deathEffects = []; // Array of death splat effects
+let playedOn = null; // The connection this page last played on
 let particles = []; // Ambient floating particles
 let damageTexts = []; // Array of damage text instances
 let vanishingFood = []; // Food items that are fading out
 let fullMapVisible = false; // True when full map overlay is shown
 let waitingForSupportTarget = false; // True when selecting a creature to support
 let supportSourceId = null; // ID of creature that will do the supporting
-let waitingForFoodTarget = false; // True when selecting a creature to give food to
-let foodSourceId = null; // ID of creature giving food
-let lastCreatureCount = 0; // Track when to rebuild creature list
-let lastWaitingForSupport = false; // Track when support mode changes
-let lastWaitingForFood = false; // Track when food transfer mode changes
-let lastSelectedIds = new Set(); // Track selected IDs to detect selection changes
-let lastFoodValues = new Map(); // Track food values to detect changes
 
 // Cheat modes
 let invincibilityMode = false; // /op command - allow negative health without dying
@@ -1146,15 +980,6 @@ let invincibilityMode = false; // /op command - allow negative health without dy
 // Fog of war - track explored regions (grid-based)
 const FOG_REGION_SIZE = 100; // Size of each fog region (smaller = more granular)
 let exploredRegions = new Set(); // Set of "x,y" region keys
-
-// Upgrade system - 5 levels each
-const MAX_UPGRADE_LEVEL = 5;
-let healthUpgradeLevel = 0;
-let strengthUpgradeLevel = 0;
-
-// Upgrade costs per level [1, 2, 3, 4, 5]
-const HEALTH_UPGRADE_COSTS = [3, 6, 12, 20, 35];
-const STRENGTH_UPGRADE_COSTS = [3, 6, 12, 20, 35];
 
 // Bonuses per level (cumulative)
 const HEALTH_BONUSES = [25, 55, 95, 145, 200]; // +25, +30, +40, +50, +55
@@ -1165,13 +990,12 @@ const TADPOLE_BASE_FOOD_CAPACITY = 10; // Starting capacity
 const TADPOLE_MAX_FOOD_CAPACITY = 30; // After full upgrades
 const CELL_FOOD_CAPACITY = 50;
 const FOOD_CAPACITY_BONUSES = [7, 14, 20]; // +7, +7, +6 = 20 total (10 → 30)
-const MAX_CAPACITY_LEVEL = 3;
-const CAPACITY_UPGRADE_COSTS = [3, 5, 8]; // Cheaper since only 3 levels
+const MITOSIS_COST = 20;
+const SPLIT_COST = 15;
 
 // Hibernation
-const HIBERNATION_DURATION = 1 * 60 * 1000; // 1 minute for testing
+const HIBERNATION_DURATION = 30 * 1000; // 30 seconds, as the menus say
 const TRANSFORMATION_DURATION = 10 * 1000; // 10 seconds to transform to cell
-const BACTERIA_TRANSFORMATION_DURATION = 8 * 1000; // 8 seconds to transform to bacteria
 
 // Camera system
 let camera = {
@@ -1190,6 +1014,8 @@ const INTERPOLATION_FACTOR = 0.2;
 const MOVE_SPEED = 0.034; // 20% slower top speed
 const NPC_MOVE_SPEED = 0.034; // Same as player tadpoles
 const FRICTION = 0.988; // Balanced: quick accel, natural gliding
+const TOP_SPEED = MOVE_SPEED * FRICTION / (1 - FRICTION); // A tadpole's, in px per step
+const topSpeedOf = (tad) => Math.max(0.02, TOP_SPEED * paceOf(tad));
 const CAMERA_SMOOTHING = 0.1;
 const ARRIVAL_THRESHOLD = 30; // ~1.5 tadpole lengths - comfortable arrival distance
 const TAIL_SEGMENTS = 8;
@@ -1209,9 +1035,10 @@ const BACTERIA_FARM_RATE = 0.0005; // Food per frame when farming (~0.03 food/se
 // Combat stats - NPCs have advantage until player upgrades
 const MAX_HEALTH = 70; // Player base health (weak at start)
 const CELL_MAX_HEALTH = 120; // Player cell base health
-const NPC_TADPOLE_HEALTH = 80; // NPC tadpoles - tankier than players
-const NPC_CELL_HEALTH = 200; // NPC cells - very tanky
+const NPC_TADPOLE_HEALTH = 60; // As on the server
+const NPC_CELL_HEALTH = 130;
 const NPC_MAX_HEALTH = 100; // Default NPC health (used for generic NPCs)
+const REST_TIME = 5000, REST_HEAL = 3; // Unhurt for this long, creatures heal this much faster
 const HEALTH_REGEN_RATE = 0.02; // HP per frame (~1.2 HP/sec at 60fps)
 const NPC_HEALTH_REGEN_RATE = 0.015; // NPCs regen a bit faster
 
@@ -1231,31 +1058,35 @@ const CELL_DAMAGE_RESISTANCE = 0.6; // Cells take 40% less damage
 let playerHealth = MAX_HEALTH;
 let playerStrength = ATTACK_DAMAGE;
 
-// Global wave/ripple simulation
-function getWaveOffset(x, y, time) {
-  // Multiple overlapping waves with different frequencies and directions
-  const wave1 = Math.sin(x * 0.01 + time * 0.5) * Math.cos(y * 0.01 + time * 0.3);
-  const wave2 = Math.sin(x * 0.015 - time * 0.4) * Math.cos(y * 0.02 - time * 0.35);
-  const wave3 = Math.sin((x + y) * 0.008 + time * 0.6) * 0.5;
 
-  return {
-    x: (wave1 + wave2 * 0.7 + wave3) * 2,
-    y: (wave1 * 0.8 + wave2 + wave3 * 0.6) * 2
-  };
+const SPOILS_TIME = 20000, SPOILS_RADIUS = 90;
+let spoils = []; // Where your creatures killed something: { leaderId, x, y, until }
+
+// Something died: if one of yours was fighting it, what it leaves behind is for its group
+function claimSpoils(foeId, x, y) {
+  const now = Date.now();
+  spoils = spoils.filter(s => s.until > now);
+  const killer = myTadpoles.find(t => t.lastFoe && t.lastFoe.id === foeId && now - t.lastFoe.time < 5000);
+  if (!killer) return;
+  killer.lastFoe = null;
+  spoils.push({ leaderId: headOf(killer).id, x, y, until: now + SPOILS_TIME });
 }
 
-// Get food capacity for a creature
+const canStoreFood = (tad) => (tad.food || 0) < getFoodCapacity(tad) || !!overflowTaker(tad);
 function getFoodCapacity(tad) {
+  const mutationBonus = 0;
+  if (tad.job === 'storage') return Structures.STORAGE.plankton;
   if (tad.type === 'cell') {
-    return CELL_FOOD_CAPACITY;
+    const level = tad.cellCapacityLevel || 0;
+    return CELL_FOOD_CAPACITY + (level > 0 ? CELL_CAPACITY_BONUSES[level - 1] : 0) + mutationBonus;
   }
   if (tad.type === 'bacteria') {
-    return BACTERIA_FOOD_CAPACITY;
+    return BACTERIA_FOOD_CAPACITY + mutationBonus;
   }
   // Tadpole: base + upgrade bonuses
   const capacityLevel = tad.capacityLevel || 0;
   const bonus = capacityLevel > 0 ? FOOD_CAPACITY_BONUSES[capacityLevel - 1] : 0;
-  return TADPOLE_BASE_FOOD_CAPACITY + bonus;
+  return TADPOLE_BASE_FOOD_CAPACITY + bonus + mutationBonus;
 }
 
 // Update stats display
@@ -1275,26 +1106,13 @@ function updateStatsDisplay() {
     const typeNames = { tadpole: 'Tadpole', cell: 'Cell', bacteria: 'Bacteria' };
     typeStat.textContent = typeNames[displayTad.type] || 'Tadpole';
     healthStat.textContent = Math.round(displayTad.health);
-    strengthStat.textContent = Math.round(playerStrength);
-    foodStat.textContent = displayTad.food || 0;
-    foodCapacityStat.textContent = getFoodCapacity(displayTad);
-    const nucleotides = displayTad.nucleotides || 0;
-    nucleotideStat.textContent = nucleotides;
-    // Only show nucleotide row when player has collected one
-    if (nucleotides > 0) {
-      nucleotideRow.classList.remove('hidden');
-    } else {
-      nucleotideRow.classList.add('hidden');
-    }
+    strengthStat.textContent = Math.round(attackDamageOf(displayTad));
   } else {
     typeStat.textContent = '-';
     healthStat.textContent = '0';
     strengthStat.textContent = '0';
-    foodStat.textContent = '0';
-    foodCapacityStat.textContent = '0';
-    nucleotideStat.textContent = '0';
-    nucleotideRow.classList.add('hidden');
   }
+  renderCreatureList();
 }
 
 // Socket event handlers
@@ -1306,6 +1124,11 @@ socket.on('connect', () => {
 socket.on('disconnect', () => {
   statusEl.textContent = 'Disconnected';
   statusEl.className = 'disconnected';
+});
+
+// The window that played was closed: start this one again, as the one that plays
+socket.on('primaryChanged', ({ newPrimaryId }) => {
+  if (isSecondaryWindow && newPrimaryId === socket.id) location.reload();
 });
 
 // Restore explored regions when logging in
@@ -1328,13 +1151,9 @@ socket.on('restorePosition', (data) => {
       tad.renderY = data.y;
       tad.vx = 0;
       tad.vy = 0;
-      // Restore protector/shield state from idle NPC
+      // Restore protector state from idle NPC
       if (data.hasProtector !== undefined) {
         tad.hasProtector = data.hasProtector;
-        tad.canBubbleShield = data.hasProtector;
-      }
-      if (data.bubbleShieldActive !== undefined) {
-        tad.bubbleShieldActive = data.bubbleShieldActive;
       }
     });
   }
@@ -1387,7 +1206,6 @@ socket.on('restoreCreatures', (data) => {
       health: creature.health || defaultHealth,
       maxHealth: creature.maxHealth || defaultHealth,
       food: creature.food || 0,
-      nucleotides: creature.nucleotides || 0,
       angle: creature.angle || 0,
       wiggleOffset: Math.random() * Math.PI * 2,
       lastHit: 0,
@@ -1395,6 +1213,11 @@ socket.on('restoreCreatures', (data) => {
       // Tadpole upgrades
       healthLevel: creature.healthLevel || 0,
       strengthLevel: creature.strengthLevel || 0,
+      perks: creature.perks || [],
+      body: creature.body || null,
+      lines: creature.lines || [],
+      group: creature.group || null,
+      items: savedItems(creature),
       capacityLevel: creature.capacityLevel || 0,
       maxHealthBonus: creature.maxHealthBonus || 0,
       strengthBonus: creature.strengthBonus || 0,
@@ -1406,10 +1229,10 @@ socket.on('restoreCreatures', (data) => {
       cellSpeedBonus: creature.cellSpeedBonus || 0,
       cellStrengthBonus: creature.cellStrengthBonus || 0,
       hasProtector: creature.hasProtector || false,
-      canBubbleShield: creature.hasProtector || false,
-      bubbleShieldActive: creature.bubbleShieldActive || false,
       hasSword: creature.hasSword || false,
       hasCellTail: creature.hasCellTail || false,
+      job: creature.job || null,
+      atp: creature.atp || 0,
       canHibernate: creature.canHibernate || false,
       // Bacteria-specific
       isFarming: creature.isFarming || false
@@ -1423,8 +1246,6 @@ socket.on('restoreCreatures', (data) => {
       if (tad.hasCellTail) {
         initializeCellTail(tad);
       }
-    } else if (tad.type === 'bacteria') {
-      tad.blobShape = generateBlobShape();
     }
 
     myTadpoles.push(tad);
@@ -1516,7 +1337,6 @@ socket.on('init', async (data) => {
         health: creature.health || defaultHealth,
         maxHealth: creature.maxHealth || defaultHealth,
         food: creature.food || 0,
-        nucleotides: creature.nucleotides || 0,
         angle: creature.angle || 0,
         type: creature.type || 'tadpole',
         lastHit: 0,
@@ -1525,6 +1345,11 @@ socket.on('init', async (data) => {
         // Tadpole upgrades
         healthLevel: creature.healthLevel || 0,
         strengthLevel: creature.strengthLevel || 0,
+        perks: creature.perks || [],
+        body: creature.body || null,
+        lines: creature.lines || [],
+        group: creature.group || null,
+        items: savedItems(creature),
         capacityLevel: creature.capacityLevel || 0,
         maxHealthBonus: creature.maxHealthBonus || 0,
         strengthBonus: creature.strengthBonus || 0,
@@ -1537,10 +1362,10 @@ socket.on('init', async (data) => {
         cellStrengthBonus: creature.cellStrengthBonus || 0,
         cellMaxHealthBonus: creature.cellMaxHealthBonus || 0,
         hasProtector: creature.hasProtector || false,
-        canBubbleShield: creature.hasProtector || false,
-        bubbleShieldActive: creature.bubbleShieldActive || false,
         hasSword: creature.hasSword || false,
         hasCellTail: creature.hasCellTail || false,
+        job: creature.job || null,
+        atp: creature.atp || 0,
         canHibernate: creature.canHibernate || false,
         // Bacteria-specific
         isFarming: creature.isFarming || false
@@ -1554,8 +1379,6 @@ socket.on('init', async (data) => {
         if (tad.hasCellTail) {
           initializeCellTail(tad);
         }
-      } else if (tad.type === 'bacteria') {
-        tad.blobShape = generateBlobShape();
       }
 
       myTadpoles.push(tad);
@@ -1582,8 +1405,12 @@ socket.on('init', async (data) => {
     return;
   }
 
+  // Another window plays these creatures, so this one only watches. Unless it has just lost its connection: then that other window is itself
+  const watching = data.isSecondary && (!playedOn || playedOn === socket.id);
+  if (!watching) playedOn = socket.id;
+
   // If we already have creatures loaded from saved progress, don't overwrite them
-  if (myTadpoles.length > 0) {
+  if (myTadpoles.length > 0 && !watching) {
     console.log('Keeping loaded creatures, skipping default spawn');
 
     // Use username if logged in (but only call setName for primary windows)
@@ -1875,6 +1702,25 @@ socket.on('playerUpdated', (player) => {
   }
 });
 
+// A second window shows the same creatures as the first, gliding after their news
+function mirrorCreatures(list) {
+  const name = currentUser?.username, count = myTadpoles.length;
+  myTadpoles = list.map((seen, i) => {
+    let tad = myTadpoles.find(t => t.id === seen.id) || (i === 0 && myTadpoles[0]);
+    if (!tad) {
+      tad = { name, color: { cell: '#4a5f7f', bacteria: '#7fbf7f' }[seen.type] || '#FFFFFF', x: seen.x, y: seen.y, lastHit: 0, lastAttack: 0 };
+      initializeTadpole(tad);
+    }
+    if (selectedTadpoles.delete(tad.id)) selectedTadpoles.add(seen.id);
+    const { x, y } = tad, near = Math.hypot(seen.x - x, seen.y - y) < 200;
+    Object.assign(tad, seen);
+    if (near) Object.assign(tad, { x: x + (seen.x - x) * 0.3, y: y + (seen.y - y) * 0.3 });
+    else Object.assign(tad, { renderX: seen.x, renderY: seen.y });
+    return tad;
+  });
+  if (myTadpoles.length !== count) updateSelectionCount();
+}
+
 // Server authoritative state update - sync all player state continuously
 socket.on('playerStateUpdate', (playerStates) => {
   for (let playerId in playerStates) {
@@ -1889,51 +1735,7 @@ socket.on('playerStateUpdate', (playerStates) => {
       // For PRIMARY windows: skip entirely - we're the source of truth
       if (!isSecondaryWindow) continue;
 
-      // Secondary window: sync all creatures from server state
-      const state = playerStates[playerId];
-      if (state.creatures && state.creatures.length > 0) {
-        // Update each creature's position and state
-        state.creatures.forEach((serverCreature, index) => {
-          let localTad = myTadpoles.find(t => t.id === serverCreature.id);
-          if (!localTad && index < myTadpoles.length) {
-            // Fallback: match by index if IDs don't match
-            localTad = myTadpoles[index];
-          }
-          if (localTad) {
-            // Smooth interpolation for position
-            const dx = serverCreature.x - localTad.x;
-            const dy = serverCreature.y - localTad.y;
-            const dist = Math.sqrt(dx * dx + dy * dy);
-            if (dist > 200) {
-              // Teleport if too far
-              localTad.x = serverCreature.x;
-              localTad.y = serverCreature.y;
-              localTad.renderX = serverCreature.x;
-              localTad.renderY = serverCreature.y;
-            } else {
-              // Smooth interpolation
-              localTad.x += dx * 0.3;
-              localTad.y += dy * 0.3;
-            }
-            localTad.vx = serverCreature.vx || 0;
-            localTad.vy = serverCreature.vy || 0;
-            localTad.angle = serverCreature.angle || localTad.angle;
-            localTad.health = serverCreature.health;
-            localTad.maxHealth = serverCreature.maxHealth;
-            localTad.type = serverCreature.type || localTad.type;
-          }
-        });
-
-        // Sync primary tadpole state too
-        if (myTadpoles[0] && state) {
-          myTadpoles[0].food = state.food || 0;
-          myTadpoles[0].nucleotides = state.nucleotides || 0;
-          myTadpoles[0].hasProtector = state.hasProtector;
-          myTadpoles[0].hasSword = state.hasSword;
-          myTadpoles[0].hasCellTail = state.hasCellTail;
-          myTadpoles[0].bubbleShieldActive = state.bubbleShieldActive;
-        }
-      }
+      if (state.creatures?.length) mirrorCreatures(state.creatures);
       continue;
     }
 
@@ -1973,7 +1775,6 @@ socket.on('playerStateUpdate', (playerStates) => {
       p.health = state.health;
       p.maxHealth = state.maxHealth;
       p.food = state.food;
-      p.nucleotides = state.nucleotides;
       p.type = state.type;
       p.radius = state.radius;
       p.name = state.name;
@@ -1981,7 +1782,6 @@ socket.on('playerStateUpdate', (playerStates) => {
       p.score = state.score;
       p.angle = state.angle;
       p.lastHit = state.lastHit;
-      p.bubbleShieldActive = state.bubbleShieldActive;
       p.hasProtector = state.hasProtector;
       p.hasSword = state.hasSword;
       p.hasCellTail = state.hasCellTail;
@@ -2021,15 +1821,26 @@ socket.on('food', (serverFood) => {
 socket.on('foodSpawned', (newFood) => {
   if (newFood) {
     newFood.spawnTime = Date.now(); // For spawn animation
+    if (newFood.vent) {
+      newFood.goneAt = Date.now() + newFood.ttl;
+      // Puffed out of its vent: starts there and glides to its place
+      Object.assign(newFood, { fixX: newFood.x - newFood.fromX, fixY: newFood.y - newFood.fromY, x: newFood.fromX, y: newFood.fromY });
+    }
     food[newFood.id] = newFood;
   }
 });
+
+// Is anyone close enough to have eaten it?
+const eaterNear = ({ x, y }) => [...myTadpoles, ...Object.values(npcs), ...Object.values(players), ...Object.values(players).flatMap(p => p.creatures || [])]
+  .some(c => Math.hypot(c.x - x, c.y - y) < (c.radius || 9) + 60);
 
 socket.on('foodEaten', (data) => {
   // Only add to vanishing if food still exists (wasn't already eaten locally)
   // This prevents double-animations when we eat food ourselves
   const foodItem = food[data.foodId];
-  if (foodItem) {
+  if (foodItem && !eaterNear(foodItem)) {
+    if (!foodItem.goneAt) Dust.wilt(foodItem); // Its time was up. From a vent it has faded away already
+  } else if (foodItem) {
     // Food eaten by another player - add vanish animation (no suck target)
     vanishingFood.push({
       ...foodItem,
@@ -2043,41 +1854,6 @@ socket.on('foodReset', (serverFood) => {
   // Clear all existing food and set to new sparse food
   food = serverFood;
   console.log('Food reset - now extremely sparse');
-});
-
-// Shield cost events
-socket.on('foodUpdate', (data) => {
-  // Server updated food (e.g., shield cost)
-  // Find the protector cell and update its food
-  const protector = myTadpoles.find(t => t.type === 'cell' && t.hasProtector);
-  if (protector) {
-    protector.food = data.food;
-    currentFood = data.food;
-  }
-});
-
-socket.on('shieldDenied', (data) => {
-  // Shield activation denied - not enough food
-  console.log('Shield denied:', data.reason);
-  // Revert shield state on client
-  const protector = myTadpoles.find(t => t.type === 'cell' && t.hasProtector);
-  if (protector) {
-    protector.bubbleShieldActive = false;
-  }
-});
-
-socket.on('shieldDeactivated', (data) => {
-  // Shield was forcibly deactivated (ran out of food)
-  console.log('Shield deactivated:', data.reason);
-  const protector = myTadpoles.find(t => t.type === 'cell' && t.hasProtector);
-  if (protector) {
-    protector.bubbleShieldActive = false;
-  }
-});
-
-socket.on('shieldCharged', (data) => {
-  // Shield hourly cost charged
-  console.log(`Shield charged: ${data.cost} food, ${data.remaining} remaining`);
 });
 
 // NPC handlers - NPCs are now server-authoritative
@@ -2158,9 +1934,9 @@ socket.on('npcUpdate', (serverNpcs) => {
       npc.isIdlePlayer = serverNpc.isIdlePlayer || false;
       npc.name = serverNpc.name || npc.name || '';
       npc.color = serverNpc.color || npc.color;
-      // Preserve protector/shield properties for idle players
+      npc.venomed = serverNpc.venomed || false;
+      // Preserve protector properties for idle players
       npc.hasProtector = serverNpc.hasProtector || false;
-      npc.bubbleShieldActive = serverNpc.bubbleShieldActive || false;
       // Convert server lunge time to client time - if it's a new attack, use current time
       if (serverNpc.attackLungeTime && serverNpc.attackLungeTime !== npc.lastServerLungeTime) {
         npc.attackLungeTime = Date.now(); // Use client time for animation
@@ -2224,33 +2000,21 @@ socket.on('npcDamaged', (data) => {
   // Show damage text when NPC is hit
   if (npcs[data.npcId]) {
     npcs[data.npcId].health = data.health;
-    spawnDamageText(data.x, data.y, data.damage);
+    spawnDamageText(data.x, data.y, data.damage, data.crit ? `CRIT ${Math.round(data.damage)}` : null);
   }
 });
 
 socket.on('npcDied', (data) => {
-  // Create death effect
-  deathEffects.push({
-    x: data.x,
-    y: data.y,
-    radius: data.radius,
-    startTime: Date.now(),
-    duration: 2000
-  });
+  claimSpoils(data.id, data.x, data.y);
+  const npc = npcs[data.id];
+  if (!npc?.isIdlePlayer) Dust.die(data.x, data.y, data.radius, npc, false, true); // A sleeper only goes because its owner is back
 
   // Remove the NPC from local state
   delete npcs[data.id];
 });
 
 socket.on('idlePlayerDied', (data) => {
-  // Create death effect
-  deathEffects.push({
-    x: data.x,
-    y: data.y,
-    radius: data.radius,
-    startTime: Date.now(),
-    duration: 2000
-  });
+  Dust.die(data.x, data.y, data.radius, npcs[data.id], false, true);
 
   // Remove from NPCs
   delete npcs[data.id];
@@ -2313,25 +2077,6 @@ socket.on('diedWhileInactive', () => {
   deathScreen.classList.remove('hidden');
 });
 
-socket.on('npcRespawned', (npcData) => {
-  // NPC respawned at new location
-  const npc = npcs[npcData.id];
-  if (npc) {
-    npc.x = npcData.x;
-    npc.y = npcData.y;
-    npc.renderX = npcData.x;
-    npc.renderY = npcData.y;
-    npc.vx = 0;
-    npc.vy = 0;
-    npc.health = npcData.health;
-    npc.provoked = false;
-    if (npc.type === 'cell') {
-      npc.isTired = false;
-      npc.chaseEnergy = npc.maxChaseEnergy || 100;
-    }
-  }
-});
-
 socket.on('npcAttack', (data) => {
   // NPC attacked us - apply damage to our tadpole
   if (myTadpoles.length > 0) {
@@ -2350,32 +2095,11 @@ socket.on('npcAttack', (data) => {
         }
       }
 
-      // Check if protected by a Protector's bubble shield
-      let isProtected = false;
-      for (let protector of myTadpoles) {
-        if (protector.type === 'cell' && protector.hasProtector && protector.bubbleShieldActive) {
-          const shieldRadius = protector.radius * 12;
-          const dx = closestTad.x - protector.x;
-          const dy = closestTad.y - protector.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < shieldRadius) {
-            isProtected = true;
-            break;
-          }
-        }
-      }
-
-      if (!isProtected) {
-        // Apply damage
-        closestTad.health -= data.damage;
-        closestTad.lastHit = Date.now();
-        closestTad.vx += data.knockbackX;
-        closestTad.vy += data.knockbackY;
-        spawnDamageText(closestTad.x, closestTad.y, data.damage);
-      } else {
-        // Shield absorbed the hit - show visual feedback
-        spawnDamageText(closestTad.x, closestTad.y, 0, 'Shielded!');
-      }
+      // The server says who was bitten; others (guards, bosses) hit whoever is closest
+      closestTad = myTadpoles.find(t => t.id === data.creatureId) || closestTad;
+      const victim = takeHit(closestTad, npc, data.damage, data.pierce);
+      victim.vx += data.knockbackX;
+      victim.vy += data.knockbackY;
     }
   }
 });
@@ -2396,14 +2120,7 @@ socket.on('otherPlayerDied', (data) => {
   if (data.playerId === socket.id) {
     console.log('We died from PvP (server-authoritative)');
 
-    // Create death effect at our location
-    deathEffects.push({
-      x: data.x,
-      y: data.y,
-      radius: myTadpoles[0]?.radius || 8,
-      startTime: Date.now(),
-      duration: 2000
-    });
+    Dust.die(data.x, data.y, myTadpoles[0]?.radius || 8, myTadpoles[0], true, false);
 
     // Clear all our tadpoles
     myTadpoles = [];
@@ -2423,14 +2140,7 @@ socket.on('otherPlayerDied', (data) => {
 
   const player = players[data.playerId];
   if (player) {
-    // Create death effect
-    deathEffects.push({
-      x: data.x,
-      y: data.y,
-      radius: player.radius || 8,
-      startTime: Date.now(),
-      duration: 2000
-    });
+    Dust.die(data.x, data.y, player.radius || 8, player, false, false);
 
     // Remove from players list so they disappear
     delete players[data.playerId];
@@ -2442,17 +2152,11 @@ socket.on('otherPlayerDied', (data) => {
 socket.on('otherCreatureDied', (data) => {
   const player = players[data.playerId];
   if (player && player.creatures) {
+    const creature = player.creatures.find(c => c.id === data.creatureId);
+    Dust.die(data.x, data.y, creature?.radius || 8, creature && { color: player.color, ...creature }, false, false);
+
     // Remove the specific creature from their creatures array
     player.creatures = player.creatures.filter(c => c.id !== data.creatureId);
-
-    // Create death effect
-    deathEffects.push({
-      x: data.x,
-      y: data.y,
-      radius: 8,
-      startTime: Date.now(),
-      duration: 2000
-    });
 
     // Clear render cache for this creature
     if (player._creatureRenderCache) {
@@ -2466,7 +2170,7 @@ socket.on('playerAttacked', (data) => {
   // Another player attacked us - apply damage to our tadpole
   if (myTadpoles.length > 0) {
     // Find the closest tadpole to the attacker
-    const attacker = players[data.attackerId];
+    const attacker = data.x === undefined ? players[data.attackerId] : data;
     let closestTad = myTadpoles[0];
 
     if (attacker) {
@@ -2482,32 +2186,11 @@ socket.on('playerAttacked', (data) => {
       }
     }
 
-    // Check if protected by a Protector's bubble shield
-    let isProtected = false;
-    for (let protector of myTadpoles) {
-      if (protector.type === 'cell' && protector.hasProtector && protector.bubbleShieldActive) {
-        const shieldRadius = protector.radius * 12;
-        const dx = closestTad.x - protector.x;
-        const dy = closestTad.y - protector.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist < shieldRadius) {
-          isProtected = true;
-          break;
-        }
-      }
-    }
-
-    if (!isProtected) {
-      // Apply damage
-      closestTad.health -= data.damage;
-      closestTad.lastHit = Date.now();
-      closestTad.vx += data.knockbackX || 0;
-      closestTad.vy += data.knockbackY || 0;
-      spawnDamageText(closestTad.x, closestTad.y, data.damage);
-    } else {
-      // Shield absorbed the hit
-      spawnDamageText(closestTad.x, closestTad.y, 0, 'Shielded!');
-    }
+    const from = data.x === undefined ? attacker || closestTad : { x: data.x, y: data.y };
+    const victim = takeHit(closestTad, from, data.damage);
+    raiseAlarm(victim, players[data.attackerId]);
+    victim.vx += data.knockbackX || 0;
+    victim.vy += data.knockbackY || 0;
   }
 });
 
@@ -2584,6 +2267,10 @@ function displayChatMessage(name, message) {
   const msgDiv = document.createElement('div');
   msgDiv.className = 'chat-message';
   msgDiv.innerHTML = `<span class="chat-name">${escapeHtml(name)}:</span>${escapeHtml(message)}`;
+  showChatLine(msgDiv);
+}
+
+function showChatLine(msgDiv) {
   chatDisplay.appendChild(msgDiv);
 
   // Remove message after animation completes (5 seconds)
@@ -2613,8 +2300,8 @@ chatInput.addEventListener('keydown', (e) => {
     if (!input) return;
 
     // Check for cheat commands
-    if (input.startsWith('/food ')) {
-      const amount = parseInt(input.substring(6));
+    if (/^\/(plankton|food) /.test(input)) {
+      const amount = parseInt(input.split(' ')[1]);
       if (!isNaN(amount)) {
         // Add food to all tadpoles
         myTadpoles.forEach(tad => {
@@ -2674,9 +2361,7 @@ chatInput.addEventListener('keydown', (e) => {
             health: MAX_HEALTH,
             lastHit: 0,
             lastAttack: 0,
-            type: 'tadpole',
-            supportMode: false,
-            supportLeader: null
+            type: 'tadpole'
           };
           initializeTadpole(newTad);
           myTadpoles.push(newTad);
@@ -2686,6 +2371,26 @@ chatInput.addEventListener('keydown', (e) => {
           console.log('New tadpole spawned via /split cheat');
         }
       }
+      return;
+    }
+
+    if (input.startsWith('/xp ')) {
+      const amount = parseInt(input.substring(4));
+      if (amount > 0) gainXp(Math.min(amount, 100000));
+      chatInput.value = '';
+      return;
+    }
+
+    if (input.startsWith('/event ')) {
+      socket.emit('spawnEvent', input.substring(7).trim());
+      chatInput.value = '';
+      return;
+    }
+
+    // Cheat: raiders at your colony right now
+    if (input === '/raid') {
+      socket.emit('raidMe');
+      chatInput.value = '';
       return;
     }
 
@@ -2739,6 +2444,55 @@ chatInput.addEventListener('keydown', (e) => {
           console.log('Mitosis cheat: transformation started without cost');
         }
       }
+      return;
+    }
+
+    // Cheat: two of every item for the selected creature
+    if (input === '/items') {
+      const tad = activeCreature() || myTadpoles[0];
+      for (const kind of Object.keys(Landmarks.ITEMS)) if (tad) changeItem(tad, kind, 2);
+      chatInput.value = '';
+      return;
+    }
+
+    // Cheat: the whole colony tree, researched
+    if (input === '/research') {
+      researchEverything();
+      chatInput.value = '';
+      spawnDamageText(myTadpoles[0]?.x || 0, myTadpoles[0]?.y || 0, 0, 'ALL RESEARCHED');
+      return;
+    }
+
+    // Cheat: nothing costs items any more (again to switch it off)
+    if (input === '/freeitems') {
+      freeItems = !freeItems;
+      chatInput.value = '';
+      updateUpgradeMenu();
+      spawnDamageText(myTadpoles[0]?.x || 0, myTadpoles[0]?.y || 0, 0, freeItems ? 'ITEMS NOT NEEDED' : 'ITEMS NEEDED AGAIN');
+      return;
+    }
+
+    // Cheat: swim to the nearest landmark of a kind
+    if (input.startsWith('/goto ')) {
+      const kind = input.substring(6).trim();
+      const from = myTadpoles[0];
+      if (from && Biomes.BIOMES[kind]) {
+        // In front of the great structure in the middle of it
+        const at = Biomes.nearest(kind, from.x, from.y), great = Terrain.structuresNear(at.x, at.y, 10).find(s => s.great);
+        const { x, y } = Terrain.clearSpot(at.x, at.y + (great ? great.size + 130 : 0), 60);
+        myTadpoles.forEach(tad => Object.assign(tad, { x, y, renderX: x, renderY: y, vx: 0, vy: 0 }));
+        moveTarget = null;
+      }
+      const target = from && Landmarks.KINDS[kind] && Landmarks.landmarksNear(from.x, from.y, 6000)
+        .filter(l => l.kind === kind)
+        .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
+      if (target) {
+        // Land beside it, not in a vent's plume
+        const x = target.x + (kind === 'vent' ? 140 : 0), y = target.y + (kind === 'reef' ? 0 : kind === 'soup' ? 450 : 60); // Out of sight of a pool's guards
+        myTadpoles.forEach(tad => Object.assign(tad, { x, y, renderX: x, renderY: y, vx: 0, vy: 0 }));
+        moveTarget = null;
+      }
+      chatInput.value = '';
       return;
     }
 
@@ -2856,92 +2610,47 @@ function updateCellTail(entity, time, isRemote = false) {
       // Normalize to -PI to PI
       while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
       while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-      entity.angle += angleDiff * 0.06; // Slower, more gradual turn rate
+      entity.angle += Math.max(-0.08, Math.min(0.08, angleDiff * 0.06)); // Slower, more gradual turn rate
       // Normalize angle to prevent large value drift
       while (entity.angle > Math.PI) entity.angle -= Math.PI * 2;
       while (entity.angle < -Math.PI) entity.angle += Math.PI * 2;
     }
   }
 
-  // Kick-off detection for natural thrust motion
-  const prevSpeed = entity.cellTailPrevSpeed || 0;
-  entity.cellTailPrevSpeed = speed;
-
-  // Initialize kick properties if not set
-  if (entity.cellTailKickIntensity === undefined) entity.cellTailKickIntensity = 0;
-  if (entity.cellTailKickPhase === undefined) entity.cellTailKickPhase = 0;
-
-  // Detect movement START - trigger strong sprint at beginning
-  // Protectors don't sprint - they move at constant slow speed
-  const wasStationary = prevSpeed < 0.3;
-  const isMoving = speed > 0.5;
-  const startedMoving = wasStationary && isMoving;
-
-  // Strong kick at movement START (sprint propulsion) - not for Protectors
-  if (startedMoving && !entity.hasProtector) {
-    entity.cellTailKickIntensity = 2.5; // Strong initial thrust
-    entity.cellTailKickPhase = time * 18;
-  }
-
-  // Decay kick intensity quickly - sprint is only at the start
-  entity.cellTailKickIntensity *= 0.85;
-
-  // Tail is at a FIXED corner of the cell body (opposite to front)
-  const tailAngle = entity.angle + Math.PI;
-  const baseX = x + Math.cos(tailAngle) * entity.radius * 0.8;
-  const baseY = y + Math.sin(tailAngle) * entity.radius * 0.8;
-
-  const segmentLength = CELL_TAIL_LENGTH / CELL_TAIL_SEGMENTS;
-
-  // Natural swimming wiggle parameters
-  const baseWiggle = 0.35;
-  const speedWiggle = Math.min(speed * 1.8, 1.5);
-  const wiggleIntensity = baseWiggle + speedWiggle;
-  const baseWiggleSpeed = 5;
-  const wiggleSpeed = Math.min(baseWiggleSpeed + (speed * 7), 12);
-
-  for (let i = 0; i < CELL_TAIL_SEGMENTS; i++) {
-    const segment = entity.cellTail[i];
-    const targetX = i === 0 ? baseX : entity.cellTail[i - 1].x;
-    const targetY = i === 0 ? baseY : entity.cellTail[i - 1].y;
-
-    // Smooth flowing wave motion - increases toward tail tip
-    const wavePhase = time * wiggleSpeed + i * 0.55 + (entity.wiggleOffset || 0);
-    const segmentWiggle = Math.sin(wavePhase) * wiggleIntensity * (i / CELL_TAIL_SEGMENTS) * 6;
-
-    // Kick-off thrust - propagates down the tail with delay
-    const kickDelay = i * 0.12;
-    const kickWave = Math.sin(entity.cellTailKickPhase - kickDelay * 8) *
-                     entity.cellTailKickIntensity * (i / CELL_TAIL_SEGMENTS) * 8;
-
-    // Combined natural motion
-    const totalWiggle = segmentWiggle + kickWave;
-
-    const wiggleAngle = tailAngle + Math.PI / 2;
-    const wiggleX = Math.cos(wiggleAngle) * totalWiggle;
-    const wiggleY = Math.sin(wiggleAngle) * totalWiggle;
-
-    // Calculate segment position with drag effect
-    const dx = segment.x - targetX;
-    const dy = segment.y - targetY;
-    const currentDist = Math.sqrt(dx * dx + dy * dy);
-
-    let angle;
-    if (currentDist > 0.5) {
-      angle = Math.atan2(dy, dx);
-    } else {
-      angle = tailAngle;
-    }
-
-    const newX = targetX + Math.cos(angle) * segmentLength + wiggleX;
-    const newY = targetY + Math.sin(angle) * segmentLength + wiggleY;
-
-    // Smoother interpolation for fluid motion
-    const lerpFactor = 0.35 + (i / CELL_TAIL_SEGMENTS) * 0.1; // Tip follows more loosely
-    segment.x += (newX - segment.x) * lerpFactor;
-    segment.y += (newY - segment.y) * lerpFactor;
-  }
+  // It grows from the middle of the back side, opposite to the front
+  const behind = entity.angle + Math.PI;
+  const root = { x: x + Math.cos(behind) * entity.radius * 0.8, y: y + Math.sin(behind) * entity.radius * 0.8 };
+  swimTail(entity.cellTail, root, behind, speed, time, { length: CELL_TAIL_LENGTH, sweep: 6, offset: entity.wiggleOffset });
 }
+
+// Moves a tail one step. How hard it beats follows the speed gradually, and the beat is
+// added up step by step: worked out from the clock, it would jump whenever the speed changes.
+function swimTail(points, root, behind, speed, time, { length, sweep, offset = 0 }) {
+  const swim = points.swim ||= { at: time, beat: offset, pace: speed, effort: 0, spine: points.map(() => behind) };
+  const dt = Math.max(0, Math.min(0.05, time - swim.at)); // Seconds
+  swim.at = time;
+  const ease = (rate) => 1 - Math.exp(-dt * rate);
+  const spurt = Math.max(0, speed - swim.pace); // Harder while picking up speed
+  swim.pace += (speed - swim.pace) * ease(3);
+  swim.effort += (Math.min(1, swim.pace / 2.8 + spurt * 0.5) - swim.effort) * ease(5);
+  swim.beat += (5 + 9 * swim.effort) * dt;
+
+  // Each piece swings after the one before it; the wave runs along them to the tip.
+  // Kept as directions, so swimming back over the tail can't flip it to the other side
+  const piece = length / points.length * (1 + 0.2 * swim.effort), follow = ease(16);
+  let from = root, along = behind;
+  points.forEach((point, i) => {
+    const bend = wrapAngle(swim.spine[i] - along) * (1 - follow);
+    along = swim.spine[i] = along + Math.max(-0.35, Math.min(0.35, bend));
+    const bone = from = { x: from.x + Math.cos(along) * piece, y: from.y + Math.sin(along) * piece };
+    const share = (i + 1) / points.length;
+    const wave = Math.sin(swim.beat - i * 0.6) * share * sweep * (0.45 + 0.55 * swim.effort);
+    point.x = bone.x - Math.sin(along) * wave;
+    point.y = bone.y + Math.cos(along) * wave;
+  });
+}
+
+const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 function updateTail(entity, time, isRemote = false) {
   if (!entity.tail) initializeTadpole(entity);
@@ -2955,32 +2664,16 @@ function updateTail(entity, time, isRemote = false) {
   // Only update angle for local entities - remote entities use synced angle
   if (!isRemote) {
     // Always update angle when moving, but preserve it when idle
-    if (speed > 0.1) {
-      entity.angle = Math.atan2(vy, vx);
+    if (speed > 0.1 || entity.facing != null) {
+      // Your own turn their head smoothly; wild ones are turned towards their target afterwards
+      const turn = wrapAngle((entity.facing ?? Math.atan2(vy, vx)) - (entity.angle || 0));
+      const step = npcs[entity.id] === entity ? turn : Math.max(-0.12, Math.min(0.12, turn * 0.2));
+      entity.angle = wrapAngle((entity.angle || 0) + step);
     } else if (entity.angle === undefined) {
       // Initialize angle if not set (pointing left by default)
       entity.angle = Math.PI;
     }
   }
-
-  // Kick-off detection - track acceleration
-  const prevSpeed = entity.prevSpeed || 0;
-  const acceleration = speed - prevSpeed;
-  entity.prevSpeed = speed;
-
-  // Initialize kick intensity if not set
-  if (entity.kickIntensity === undefined) entity.kickIntensity = 0;
-  if (entity.kickPhase === undefined) entity.kickPhase = 0;
-
-  // Trigger kick-off when accelerating
-  if (acceleration > 0.02) {
-    // Strong acceleration detected - trigger a kick
-    entity.kickIntensity = Math.min(entity.kickIntensity + acceleration * 15, 3.0);
-    entity.kickPhase = time * 20; // Capture phase for asymmetric motion
-  }
-
-  // Decay kick intensity over time
-  entity.kickIntensity *= 0.92;
 
   entity.trail.unshift({ x, y, alpha: 1 });
   if (entity.trail.length > TRAIL_LENGTH) {
@@ -2991,70 +2684,7 @@ function updateTail(entity, time, isRemote = false) {
     point.alpha = 1 - (i / TRAIL_LENGTH);
   });
 
-  const segmentLength = TAIL_LENGTH / TAIL_SEGMENTS;
-  const baseWiggle = 0.4;
-  const speedWiggle = Math.min(speed * 2, 2.0); // Gentler wiggle increase
-  const wiggleIntensity = baseWiggle + speedWiggle;
-  const baseWiggleSpeed = 6; // Faster base animation
-  const maxWiggleSpeed = 14; // Faster max oscillation
-  const wiggleSpeed = baseWiggleSpeed + (speed * 8); // More responsive to speed
-  const clampedWiggleSpeed = Math.min(wiggleSpeed, maxWiggleSpeed);
-
-  for (let i = 0; i < TAIL_SEGMENTS; i++) {
-    const segment = entity.tail[i];
-    const targetX = i === 0 ? x : entity.tail[i - 1].x;
-    const targetY = i === 0 ? y : entity.tail[i - 1].y;
-
-    // Regular swimming motion - smooth flowing wave
-    const segmentWiggle = Math.sin(time * clampedWiggleSpeed + i * 0.5 + entity.wiggleOffset) *
-                          wiggleIntensity * (i / TAIL_SEGMENTS) * 8;
-
-    // Kick-off motion - strong asymmetric thrust that propagates down the tail
-    const kickDelay = i * 0.15; // Wave propagates down the tail
-    const kickWave = Math.sin(entity.kickPhase - kickDelay * 10) *
-                     entity.kickIntensity * (i / TAIL_SEGMENTS) * 12;
-
-    // Combined wiggle with kick
-    const totalWiggle = segmentWiggle + kickWave;
-
-    const wiggleAngle = entity.angle + Math.PI / 2;
-    const wiggleX = Math.cos(wiggleAngle) * totalWiggle;
-    const wiggleY = Math.sin(wiggleAngle) * totalWiggle;
-
-    // Calculate the angle from target to segment
-    const dx = segment.x - targetX;
-    const dy = segment.y - targetY;
-    const currentDist = Math.sqrt(dx * dx + dy * dy);
-
-    // Maintain exact segment length - always point away from previous segment
-    let angle;
-    if (currentDist > 1) {
-      // Use existing segment direction
-      angle = Math.atan2(dy, dx);
-    } else {
-      // Segment is collapsing - force it to point behind the entity
-      angle = entity.angle + Math.PI;
-    }
-
-    const offsetX = targetX + Math.cos(angle) * segmentLength + wiggleX;
-    const offsetY = targetY + Math.sin(angle) * segmentLength + wiggleY;
-
-    // Smooth tail following - slower interpolation for graceful movement
-    const interpFactor = speed > 0.1 ? 0.12 : 0.2; // Slower, smoother tail
-    segment.x += (offsetX - segment.x) * interpFactor;
-    segment.y += (offsetY - segment.y) * interpFactor;
-
-    // Clamp segment distance to prevent stretching - tail must stay attached
-    const finalDx = segment.x - targetX;
-    const finalDy = segment.y - targetY;
-    const finalDist = Math.sqrt(finalDx * finalDx + finalDy * finalDy);
-    const maxDist = segmentLength * 1.2; // Allow only 20% stretch
-    if (finalDist > maxDist) {
-      const clampAngle = Math.atan2(finalDy, finalDx);
-      segment.x = targetX + Math.cos(clampAngle) * maxDist;
-      segment.y = targetY + Math.sin(clampAngle) * maxDist;
-    }
-  }
+  swimTail(entity.tail, { x, y }, (entity.angle || 0) + Math.PI, speed, time, { length: TAIL_LENGTH, sweep: 9, offset: entity.wiggleOffset });
 }
 
 // Input handling
@@ -3082,8 +2712,13 @@ canvas.addEventListener('click', (e) => {
   }
 
   // Convert to world coordinates
-  const worldX = clickX - canvas.width / 2 + camera.x;
-  const worldY = clickY - canvas.height / 2 + camera.y;
+  const worldX = clickX - view.width / 2 + camera.x;
+  const worldY = clickY - view.height / 2 + camera.y;
+
+  if (joinClick(worldX, worldY) || lineClick(worldX, worldY)) return;
+
+  // Clicking a loose item sends the selected creature to fetch it
+  if (!waitingForSupportTarget && fetchItemAt(worldX, worldY)) return;
 
   // Check if clicking on a tadpole (for selection or attack)
   let clickedEntity = null;
@@ -3122,60 +2757,10 @@ canvas.addEventListener('click', (e) => {
     }
   }
 
-  // If waiting to select a support target
-  if (waitingForSupportTarget && clickedEntity && myTadpoles.includes(clickedEntity)) {
-    const sourceCreature = myTadpoles.find(t => t.id === supportSourceId);
-    if (sourceCreature && clickedEntity.id !== supportSourceId) {
-      // Can't support a creature that is already supporting someone else
-      if (clickedEntity.supportMode) {
-        console.log('Cannot support a creature that is already supporting another');
-        return;
-      }
+  if (clickedEntity && myTadpoles.includes(clickedEntity) && pickForGroup(clickedEntity)) return;
 
-      // Set up support relationship
-      sourceCreature.supportMode = true;
-      sourceCreature.supportLeader = clickedEntity.id;
-
-      waitingForSupportTarget = false;
-      supportSourceId = null;
-
-      // Select the supporting creature to show the relationship
-      selectedTadpoles.clear();
-      selectedTadpoles.add(sourceCreature.id);
-      updateSelectionCount();
-
-      console.log(`Creature ${sourceCreature.id} is now supporting ${clickedEntity.id}`);
-    }
-    return;
-  }
-
-  // If waiting to select a food transfer target
-  if (waitingForFoodTarget && clickedEntity && myTadpoles.includes(clickedEntity)) {
-    const sourceCreature = myTadpoles.find(t => t.id === foodSourceId);
-    if (sourceCreature && clickedEntity.id !== foodSourceId && sourceCreature.food > 0) {
-      // Calculate how much food can be transferred
-      const targetCapacity = clickedEntity.type === 'cell' ? CELL_FOOD_CAPACITY : getFoodCapacity(clickedEntity);
-      const availableSpace = targetCapacity - (clickedEntity.food || 0);
-      const transferAmount = Math.min(sourceCreature.food, availableSpace);
-
-      if (transferAmount > 0) {
-        // Transfer the food
-        sourceCreature.food -= transferAmount;
-        clickedEntity.food = (clickedEntity.food || 0) + transferAmount;
-
-        console.log(`Transferred ${transferAmount} food from ${sourceCreature.name} to ${clickedEntity.name}`);
-      }
-
-      waitingForFoodTarget = false;
-      foodSourceId = null;
-
-      // Select the receiving creature
-      selectedTadpoles.clear();
-      selectedTadpoles.add(clickedEntity.id);
-      updateSelectionCount();
-    }
-    return;
-  }
+  // Something to break open is attacked like a creature
+  if (!clickedEntity) clickedEntity = objectAt(worldX, worldY);
 
   // Check if clicking food (bigger hit zone for easier selection)
   let clickedFood = null;
@@ -3192,8 +2777,6 @@ canvas.addEventListener('click', (e) => {
     // Move to food to eat it - check if any creature can move
     const selectedCreatures = myTadpoles.filter(t => selectedTadpoles.has(t.id));
     const creaturesCanMove = selectedCreatures.filter(t => {
-      if (t.supportMode) return false;
-      if (t.type === 'cell' && t.hasProtector && t.bubbleShieldActive) return false;
       if (t.isFarming) return false; // Farming bacteria can't move
       return true;
     });
@@ -3208,28 +2791,19 @@ canvas.addEventListener('click', (e) => {
       // Keep global for backwards compatibility (formations, etc)
       moveTarget = { x: clickedFood.x, y: clickedFood.y, isFoodTarget: true, foodId: clickedFood.id };
       attackTarget = null;
-    } else {
-      // Flash buttons to indicate can't move
-      const hasSupporting = selectedCreatures.some(t => t.supportMode);
-      const hasShielded = selectedCreatures.some(t => t.type === 'cell' && t.hasProtector && t.bubbleShieldActive);
-      if (hasSupporting) flashButton(supportBtn);
-      if (hasShielded) flashButton(shieldBtn);
     }
   } else if (clickedEntity && myTadpoles.includes(clickedEntity)) {
     // Selecting own tadpole
     if (e.shiftKey) {
       if (selectedTadpoles.has(clickedEntity.id)) {
-        selectedTadpoles.delete(clickedEntity.id);
+        matesOf(clickedEntity).forEach(t => selectedTadpoles.delete(t.id));
       } else {
         selectedTadpoles.add(clickedEntity.id);
       }
       // Keep existing commands when adding to selection
     } else {
-      selectedTadpoles.clear();
-      selectedTadpoles.add(clickedEntity.id);
+      selectGroup(clickedEntity);
       // Don't clear creature's existing command when selecting it
-      // Hide hibernation menu when selecting a different creature
-      hideHibernationMenu();
     }
     // Update globals to match newly selected creature's targets
     const newlySelected = myTadpoles.find(t => t.id === clickedEntity.id);
@@ -3242,8 +2816,7 @@ canvas.addEventListener('click', (e) => {
     // Attack target - set per-creature
     const selectedCreatures = myTadpoles.filter(t => selectedTadpoles.has(t.id));
     selectedCreatures.forEach(t => {
-      // Only non-support, non-farming creatures can attack independently
-      if (!t.supportMode && !t.isFarming) {
+      if (!t.isFarming) {
         t.attackTarget = clickedEntity;
         t.moveTarget = null;
         t.collectFoodAt = null;
@@ -3251,16 +2824,12 @@ canvas.addEventListener('click', (e) => {
     });
     attackTarget = clickedEntity;
     moveTarget = null;
+    wentOnTo.delete(clickedEntity.id);
   } else {
     // Move to location - check if any selected creature can actually move
     const selectedCreatures = myTadpoles.filter(t => selectedTadpoles.has(t.id));
 
-    // Check if any creature can move (not supporting, shielded, or farming)
     const creaturesCanMove = selectedCreatures.filter(t => {
-      // Supporting creatures can't move independently
-      if (t.supportMode) return false;
-      // Protector cells with active shield can't move
-      if (t.type === 'cell' && t.hasProtector && t.bubbleShieldActive) return false;
       // Farming bacteria can't move
       if (t.isFarming) return false;
       return true;
@@ -3276,31 +2845,21 @@ canvas.addEventListener('click', (e) => {
       // Keep global for backwards compatibility
       moveTarget = { x: worldX, y: worldY };
       attackTarget = null;
-    } else {
-      // No creature can move - flash the appropriate button
-      const hasSupporting = selectedCreatures.some(t => t.supportMode);
-      const hasShielded = selectedCreatures.some(t => t.type === 'cell' && t.hasProtector && t.bubbleShieldActive);
-
-      if (hasSupporting) {
-        flashButton(supportBtn);
-      }
-      if (hasShielded) {
-        flashButton(shieldBtn);
-      }
     }
   }
 });
 
 canvas.addEventListener('contextmenu', (e) => {
   e.preventDefault();
+  if (stopJoining() || stopLining()) return;
   if (isDead || myTadpoles.length === 0) return;
 
   const rect = canvas.getBoundingClientRect();
   const clickX = e.clientX - rect.left;
   const clickY = e.clientY - rect.top;
 
-  const worldX = clickX - canvas.width / 2 + camera.x;
-  const worldY = clickY - canvas.height / 2 + camera.y;
+  const worldX = clickX - view.width / 2 + camera.x;
+  const worldY = clickY - view.height / 2 + camera.y;
 
   // Check if right-clicking on own tadpole
   for (let tad of myTadpoles) {
@@ -3310,7 +2869,7 @@ canvas.addEventListener('contextmenu', (e) => {
       // Toggle selection - add if not selected, remove if already selected
       const wasSelected = selectedTadpoles.has(tad.id);
       if (wasSelected) {
-        selectedTadpoles.delete(tad.id);
+        matesOf(tad).forEach(t => selectedTadpoles.delete(t.id));
         // Creature was deselected - let it continue its per-creature commands
       } else {
         selectedTadpoles.add(tad.id);
@@ -3324,8 +2883,6 @@ canvas.addEventListener('contextmenu', (e) => {
       // Clear global targets when selecting/deselecting to prevent velocity burst
       moveTarget = null;
       attackTarget = null;
-      // Hide hibernation menu when changing selection
-      hideHibernationMenu();
 
       // Show menu if any are selected
       if (selectedTadpoles.size > 0) {
@@ -3341,18 +2898,17 @@ canvas.addEventListener('contextmenu', (e) => {
   selectedTadpoles.clear();
   waitingForSupportTarget = false;
   supportSourceId = null;
-  waitingForFoodTarget = false;
-  foodSourceId = null;
   updateSelectionCount();
   selectionMenu.classList.add('hidden');
   moveTarget = null;
   attackTarget = null;
-  // Hide hibernation menu when deselecting
-  hideHibernationMenu();
 });
 
 // Keyboard controls
 document.addEventListener('keydown', (e) => {
+  // Typing in chat or a form must not steer creatures
+  if (e.target.closest?.('input, textarea')) return;
+
   // Secondary windows are view-only - block movement keys
   if (isSecondaryWindow) {
     const movementKeys = ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'];
@@ -3367,32 +2923,14 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
   }
 
-  // Escape cancels support selection mode
+  // Escape cancels choosing who joins a group
   if (e.key === 'Escape' && waitingForSupportTarget) {
     waitingForSupportTarget = false;
     supportSourceId = null;
     updateSelectionCount();
-    console.log('Support selection cancelled with Escape');
+    
   }
 
-  // Escape cancels food transfer mode
-  if (e.key === 'Escape' && waitingForFoodTarget) {
-    waitingForFoodTarget = false;
-    foodSourceId = null;
-    updateSelectionCount();
-    console.log('Food transfer cancelled with Escape');
-  }
-
-  // 'B' toggles bubble shield for Protector cells
-  if (e.key.toLowerCase() === 'b') {
-    myTadpoles.forEach(tad => {
-      if (tad.type === 'cell' && tad.hasProtector && selectedTadpoles.has(tad.id) && !tad.isHibernating) {
-        tad.bubbleShieldActive = !tad.bubbleShieldActive;
-        // Notify server of shield state for protection from NPCs
-        socket.emit('bubbleShield', { oderId: tad.id, active: tad.bubbleShieldActive });
-      }
-    });
-  }
 });
 
 document.addEventListener('keyup', (e) => {
@@ -3412,19 +2950,24 @@ async function forceSaveProgress() {
       angle: tad.angle || 0,
       health: tad.health,
       food: tad.food,
-      nucleotides: tad.nucleotides || 0,
       healthLevel: tad.healthLevel || 0,
       strengthLevel: tad.strengthLevel || 0,
+      perks: tad.perks || [],
+      body: tad.body || null,
+      lines: tad.lines || [],
+      group: tad.group || null,
+      items: tad.items || {},
       capacityLevel: tad.capacityLevel || 0,
       cellHealthLevel: tad.cellHealthLevel || 0,
       cellStrengthLevel: tad.cellStrengthLevel || 0,
       cellCapacityLevel: tad.cellCapacityLevel || 0,
       cellSpeedLevel: tad.cellSpeedLevel || 0,
       hasCellTail: tad.hasCellTail || false,
+      job: tad.job || null,
+      atp: tad.atp || 0,
       hasProtector: tad.hasProtector || false,
       hasSword: tad.hasSword || false,
       canHibernate: tad.canHibernate || false,
-      bubbleShieldActive: tad.bubbleShieldActive || false
     }));
 
     let highestEvolution = 'tadpole';
@@ -3464,11 +3007,15 @@ document.addEventListener('visibilitychange', () => {
       health: tad.health,
       maxHealth: tad.maxHealth || (tad.type === 'cell' ? CELL_MAX_HEALTH : MAX_HEALTH),
       food: tad.food,
-      nucleotides: tad.nucleotides || 0,
       radius: tad.radius,
       // Tadpole upgrades
       healthLevel: tad.healthLevel || 0,
       strengthLevel: tad.strengthLevel || 0,
+      perks: tad.perks || [],
+      body: tad.body || null,
+      lines: tad.lines || [],
+      group: tad.group || null,
+      items: tad.items || {},
       capacityLevel: tad.capacityLevel || 0,
       maxHealthBonus: tad.maxHealthBonus || 0,
       strengthBonus: tad.strengthBonus || 0,
@@ -3480,9 +3027,10 @@ document.addEventListener('visibilitychange', () => {
       cellSpeedBonus: tad.cellSpeedBonus || 0,
       cellStrengthBonus: tad.cellStrengthBonus || 0,
       hasProtector: tad.hasProtector || false,
-      bubbleShieldActive: tad.bubbleShieldActive || false,
       hasSword: tad.hasSword || false,
       hasCellTail: tad.hasCellTail || false,
+      job: tad.job || null,
+      atp: tad.atp || 0,
       canHibernate: tad.canHibernate || false
     }));
     socket.emit('playerInactive', { creatures });
@@ -3505,10 +3053,14 @@ window.addEventListener('beforeunload', () => {
       health: tad.health,
       maxHealth: tad.maxHealth || (tad.type === 'cell' ? CELL_MAX_HEALTH : MAX_HEALTH),
       food: tad.food,
-      nucleotides: tad.nucleotides || 0,
       radius: tad.radius,
       healthLevel: tad.healthLevel || 0,
       strengthLevel: tad.strengthLevel || 0,
+      perks: tad.perks || [],
+      body: tad.body || null,
+      lines: tad.lines || [],
+      group: tad.group || null,
+      items: tad.items || {},
       capacityLevel: tad.capacityLevel || 0,
       maxHealthBonus: tad.maxHealthBonus || 0,
       strengthBonus: tad.strengthBonus || 0,
@@ -3520,13 +3072,12 @@ window.addEventListener('beforeunload', () => {
       cellStrengthBonus: tad.cellStrengthBonus || 0,
       cellMaxHealthBonus: tad.cellMaxHealthBonus || 0,
       hasProtector: tad.hasProtector || false,
-      bubbleShieldActive: tad.bubbleShieldActive || false,
       hasSword: tad.hasSword || false,
       hasCellTail: tad.hasCellTail || false,
+      job: tad.job || null,
+      atp: tad.atp || 0,
       canHibernate: tad.canHibernate || false,
-      isFarming: tad.isFarming || false,
-      supportMode: tad.supportMode || false,
-      supportLeaderIndex: tad.supportLeader ? myTadpoles.findIndex(t => t.id === tad.supportLeader) : -1
+      isFarming: tad.isFarming || false
     }));
     // Try to send via WebSocket (may not complete before page unloads)
     socket.emit('syncCreatures', { creatures });
@@ -3545,22 +3096,25 @@ window.addEventListener('beforeunload', () => {
     angle: tad.angle || 0,
     health: tad.health,
     food: tad.food,
-    nucleotides: tad.nucleotides || 0,
     healthLevel: tad.healthLevel || 0,
     strengthLevel: tad.strengthLevel || 0,
+    perks: tad.perks || [],
+    body: tad.body || null,
+    lines: tad.lines || [],
+    group: tad.group || null,
+    items: tad.items || {},
     capacityLevel: tad.capacityLevel || 0,
     cellHealthLevel: tad.cellHealthLevel || 0,
     cellStrengthLevel: tad.cellStrengthLevel || 0,
     cellCapacityLevel: tad.cellCapacityLevel || 0,
     cellSpeedLevel: tad.cellSpeedLevel || 0,
     hasCellTail: tad.hasCellTail || false,
+    job: tad.job || null,
+    atp: tad.atp || 0,
     hasProtector: tad.hasProtector || false,
     hasSword: tad.hasSword || false,
     canHibernate: tad.canHibernate || false,
-    bubbleShieldActive: tad.bubbleShieldActive || false,
-    isFarming: tad.isFarming || false,
-    supportMode: tad.supportMode || false,
-    supportLeaderIndex: tad.supportLeader ? myTadpoles.findIndex(t => t.id === tad.supportLeader) : -1
+    isFarming: tad.isFarming || false
   }));
 
   let highestEvolution = 'tadpole';
@@ -3578,128 +3132,16 @@ window.addEventListener('beforeunload', () => {
 
 // Menu handlers
 upgradeBtn.addEventListener('click', () => {
-  // Open the upgrade menu
-  upgradeMenu.classList.remove('hidden');
-  updateUpgradeMenu();
+  openUpgradeMenu();
 });
+evolveBtn.addEventListener('click', () => showMenuPage('evolution'));
 
-supportBtn.addEventListener('click', () => {
-  if (selectedTadpoles.size > 0 && myTadpoles.length > 1) {
-    const selectedId = Array.from(selectedTadpoles)[0];
-    const selectedTad = myTadpoles.find(t => t.id === selectedId);
-
-    if (selectedTad) {
-      if (selectedTad.supportMode) {
-        // Unlink - stop supporting
-        selectedTad.supportMode = false;
-        selectedTad.supportLeader = null;
-        waitingForSupportTarget = false;
-        supportSourceId = null;
-      } else {
-        // Can't support if shield is active
-        if (selectedTad.bubbleShieldActive) {
-          console.log('Cannot support while shield is active - deactivate shield first');
-          flashButton(supportBtn);
-          flashButton(shieldBtn);
-          return;
-        }
-        // Can't support if farming
-        if (selectedTad.isFarming) {
-          console.log('Cannot support while farming - stop farming first');
-          flashButton(supportBtn);
-          flashButton(farmBtn);
-          return;
-        }
-        // Enter selection mode - waiting for player to click a creature to support
-        waitingForSupportTarget = true;
-        supportSourceId = selectedTad.id;
-        console.log('Click another creature to support...');
-      }
-      updateSelectionCount();
-    }
-  }
-});
-
-giveFoodBtn.addEventListener('click', () => {
-  if (selectedTadpoles.size > 0 && myTadpoles.length > 1) {
-    const selectedId = Array.from(selectedTadpoles)[0];
-    const selectedTad = myTadpoles.find(t => t.id === selectedId);
-
-    if (selectedTad) {
-      if (waitingForFoodTarget && foodSourceId === selectedTad.id) {
-        // Already in selection mode with this creature - cancel
-        waitingForFoodTarget = false;
-        foodSourceId = null;
-        console.log('Food giving cancelled');
-      } else if (selectedTad.food > 0) {
-        // Enter selection mode - waiting for player to click a creature to give food to
-        waitingForFoodTarget = true;
-        foodSourceId = selectedTad.id;
-        console.log('Click another creature to give food to...');
-      }
-      updateSelectionCount();
-    }
-  }
-});
+supportBtn.addEventListener('click', clickGroupButton);
 
 hibernateBtn.addEventListener('click', () => {
-  if (selectedTadpoles.size > 0) {
-    const selectedId = Array.from(selectedTadpoles)[0];
-    const selectedTad = myTadpoles.find(t => t.id === selectedId);
-
-    if (selectedTad && selectedTad.type === 'cell') {
-      if (selectedTad.isHibernating) {
-        // Cancel hibernation
-        selectedTad.isHibernating = false;
-        selectedTad.hibernationStartTime = null;
-        hideHibernationMenu();
-      } else {
-        // Require 1 nucleotide to start hibernation
-        if ((selectedTad.nucleotides || 0) < 1) {
-          console.log('Not enough nucleotides for hibernation');
-          flashButton(hibernateBtn);
-          return;
-        }
-        selectedTad.nucleotides = (selectedTad.nucleotides || 0) - 1;
-        // Start hibernation
-        selectedTad.isHibernating = true;
-        selectedTad.hibernationStartTime = Date.now();
-        // Show hibernation menu for offspring type selection
-        showHibernationMenu(selectedTad);
-        console.log('Cell entering hibernation...');
-      }
-      updateSelectionCount();
-    }
-  }
-});
-
-shieldBtn.addEventListener('click', () => {
-  if (selectedTadpoles.size > 0) {
-    const selectedId = Array.from(selectedTadpoles)[0];
-    const selectedTad = myTadpoles.find(t => t.id === selectedId);
-
-    if (selectedTad && selectedTad.type === 'cell' && selectedTad.hasProtector && !selectedTad.isHibernating) {
-      // Supporting creatures cannot activate shield - must unlink first
-      if (selectedTad.supportMode) {
-        console.log('Cannot activate shield while supporting - unlink first');
-        flashButton(shieldBtn);
-        flashButton(supportBtn);
-        return;
-      }
-
-      // When activating shield, check if we have enough food (costs 1 food per hour)
-      if (!selectedTad.bubbleShieldActive && (selectedTad.food || 0) < 1) {
-        console.log('Not enough food to activate shield (costs 1 food/hour)');
-        flashButton(shieldBtn);
-        return;
-      }
-
-      selectedTad.bubbleShieldActive = !selectedTad.bubbleShieldActive;
-      // Notify server of shield state for protection from NPCs
-      socket.emit('bubbleShield', { oderId: selectedTad.id, active: selectedTad.bubbleShieldActive });
-      updateSelectionCount();
-    }
-  }
+  const cell = selectedCreature();
+  if (cell?.type === 'cell') toggleHibernation(cell);
+  updateSelectionCount();
 });
 
 farmBtn.addEventListener('click', () => {
@@ -3708,13 +3150,6 @@ farmBtn.addEventListener('click', () => {
     const selectedTad = myTadpoles.find(t => t.id === selectedId);
 
     if (selectedTad && selectedTad.type === 'bacteria') {
-      // Can't start farming if supporting
-      if (!selectedTad.isFarming && selectedTad.supportMode) {
-        console.log('Cannot farm while supporting - unlink first');
-        flashButton(farmBtn);
-        flashButton(supportBtn);
-        return;
-      }
       // Toggle farming mode
       selectedTad.isFarming = !selectedTad.isFarming;
       // Clear any movement/attack targets when starting to farm
@@ -3753,638 +3188,96 @@ upgradeCloseBtn.addEventListener('click', () => {
   upgradeMenu.classList.add('hidden');
 });
 
-// Tab switching
-const tabTechnology = document.getElementById('tabTechnology');
-const tabEvolution = document.getElementById('tabEvolution');
+// The menu window shows one page at a time: the colony tree, a creature's upgrades or its evolution
 const pageTechnology = document.getElementById('pageTechnology');
+const pageUpgrades = document.getElementById('pageUpgrades');
 const pageEvolution = document.getElementById('pageEvolution');
 
-tabTechnology?.addEventListener('click', () => {
-  tabTechnology.classList.add('active');
-  tabEvolution.classList.remove('active');
-  pageTechnology.classList.remove('hidden');
-  pageEvolution.classList.add('hidden');
-});
-
-tabEvolution?.addEventListener('click', () => {
-  tabEvolution.classList.add('active');
-  tabTechnology.classList.remove('active');
-  pageEvolution.classList.remove('hidden');
-  pageTechnology.classList.add('hidden');
-});
-
-// Tech Tree click handlers (for tech nodes and evolution options)
-function handleTechClick(nodeId) {
-  console.log('Tech click:', nodeId);
-
-  // Check both tadpole and cell tech trees
-  const isCellTech = nodeId.startsWith('cellTech');
-  const techData = isCellTech ? cellTechNodes[nodeId] : techNodes[nodeId];
-  if (!techData) {
-    console.log('No tech data for', nodeId);
-    return;
-  }
-
-  if (selectedTadpoles.size === 0) {
-    console.log('No creature selected');
-    return;
-  }
-  const selectedId = Array.from(selectedTadpoles)[0];
-  const selectedTad = myTadpoles.find(t => t.id === selectedId);
-  if (!selectedTad) {
-    console.log('Selected creature not found');
-    return;
-  }
-
-  // Verify creature type matches tech tree
-  if (isCellTech && selectedTad.type !== 'cell') {
-    console.log('Cell tech requires cell, but creature is', selectedTad.type);
-    return;
-  }
-  if (!isCellTech && selectedTad.type === 'cell' && techData.type !== 'transform') {
-    console.log('Tadpole tech for cell creature');
-    return;
-  }
-
-  const currentFood = selectedTad.food || 0;
-  const techTree = isCellTech ? cellTechNodes : techNodes;
-
-  // Check if branch is locked (mutually exclusive columns for cell tech)
-  if (isCellTech && techData.branch) {
-    const chosenBranch = getCellBranch(selectedTad);
-    console.log('Branch check:', techData.branch, 'chosen:', chosenBranch);
-    if (chosenBranch && techData.branch !== chosenBranch) {
-      console.log('Branch locked - different branch already chosen');
-      return; // Cannot research from a different branch
-    }
-  }
-
-  // Check if node is locked (prerequisite not met)
-  if (techData.requires) {
-    const reqNode = techTree[techData.requires];
-    if (reqNode) {
-      const reqLevel = getUpgradeLevel(selectedTad, reqNode.type);
-      console.log('Prerequisite check:', techData.requires, 'reqLevel:', reqLevel, 'needs:', reqNode.level);
-      if (reqLevel < reqNode.level) {
-        console.log('Prerequisite not met');
-        return; // Prerequisite not researched
-      }
-    }
-  }
-
-  // Check if already researched
-  const currentLevel = getUpgradeLevel(selectedTad, techData.type);
-  if (techData.type !== 'transform' && currentLevel >= techData.level) {
-    console.log('Already researched');
-    return;
-  }
-
-  // Check if can afford
-  if (currentFood < techData.cost) {
-    console.log('Cannot afford:', currentFood, '<', techData.cost);
-    return;
-  }
-
-  console.log('Purchasing tech:', nodeId, 'for', techData.cost, 'food');
-
-  // Apply the upgrade
-  selectedTad.food = currentFood - techData.cost;
-
-  // Mark tutorial progress
-  if (!tutorialState.hasUpgraded) {
-    tutorialState.hasUpgraded = true;
-  }
-
-  // Tadpole upgrades
-  if (techData.type === 'health') {
-    healthUpgradeLevel = techData.level;
-    selectedTad.maxHealthBonus = HEALTH_BONUSES[healthUpgradeLevel - 1];
-    selectedTad.healthLevel = healthUpgradeLevel;
-    const maxHealth = MAX_HEALTH + selectedTad.maxHealthBonus;
-    selectedTad.health = Math.min((selectedTad.health || MAX_HEALTH) + 30, maxHealth);
-  } else if (techData.type === 'strength') {
-    strengthUpgradeLevel = techData.level;
-    selectedTad.strengthBonus = STRENGTH_BONUSES[strengthUpgradeLevel - 1];
-    selectedTad.strengthLevel = strengthUpgradeLevel;
-  } else if (techData.type === 'capacity') {
-    selectedTad.capacityLevel = techData.level;
-  } else if (techData.type === 'transform') {
-    if (selectedTad.type !== 'tadpole' || selectedTad.isTransforming) return;
-    // Require 1 nucleotide for evolution
-    const nucleotides = selectedTad.nucleotides || 0;
-    if (nucleotides < 1) return;
-    // Consume the nucleotide
-    selectedTad.nucleotides = 0;
-    selectedTad.isTransforming = true;
-    selectedTad.transformationStartTime = Date.now();
-    selectedTad.baseRadius = selectedTad.radius;
-    upgradeMenu.classList.add('hidden');
-  } else if (techData.type === 'transformBacteria') {
-    if (selectedTad.type !== 'tadpole' || selectedTad.isTransforming) return;
-    // Require 1 nucleotide for evolution
-    const nucleotides = selectedTad.nucleotides || 0;
-    if (nucleotides < 1) return;
-    // Consume the nucleotide
-    selectedTad.nucleotides = 0;
-    selectedTad.isTransformingToBacteria = true;
-    selectedTad.transformationStartTime = Date.now();
-    selectedTad.baseRadius = selectedTad.radius;
-    upgradeMenu.classList.add('hidden');
-  }
-  // Cell upgrades
-  else if (techData.type === 'cellHealth') {
-    selectedTad.cellHealthLevel = techData.level;
-    selectedTad.cellMaxHealthBonus = CELL_HEALTH_BONUSES[techData.level - 1];
-    const maxHealth = CELL_MAX_HEALTH + selectedTad.cellMaxHealthBonus;
-    selectedTad.health = Math.min((selectedTad.health || CELL_MAX_HEALTH) + 40, maxHealth);
-    // Level 2+ gives health regen boost
-    if (techData.level >= 2) {
-      selectedTad.regenBoost = techData.level === 2 ? 1.5 : 2.0;
-    }
-  } else if (techData.type === 'cellStrength') {
-    selectedTad.cellStrengthLevel = techData.level;
-    selectedTad.cellStrengthBonus = CELL_STRENGTH_BONUSES[techData.level - 1];
-  } else if (techData.type === 'cellCapacity') {
-    selectedTad.cellCapacityLevel = techData.level;
-    selectedTad.cellCapacityBonus = CELL_CAPACITY_BONUSES[techData.level - 1];
-  } else if (techData.type === 'cellSpeed') {
-    selectedTad.cellSpeedLevel = techData.level;
-    selectedTad.cellSpeedBonus = CELL_SPEED_BONUSES[techData.level - 1];
-    // Motor Tail (level 3 in Fighter branch) gives a tail!
-    if (techData.level >= 3 && !selectedTad.cellTail) {
-      selectedTad.cellTail = []; // Initialize tail array - will be populated in update
-      selectedTad.hasCellTail = true;
-    }
-  } else if (techData.type === 'cellProtector') {
-    selectedTad.hasProtector = true;
-    selectedTad.canBubbleShield = true;
-    // Notify server that this player has protector upgrade
-    socket.emit('hasProtector', { active: true });
-  } else if (techData.type === 'cellSword') {
-    selectedTad.hasSword = true;
-    // Additional damage bonus from sword
-    selectedTad.cellStrengthBonus = (selectedTad.cellStrengthBonus || 0) + 25;
-  } else if (techData.type === 'cellHibernate') {
-    selectedTad.canHibernate = true;
-  }
-
-  updateUpgradeMenu();
-  updateSelectionCount();
-}
-
-// Handle evolution actions (Hibernate, Split) - these are not tech tree items
+// Evolution actions (Mitosis, Hibernate, Split) change one creature, unlike colony tech
 function handleEvolutionAction(actionId) {
   if (selectedTadpoles.size === 0) return;
   const selectedId = Array.from(selectedTadpoles)[0];
   const selectedTad = myTadpoles.find(t => t.id === selectedId);
-  if (!selectedTad || selectedTad.type !== 'cell') return;
+  if (!selectedTad) return;
+
+  if (actionId === 'techMitosis') {
+    if (selectedTad.type !== 'tadpole' || selectedTad.isTransforming || !hasTech('nucleus')) return;
+    const price = { plankton: MITOSIS_COST, nucleotide: 1 };
+    if (!hasItems(selectedTad, price)) return;
+    spendItems(selectedTad, price);
+    selectedTad.isTransforming = true;
+    selectedTad.transformationStartTime = Date.now();
+    selectedTad.baseRadius = selectedTad.radius;
+    upgradeMenu.classList.add('hidden');
+    updateSelectionCount();
+    return;
+  }
+
+  if (selectedTad.type !== 'cell') return;
 
   if (actionId === 'techHibernate') {
-    // Toggle hibernation
-    if (selectedTad.isHibernating) {
-      selectedTad.isHibernating = false;
-      selectedTad.hibernationStartTime = null;
-      hideHibernationMenu();
-    } else {
-      // Require 1 nucleotide to start hibernation
-      if ((selectedTad.nucleotides || 0) < 1) {
-        console.log('Not enough nucleotides for hibernation');
-        return;
-      }
-      selectedTad.nucleotides = (selectedTad.nucleotides || 0) - 1;
-      selectedTad.isHibernating = true;
-      selectedTad.hibernationStartTime = Date.now();
-      // Show hibernation menu for offspring type selection
-      showHibernationMenu(selectedTad);
-    }
+    toggleHibernation(selectedTad);
     upgradeMenu.classList.add('hidden');
   } else if (actionId === 'techSplit') {
-    const splitCost = 15;
-    if ((selectedTad.food || 0) < splitCost) return;
-    // Require 1 nucleotide for split
-    if ((selectedTad.nucleotides || 0) < 1) {
-      console.log('Not enough nucleotides for split');
-      return;
-    }
-
-    // Deduct costs
-    selectedTad.food -= splitCost;
-    selectedTad.nucleotides = (selectedTad.nucleotides || 0) - 1;
-
-    // Create split animation
-    selectedTad.isSplitting = true;
-    selectedTad.splitStartTime = Date.now();
-
-    // After animation, create the new cell
-    setTimeout(() => {
-      if (!selectedTad.isSplitting) return; // Cancelled
-
-      // Use parent's angle (default to random if undefined)
-      const parentAngle = selectedTad.angle !== undefined ? selectedTad.angle : Math.random() * Math.PI * 2;
-      const spawnAngle = parentAngle + Math.PI; // Spawn behind parent
-
-      // Create new cell - virgin with no upgrades
-      const newCell = {
-        id: `cell_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-        x: selectedTad.x + Math.cos(spawnAngle) * (selectedTad.radius || 40) * 2.5,
-        y: selectedTad.y + Math.sin(spawnAngle) * (selectedTad.radius || 40) * 2.5,
-        vx: 0,
-        vy: 0,
-        radius: selectedTad.radius || 40,
-        color: selectedTad.color,
-        name: selectedTad.name,
-        type: 'cell',
-        health: CELL_MAX_HEALTH, // Full health for new cell
-        maxHealth: CELL_MAX_HEALTH,
-        food: 0,
-        angle: spawnAngle,
-        wiggleOffset: Math.random() * Math.PI * 2,
-        lastHit: 0,
-        lastAttack: 0, // Required for attack cooldown to work
-        // No upgrades - virgin cell
-        cellHealthLevel: 0,
-        cellStrengthLevel: 0,
-        cellCapacityLevel: 0,
-        cellSpeedLevel: 0,
-        cellMaxHealthBonus: 0,
-        cellStrengthBonus: 0,
-        cellCapacityBonus: 0,
-        cellSpeedBonus: 0,
-        hasCellTail: false,
-        hasProtector: false,
-        hasSword: false,
-        canHibernate: false,
-        // Birth animation
-        birthTime: Date.now(),
-        birthDuration: 800
-      };
-
-      // Validate position - if invalid, spawn near parent
-      if (!isFinite(newCell.x) || !isFinite(newCell.y)) {
-        console.warn('New cell had invalid position, spawning near parent');
-        newCell.x = (selectedTad.x || 0) + 50;
-        newCell.y = (selectedTad.y || 0) + 50;
-      }
-
-      // Initialize render position
-      newCell.renderX = newCell.x;
-      newCell.renderY = newCell.y;
-
-      // Halve original cell's health
-      selectedTad.health = Math.floor((selectedTad.health || CELL_MAX_HEALTH) / 2);
-      selectedTad.isSplitting = false;
-
-      // Add to player's creatures
-      myTadpoles.push(newCell);
-      selectedTadpoles.add(newCell.id);
-      syncCreaturesToServer(); // Immediately sync new creature
-
-      updateSelectionCount();
-    }, 600); // 600ms split animation
-
+    const price = { plankton: SPLIT_COST, nucleotide: 1 };
+    if (selectedTad.isSplitting || selectedTad.isHibernating || !hasItems(selectedTad, price)) return;
+    spendItems(selectedTad, price);
+    Object.assign(selectedTad, {
+      isSplitting: true, splitStartTime: Date.now(), splitAxis: Cells.splitAxis(selectedTad),
+      splitChild: `cell_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+    });
     upgradeMenu.classList.add('hidden');
   }
 }
 
-// Tech nodes (both tadpole and cell)
-document.querySelectorAll('.tech-node').forEach(node => {
-  console.log('Adding click handler for:', node.id);
-  node.addEventListener('click', (e) => {
-    // Visual feedback for debugging
-    node.style.outline = '2px solid yellow';
-    setTimeout(() => node.style.outline = '', 200);
-    handleTechClick(node.id);
-  });
-});
+// The two halves have let go of each other: now there are two
+function finishSplit(cell) {
+  const place = Cells.childPlace(cell);
+  const newCell = {
+    id: cell.splitChild, ...place, vx: 0, vy: 0,
+    renderX: (cell.renderX ?? cell.x) + place.x - cell.x, renderY: (cell.renderY ?? cell.y) + place.y - cell.y,
+    radius: cell.radius, color: cell.color, name: cell.name, type: 'cell',
+    health: CELL_MAX_HEALTH, maxHealth: CELL_MAX_HEALTH, food: 0, lastHit: 0, lastAttack: 0 // Colony tech applies to it on the next step
+  };
+  cell.health = Math.floor((cell.health || CELL_MAX_HEALTH) / 2);
+  cell.isSplitting = false;
+  myTadpoles.push(newCell);
+  selectedTadpoles.add(newCell.id);
+  syncCreaturesToServer(); // Immediately sync new creature
+  updateSelectionCount();
+}
 
 // Evolution options
 document.querySelectorAll('.evolution-option').forEach(node => {
-  node.addEventListener('click', () => {
-    // Special handling for hibernate and split (not tech tree items)
-    if (node.id === 'techHibernate' || node.id === 'techSplit') {
-      handleEvolutionAction(node.id);
-    } else {
-      handleTechClick(node.id);
-    }
+  node.addEventListener('click', (e) => {
+    if (e.target.closest('.need-link')) return; // Goes to the colony tree instead
+    handleEvolutionAction(node.id);
   });
 });
 
-function getUpgradeLevel(tad, type) {
-  // Tadpole upgrades
-  if (type === 'health') return tad.healthLevel || 0;
-  if (type === 'strength') return tad.strengthLevel || 0;
-  if (type === 'capacity') return tad.capacityLevel || 0;
-  if (type === 'transform') return tad.type === 'cell' ? 1 : 0;
-  if (type === 'transformBacteria') return tad.type === 'bacteria' ? 1 : 0;
-  // Cell upgrades
-  if (type === 'cellHealth') return tad.cellHealthLevel || 0;
-  if (type === 'cellStrength') return tad.cellStrengthLevel || 0;
-  if (type === 'cellCapacity') return tad.cellCapacityLevel || 0;
-  if (type === 'cellSpeed') return tad.cellSpeedLevel || 0;
-  if (type === 'cellProtector') return tad.hasProtector ? 4 : 0;
-  if (type === 'cellSword') return tad.hasSword ? 4 : 0;
-  if (type === 'cellHibernate') return tad.canHibernate ? 4 : 0;
-  return 0;
-}
-
-// Get the chosen cell branch for a creature (health, birth, or fighter)
-function getCellBranch(tad) {
-  if (!tad || tad.type !== 'cell') return null;
-
-  // Check if any branch has been researched (level 1 node)
-  if ((tad.cellHealthLevel || 0) >= 1 || tad.hasProtector) {
-    return 'health';
-  }
-  if ((tad.cellCapacityLevel || 0) >= 1 || tad.canHibernate) {
-    return 'birth';
-  }
-  if ((tad.cellStrengthLevel || 0) >= 1 || (tad.cellSpeedLevel || 0) >= 1 || tad.hasSword || tad.hasCellTail) {
-    return 'fighter';
-  }
-  return null; // No branch chosen yet
-}
-
-// Legacy button handlers (kept for backward compatibility, buttons are hidden)
-buyHealthBtn?.addEventListener('click', () => {
-  if (selectedTadpoles.size > 0) {
-    const selectedId = Array.from(selectedTadpoles)[0];
-    const selectedTad = myTadpoles.find(t => t.id === selectedId);
-
-    // Check if max level reached
-    if (healthUpgradeLevel >= MAX_UPGRADE_LEVEL) return;
-
-    const cost = HEALTH_UPGRADE_COSTS[healthUpgradeLevel];
-
-    if (selectedTad && (selectedTad.food || 0) >= cost) {
-      // Deduct cost
-      selectedTad.food = (selectedTad.food || 0) - cost;
-
-      // Increase health upgrade level
-      healthUpgradeLevel++;
-
-      // Set max health bonus to cumulative value for this level
-      selectedTad.maxHealthBonus = HEALTH_BONUSES[healthUpgradeLevel - 1];
-      selectedTad.healthLevel = healthUpgradeLevel; // Track for visuals
-
-      // Also heal the creature
-      const maxHealth = MAX_HEALTH + selectedTad.maxHealthBonus;
-      selectedTad.health = Math.min(
-        (selectedTad.health || MAX_HEALTH) + 30, // Heal 30 HP on upgrade
-        maxHealth
-      );
-
-      updateUpgradeMenu();
-      updateSelectionCount();
-    }
-  }
-});
-
-buyStrengthBtn?.addEventListener('click', () => {
-  if (selectedTadpoles.size > 0) {
-    const selectedId = Array.from(selectedTadpoles)[0];
-    const selectedTad = myTadpoles.find(t => t.id === selectedId);
-
-    // Check if max level reached
-    if (strengthUpgradeLevel >= MAX_UPGRADE_LEVEL) return;
-
-    const cost = STRENGTH_UPGRADE_COSTS[strengthUpgradeLevel];
-
-    if (selectedTad && (selectedTad.food || 0) >= cost) {
-      // Deduct cost
-      selectedTad.food = (selectedTad.food || 0) - cost;
-
-      // Increase strength upgrade level
-      strengthUpgradeLevel++;
-
-      // Set strength bonus to cumulative value for this level
-      selectedTad.strengthBonus = STRENGTH_BONUSES[strengthUpgradeLevel - 1];
-      selectedTad.strengthLevel = strengthUpgradeLevel; // Track for visuals
-
-      updateUpgradeMenu();
-      updateSelectionCount();
-    }
-  }
-});
-
-buyCapacityBtn?.addEventListener('click', () => {
-  if (selectedTadpoles.size > 0) {
-    const selectedId = Array.from(selectedTadpoles)[0];
-    const selectedTad = myTadpoles.find(t => t.id === selectedId);
-
-    // Only tadpoles can upgrade capacity (cells have fixed high capacity)
-    if (!selectedTad || selectedTad.type === 'cell') return;
-
-    // Check if max level reached
-    const capacityLevel = selectedTad.capacityLevel || 0;
-    if (capacityLevel >= MAX_CAPACITY_LEVEL) return;
-
-    const cost = CAPACITY_UPGRADE_COSTS[capacityLevel];
-
-    if ((selectedTad.food || 0) >= cost) {
-      // Deduct cost
-      selectedTad.food = (selectedTad.food || 0) - cost;
-
-      // Increase capacity level for this tadpole
-      selectedTad.capacityLevel = capacityLevel + 1;
-
-      updateUpgradeMenu();
-      updateSelectionCount();
-    }
-  }
-});
-
-transformCellBtn?.addEventListener('click', () => {
-  if (selectedTadpoles.size > 0) {
-    const selectedId = Array.from(selectedTadpoles)[0];
-    const selectedTad = myTadpoles.find(t => t.id === selectedId);
-
-    if (selectedTad && selectedTad.type === 'tadpole' && (selectedTad.food || 0) >= 20) {
-      // Check if already transforming
-      if (selectedTad.isTransforming) return;
-      // Require 1 nucleotide for mitosis
-      if ((selectedTad.nucleotides || 0) < 1) {
-        console.log('Not enough nucleotides for mitosis');
-        return;
-      }
-
-      // Deduct costs
-      selectedTad.food = (selectedTad.food || 0) - 20;
-      selectedTad.nucleotides = (selectedTad.nucleotides || 0) - 1;
-
-      // Start transformation process
-      selectedTad.isTransforming = true;
-      selectedTad.transformationStartTime = Date.now();
-      selectedTad.baseRadius = selectedTad.radius; // Store original radius
-
-      // Close the upgrade menu
-      upgradeMenu.classList.add('hidden');
-      updateSelectionCount();
-    }
-  }
-});
+const selectedCreature = () => myTadpoles.find(t => t.id === Array.from(selectedTadpoles)[0]);
 
 function updateUpgradeMenu() {
-  if (selectedTadpoles.size === 0) return;
+  renderColonyTree();
+  const selectedTad = selectedCreature();
+  document.getElementById('upgradesEmpty').classList.toggle('hidden', !!selectedTad);
+  renderCreatureUpgrades(selectedTad);
+  updateEvolution();
+}
 
-  const selectedId = Array.from(selectedTadpoles)[0];
-  const selectedTad = myTadpoles.find(t => t.id === selectedId);
+// The evolution page, and the button that leads there
+function updateEvolution() {
+  const selectedTad = selectedCreature();
+  const evolves = !!selectedTad && selectedTad.type !== 'bacteria';
+  evolveBtn.classList.toggle('hidden', !evolves);
+  document.querySelector('.evolution-options').classList.toggle('hidden', !evolves);
+  const empty = document.getElementById('evolutionEmpty');
+  empty.classList.toggle('hidden', evolves);
+  empty.textContent = selectedTad ? 'Bacteria don\'t evolve any further.' : 'Select a creature to evolve it.';
+  if (!evolves) return;
 
-  if (!selectedTad) return;
-
-  const currentFood = selectedTad.food || 0;
+  const nucleotides = heldOf(selectedTad, 'nucleotide');
   const isCell = selectedTad.type === 'cell';
-
-  // Show/hide the appropriate tech tree
-  const tadpoleTechTree = document.getElementById('tadpoleTechTree');
-  const cellTechTree = document.getElementById('cellTechTree');
-  if (tadpoleTechTree && cellTechTree) {
-    if (isCell) {
-      tadpoleTechTree.classList.add('hidden');
-      cellTechTree.classList.remove('hidden');
-    } else {
-      tadpoleTechTree.classList.remove('hidden');
-      cellTechTree.classList.add('hidden');
-    }
-  }
-
-  // Helper function to update tech nodes
-  function updateTechTree(techTree) {
-    // Get the chosen branch for cell tech tree (mutually exclusive columns)
-    const chosenBranch = techTree === cellTechNodes ? getCellBranch(selectedTad) : null;
-    const isDebugCellTree = techTree === cellTechNodes;
-    if (isDebugCellTree) {
-      console.log('Updating cell tech tree, chosen branch:', chosenBranch);
-    }
-
-    // First pass: determine the max researched level for each type
-    const maxResearchedLevel = {};
-    Object.keys(techTree).forEach(nodeId => {
-      const techData = techTree[nodeId];
-      const currentLevel = getUpgradeLevel(selectedTad, techData.type);
-      if (!maxResearchedLevel[techData.type] || currentLevel > maxResearchedLevel[techData.type]) {
-        maxResearchedLevel[techData.type] = currentLevel;
-      }
-    });
-
-    Object.keys(techTree).forEach(nodeId => {
-      const techData = techTree[nodeId];
-      const node = document.getElementById(nodeId);
-      if (!node) return;
-
-      const currentLevel = getUpgradeLevel(selectedTad, techData.type);
-      const isResearched = techData.type === 'transform'
-        ? selectedTad.type === 'cell'
-        : currentLevel >= techData.level;
-
-      // Check if branch is locked (mutually exclusive columns for cell tech)
-      let isBranchLocked = false;
-      if (techData.branch && chosenBranch && techData.branch !== chosenBranch) {
-        isBranchLocked = true;
-      }
-
-      // Check if prerequisite is met
-      let isLocked = false;
-      if (techData.requires) {
-        const reqNode = techTree[techData.requires];
-        if (reqNode) {
-          const reqLevel = getUpgradeLevel(selectedTad, reqNode.type);
-          isLocked = reqLevel < reqNode.level;
-        }
-      } else if (techData.level > 1) {
-        // No explicit prerequisite but level > 1: need previous level of same type
-        isLocked = currentLevel < techData.level - 1;
-      }
-
-      // Branch lock overrides other states
-      if (isBranchLocked) {
-        isLocked = true;
-      }
-
-      // Check affordability (unlocked but can't afford)
-      let canAfford = currentFood >= techData.cost;
-      // Transform also requires 1 nucleotide
-      if (techData.type === 'transform') {
-        const nucleotides = selectedTad.nucleotides || 0;
-        canAfford = canAfford && nucleotides >= 1;
-      }
-      const isUnaffordable = !isResearched && !isLocked && !canAfford;
-
-      // Check fog of war: node is 2+ levels beyond current progress, OR locked by cross-type prerequisite
-      const myResearchedLevel = maxResearchedLevel[techData.type] || 0;
-      const levelsAhead = techData.level - myResearchedLevel;
-      let isFogged = false;
-
-      // Branch-locked nodes should ALWAYS be fogged (blurred) - you chose a different path
-      if (isBranchLocked) {
-        isFogged = true;
-      } else if (isLocked) {
-        if (levelsAhead >= 2) {
-          // 2+ levels ahead in same type = fog
-          isFogged = true;
-        } else if (techData.requires) {
-          // If locked by a cross-type prerequisite (different type), also fog
-          const reqNode = techTree[techData.requires];
-          if (reqNode && reqNode.type !== techData.type) {
-            isFogged = true;
-          }
-        }
-      }
-
-      // Debug logging for cell tech nodes
-      if (isDebugCellTree && (nodeId === 'cellTechWall' || nodeId === 'cellTechER' || nodeId === 'cellTechStorage')) {
-        console.log(`Node ${nodeId}: researched=${isResearched}, locked=${isLocked}, branchLocked=${isBranchLocked}, fogged=${isFogged}, unaffordable=${isUnaffordable}, canAfford=${canAfford}, food=${currentFood}, cost=${techData.cost}`);
-      }
-
-      // Update node classes
-      node.classList.remove('researched', 'locked', 'unaffordable', 'fog', 'branch-locked');
-      if (isResearched) {
-        node.classList.add('researched');
-      } else if (isBranchLocked) {
-        node.classList.add('locked', 'branch-locked');
-      } else if (isFogged) {
-        node.classList.add('locked', 'fog');
-      } else if (isLocked) {
-        node.classList.add('locked');
-      } else if (isUnaffordable) {
-        node.classList.add('unaffordable');
-      }
-
-      // Update cost display (for tech-cost or evolution-cost)
-      const costEl = node.querySelector('.tech-cost span') || node.querySelector('.evolution-cost span');
-      if (costEl) {
-        if (isResearched) {
-          costEl.textContent = '✓';
-        } else if (isBranchLocked) {
-          costEl.textContent = '✗';
-        } else if (isFogged) {
-          costEl.textContent = '?';
-        } else {
-          costEl.textContent = techData.cost;
-        }
-      }
-    });
-
-    // Update branch visual state (add class to whole branch container)
-    if (techTree === cellTechNodes) {
-      const defenseBranch = document.querySelector('.defense-branch');
-      const speedBranch = document.querySelector('.speed-branch');
-      const offenseBranch = document.querySelector('.offense-branch');
-
-      [defenseBranch, speedBranch, offenseBranch].forEach(branch => {
-        if (branch) branch.classList.remove('branch-disabled');
-      });
-
-      if (chosenBranch) {
-        if (chosenBranch !== 'defense' && defenseBranch) defenseBranch.classList.add('branch-disabled');
-        if (chosenBranch !== 'speed' && speedBranch) speedBranch.classList.add('branch-disabled');
-        if (chosenBranch !== 'offense' && offenseBranch) offenseBranch.classList.add('branch-disabled');
-      }
-    }
-  }
-
-  // Update both tech trees (tadpole and cell)
-  updateTechTree(techNodes);
-  updateTechTree(cellTechNodes);
 
   // Update evolution options visibility
   const techMitosis = document.getElementById('techMitosis');
@@ -4397,165 +3290,33 @@ function updateUpgradeMenu() {
     if (techMitosis) techMitosis.classList.add('hidden');
     if (techBacteria) techBacteria.classList.add('hidden');
     if (techHibernate) {
-      // Only show Hibernate if the tech is unlocked
-      if (selectedTad.canHibernate) {
-        techHibernate.classList.remove('hidden');
-        techHibernate.classList.remove('locked');
-        // Update hibernate text based on current state
-        const nameEl = techHibernate.querySelector('.evolution-name');
-        if (nameEl) {
-          nameEl.textContent = selectedTad.isHibernating ? 'Cancel Hibernation' : 'Hibernate';
-        }
-      } else {
-        techHibernate.classList.add('hidden');
-      }
+      techHibernate.classList.remove('hidden');
+      techHibernate.querySelector('.evolution-name').textContent =
+        selectedTad.isHibernating ? 'Cancel Hibernation' : 'Hibernate';
+      showEvolutionNeeds(techHibernate, selectedTad.isHibernating ? [] : [techNeed('hibernate'), nucleotideNeed(nucleotides)]);
     }
     if (techSplit) {
       techSplit.classList.remove('hidden');
-      // Update affordability
-      const splitCost = 15;
-      if (currentFood < splitCost) {
-        techSplit.classList.add('unaffordable');
-      } else {
-        techSplit.classList.remove('unaffordable');
-      }
+      showEvolutionNeeds(techSplit, [planktonNeed(selectedTad, SPLIT_COST), nucleotideNeed(nucleotides)]);
     }
-  } else if (selectedTad.type === 'bacteria') {
-    // Hide all evolution options for bacteria (bacteria can't evolve further)
-    if (techMitosis) techMitosis.classList.add('hidden');
-    if (techBacteria) techBacteria.classList.add('hidden');
-    if (techHibernate) techHibernate.classList.add('hidden');
-    if (techSplit) techSplit.classList.add('hidden');
   } else {
     // Show Mitosis for tadpoles, hide Hibernate, Split, and Bacteria
     // Bacteria (Prokaryosis) is only available during cell hibernation
-    if (techMitosis) techMitosis.classList.remove('hidden');
+    if (techMitosis) {
+      techMitosis.classList.remove('hidden');
+      const canGetNucleotide = canPickUp('nucleotide') || hasItems(selectedTad, { nucleotide: 1 });
+      showEvolutionNeeds(techMitosis, [
+        techNeed('nucleus'), ...(canGetNucleotide ? [] : [techNeed('endocytosis')]),
+        planktonNeed(selectedTad, MITOSIS_COST), nucleotideNeed(nucleotides)
+      ]);
+    }
     if (techBacteria) techBacteria.classList.add('hidden'); // Prokaryosis only via hibernation
     if (techHibernate) techHibernate.classList.add('hidden');
     if (techSplit) techSplit.classList.add('hidden');
   }
 
-  // Legacy: update hidden elements (backward compatibility)
-  const healthMaxed = healthUpgradeLevel >= MAX_UPGRADE_LEVEL;
-  const strengthMaxed = strengthUpgradeLevel >= MAX_UPGRADE_LEVEL;
-  const capacityLevel = selectedTad.capacityLevel || 0;
-
-  if (healthUpgradeLevelEl) healthUpgradeLevelEl.textContent = `${healthUpgradeLevel}/${MAX_UPGRADE_LEVEL}`;
-  if (strengthUpgradeLevelEl) strengthUpgradeLevelEl.textContent = `${strengthUpgradeLevel}/${MAX_UPGRADE_LEVEL}`;
-  if (capacityUpgradeLevelEl) capacityUpgradeLevelEl.textContent = `${capacityLevel}`;
-}
-
-function updateCreatureList() {
-  // Only show creature list if there are 2+ creatures
-  if (myTadpoles.length <= 1) {
-    creatureList.style.display = 'none';
-    return;
-  }
-
-  creatureList.style.display = 'block';
-
-  // Clear the list
-  creatureList.innerHTML = '';
-
-  // Calculate total food across all tadpoles
-  const totalFood = myTadpoles.reduce((sum, tad) => sum + (tad.food || 0), 0);
-
-  // Add header with selection count and total food
-  const header = document.createElement('div');
-  header.className = 'creature-list-header';
-  header.style.pointerEvents = 'none'; // Ensure clicks pass through
-  const line1 = document.createElement('div');
-  line1.textContent = `Selected: ${selectedTadpoles.size}`;
-  line1.style.pointerEvents = 'none';
-  const line2 = document.createElement('div');
-  line2.textContent = `Total Food: ${totalFood}`;
-  line2.style.pointerEvents = 'none';
-  header.appendChild(line1);
-  header.appendChild(line2);
-  creatureList.appendChild(header);
-
-  // Add each creature
-  myTadpoles.forEach((tad, index) => {
-    const item = document.createElement('div');
-    item.className = 'creature-item';
-    item.style.pointerEvents = 'all'; // Ensure clicks work
-    item.style.cursor = 'pointer';
-
-    // Add selected class if selected
-    if (selectedTadpoles.has(tad.id)) {
-      item.classList.add('selected');
-    }
-
-    // Add supporting class if in support mode
-    if (tad.supportMode) {
-      item.classList.add('supporting');
-    }
-
-    // Highlight when in support selection mode
-    if (waitingForSupportTarget) {
-      if (tad.id === supportSourceId) {
-        // Source creature - show it's selecting a target
-        item.style.background = 'rgba(255, 255, 100, 0.3)';
-        item.style.borderColor = 'rgba(255, 255, 100, 0.7)';
-      } else if (tad.supportMode) {
-        // Already supporting - can't be a target (show as unavailable)
-        item.style.background = 'rgba(100, 100, 100, 0.3)';
-        item.style.borderColor = 'rgba(100, 100, 100, 0.7)';
-        item.style.opacity = '0.5';
-      } else {
-        // Valid target - show it can be selected
-        item.style.background = 'rgba(100, 255, 100, 0.3)';
-        item.style.borderColor = 'rgba(100, 255, 100, 0.7)';
-      }
-    }
-
-    // Highlight when in food transfer selection mode
-    if (waitingForFoodTarget) {
-      if (tad.id === foodSourceId) {
-        // Source creature - show it's giving food
-        item.style.background = 'rgba(255, 200, 100, 0.3)';
-        item.style.borderColor = 'rgba(255, 200, 100, 0.7)';
-      } else {
-        // Valid target - show it can receive food
-        item.style.background = 'rgba(100, 255, 100, 0.3)';
-        item.style.borderColor = 'rgba(100, 255, 100, 0.7)';
-      }
-    }
-
-    // Create creature name/number and support info
-    const creatureName = document.createElement('span');
-    const typeIcon = tad.type === 'cell' ? '⬡' : tad.type === 'bacteria' ? '◎' : '○';
-    let nameText = `${typeIcon} #${index + 1}`;
-
-    // Add support relationship info
-    if (tad.supportMode && tad.supportLeader) {
-      const leaderIndex = myTadpoles.findIndex(t => t.id === tad.supportLeader);
-      if (leaderIndex !== -1) {
-        nameText += ` → #${leaderIndex + 1}`;
-      }
-    }
-
-    creatureName.textContent = nameText;
-
-    // Create food capacity display
-    const foodCapacity = getFoodCapacity(tad);
-    const currentFood = tad.food || 0;
-    const foodSpan = document.createElement('span');
-    foodSpan.className = 'creature-food';
-    foodSpan.textContent = `${currentFood}/${foodCapacity}`;
-    foodSpan.style.fontSize = '11px';
-    foodSpan.style.opacity = '0.8';
-    foodSpan.style.marginLeft = '8px';
-
-    item.appendChild(creatureName);
-    item.appendChild(foodSpan);
-
-    // Set data attributes for delegated event handler
-    item.setAttribute('data-creature-index', index);
-    item.setAttribute('data-creature-id', tad.id);
-
-    creatureList.appendChild(item);
-  });
+  const possible = document.querySelector('.evolution-option.ready:not(.hidden)');
+  evolveBtn.classList.toggle('ready', !!possible && !selectedTad.isHibernating);
 }
 
 function updateSelectionCount() {
@@ -4566,80 +3327,9 @@ function updateSelectionCount() {
     selectionMenu.classList.add('hidden');
   }
 
-  // Show Support button only when there are 2+ creatures
-  if (myTadpoles.length > 1) {
-    supportBtn.classList.remove('hidden');
-
-    // Update button text based on mode
-    if (waitingForSupportTarget) {
-      supportBtn.textContent = 'Select target...';
-      supportBtn.style.background = 'rgba(100, 255, 100, 0.3)';
-      supportBtn.style.borderColor = 'rgba(100, 255, 100, 0.7)';
-    } else if (selectedTadpoles.size > 0) {
-      const selectedId = Array.from(selectedTadpoles)[0];
-      const selectedTad = myTadpoles.find(t => t.id === selectedId);
-      if (selectedTad && selectedTad.supportMode) {
-        supportBtn.textContent = 'Unlink';
-        supportBtn.style.background = '';
-        supportBtn.style.borderColor = '';
-      } else {
-        supportBtn.textContent = 'Support';
-        supportBtn.style.background = '';
-        supportBtn.style.borderColor = '';
-      }
-    }
-
-    // Show Give Food button when selected creature has food
-    if (selectedTadpoles.size > 0) {
-      const selectedId = Array.from(selectedTadpoles)[0];
-      const selectedTad = myTadpoles.find(t => t.id === selectedId);
-      if (selectedTad && selectedTad.food > 0) {
-        giveFoodBtn.classList.remove('hidden');
-        if (waitingForFoodTarget) {
-          giveFoodBtn.textContent = 'Select target...';
-          giveFoodBtn.style.background = 'rgba(255, 200, 100, 0.3)';
-          giveFoodBtn.style.borderColor = 'rgba(255, 200, 100, 0.7)';
-        } else {
-          giveFoodBtn.textContent = 'Give Food';
-          giveFoodBtn.style.background = '';
-          giveFoodBtn.style.borderColor = '';
-        }
-      } else {
-        giveFoodBtn.classList.add('hidden');
-      }
-    } else {
-      giveFoodBtn.classList.add('hidden');
-    }
-  } else {
-    supportBtn.classList.add('hidden');
-    giveFoodBtn.classList.add('hidden');
-  }
-
-  // Hibernate is now in the Evolution tab - keep button hidden
+  updateGroupButton();
+  // Hibernate is on the evolution page - keep button hidden
   hibernateBtn.classList.add('hidden');
-
-  // Show Shield button only for Protector cells (not while hibernating)
-  if (selectedTadpoles.size > 0) {
-    const selectedId = Array.from(selectedTadpoles)[0];
-    const selectedTad = myTadpoles.find(t => t.id === selectedId);
-    if (selectedTad && selectedTad.type === 'cell' && selectedTad.hasProtector && !selectedTad.isHibernating) {
-      shieldBtn.classList.remove('hidden');
-      // Update button text based on shield state
-      if (selectedTad.bubbleShieldActive) {
-        shieldBtn.textContent = 'Shield ON (-1/hr)';
-        shieldBtn.style.background = 'rgba(100, 200, 255, 0.3)';
-        shieldBtn.style.borderColor = 'rgba(100, 200, 255, 0.7)';
-      } else {
-        shieldBtn.textContent = 'Shield (-1/hr)';
-        shieldBtn.style.background = '';
-        shieldBtn.style.borderColor = '';
-      }
-    } else {
-      shieldBtn.classList.add('hidden');
-    }
-  } else {
-    shieldBtn.classList.add('hidden');
-  }
 
   // Show Farm button only for bacteria creatures
   if (selectedTadpoles.size > 0) {
@@ -4664,69 +3354,32 @@ function updateSelectionCount() {
     farmBtn.classList.add('hidden');
   }
 
-  // Check if selection changed
-  let selectionChanged = false;
-  if (selectedTadpoles.size !== lastSelectedIds.size) {
-    selectionChanged = true;
-  } else {
-    for (let id of selectedTadpoles) {
-      if (!lastSelectedIds.has(id)) {
-        selectionChanged = true;
-        break;
-      }
-    }
-  }
-
-  // Only rebuild creature list if something changed
-  const creatureCountChanged = myTadpoles.length !== lastCreatureCount;
-  const supportModeChanged = waitingForSupportTarget !== lastWaitingForSupport;
-  const foodModeChanged = waitingForFoodTarget !== lastWaitingForFood;
-
-  // Check if any food values changed
-  let foodChanged = false;
-  for (let tad of myTadpoles) {
-    const lastFood = lastFoodValues.get(tad.id) || 0;
-    if ((tad.food || 0) !== lastFood) {
-      foodChanged = true;
-      lastFoodValues.set(tad.id, tad.food || 0);
-    }
-  }
-
-  if (creatureCountChanged || supportModeChanged || foodModeChanged || selectionChanged || foodChanged) {
-    lastCreatureCount = myTadpoles.length;
-    lastWaitingForSupport = waitingForSupportTarget;
-    lastWaitingForFood = waitingForFoodTarget;
-    lastSelectedIds = new Set(selectedTadpoles);
-    updateCreatureList();
-  }
+  updateJoinButton();
+  updateLineButton();
+  renderCreatureList();
 }
 
 // Game loop
 function update(deltaTime = 1) {
   if (isDead) return;
+  updateExpansion();
+  planGroups();
+
+  // Once every selected creature has reached the clicked spot, the order is done
+  if (moveTarget && !moveTarget.isFoodTarget) {
+    const movers = myTadpoles.filter(t => selectedTadpoles.has(t.id) && !t.isHibernating);
+    if (movers.length && movers.every(t => t.reachedTarget === moveTarget)) moveTarget = null;
+  }
+
+  const now = Date.now();
 
   // Test mode: give infinite food to all creatures
   if (testMode) {
     myTadpoles.forEach(tad => {
-      const maxFood = tad.type === 'cell' ? CELL_FOOD_CAPACITY : getFoodCapacity(tad);
+      const maxFood = getFoodCapacity(tad);
       tad.food = maxFood;
     });
   }
-
-  // Check for birth animation completion - stop velocity when animation ends
-  const now = Date.now();
-  myTadpoles.forEach(tad => {
-    if (tad.birthTime && tad.birthDuration) {
-      const timeSinceBirth = now - tad.birthTime;
-      if (timeSinceBirth >= tad.birthDuration) {
-        // Birth animation complete - stop movement
-        tad.vx = 0;
-        tad.vy = 0;
-        tad.birthTime = null;
-        tad.birthDuration = null;
-      }
-    }
-  });
 
   // CRITICAL: Remove our own player from the players dict if it somehow got in
   // This prevents the bug where we see ourselves doubled AND our own duplicate attacks us!
@@ -4897,227 +3550,16 @@ function update(deltaTime = 1) {
 
     const isSelected = selectedTadpoles.has(tad.id);
 
-    // Get list of all selected creatures for formation logic
-    const selectedCreatures = myTadpoles.filter(t => selectedTadpoles.has(t.id));
+    const carried = isCarried(tad);
 
-    // Support mode - follow leader and attack what leader attacks
-    let supportMoveTarget = null;
-    let supportAttackTarget = null;
+    // Without an order, a member of a group follows, collects, or defends the others
+    const duty = hasOrders(tad) ? null : groupDuty(tad);
+    tad.facing = null;
 
-    if (tad.supportMode && tad.supportLeader) {
-      const leader = myTadpoles.find(t => t.id === tad.supportLeader);
-      if (leader) {
-        // Follow leader at a natural distance - stay behind and to the side
-        const leaderDistX = leader.x - tad.x;
-        const leaderDistY = leader.y - tad.y;
-        const leaderDist = Math.sqrt(leaderDistX * leaderDistX + leaderDistY * leaderDistY);
-
-        // Ideal formation: behind and slightly to the side of leader
-        const minDistance = 100; // Minimum separation - they should never touch
-        const maxDistance = 200; // Maximum separation before catching up
-
-        // Find what the leader is attacking
-        // Check if leader is near any enemy (NPCs or other players) - only alive targets
-        for (let npc of Object.values(npcs)) {
-          if (npc.health <= 0) continue; // Skip dead NPCs
-          const distX = leader.x - npc.x;
-          const distY = leader.y - npc.y;
-          const distance = Math.sqrt(distX * distX + distY * distY);
-          if (distance < ATTACK_RANGE) {
-            supportAttackTarget = npc;
-            break;
-          }
-        }
-
-        // Also check other players
-        if (!supportAttackTarget) {
-          for (let player of Object.values(players)) {
-            if (player.health <= 0) continue; // Skip dead players
-            const distX = leader.x - player.x;
-            const distY = leader.y - player.y;
-            const distance = Math.sqrt(distX * distX + distY * distY);
-            if (distance < ATTACK_RANGE) {
-              supportAttackTarget = player;
-              break;
-            }
-          }
-        }
-
-        // DEFENSIVE: If something is attacking the leader, defend them!
-        // Check NPCs that are targeting/attacking the leader
-        if (!supportAttackTarget) {
-          for (let npc of Object.values(npcs)) {
-            if (npc.health <= 0) continue;
-            if (npc.isIdlePlayer) continue; // Idle players don't attack
-
-            // Check if NPC is close to leader and aggressive (provoked or chasing)
-            const distX = leader.x - npc.x;
-            const distY = leader.y - npc.y;
-            const distance = Math.sqrt(distX * distX + distY * distY);
-
-            // If NPC is within threat range and seems to be targeting the leader
-            const THREAT_RANGE = 200; // Larger range for defensive awareness
-            if (distance < THREAT_RANGE && npc.provoked) {
-              supportAttackTarget = npc;
-              break;
-            }
-          }
-        }
-
-        // Check if other players are attacking the leader (recently hit them)
-        if (!supportAttackTarget && leader.lastHit && Date.now() - leader.lastHit < 3000) {
-          // Leader was recently hit - find the attacker
-          for (let player of Object.values(players)) {
-            if (player.health <= 0) continue;
-            const distX = leader.x - player.x;
-            const distY = leader.y - player.y;
-            const distance = Math.sqrt(distX * distX + distY * distY);
-
-            // If player is close enough to have attacked the leader
-            if (distance < ATTACK_RANGE * 2) {
-              supportAttackTarget = player;
-              break;
-            }
-          }
-        }
-
-        // Find all supporters of this leader (for formation positioning)
-        const allSupportersOfLeader = myTadpoles.filter(t => t.supportMode && t.supportLeader === leader.id);
-        const supporterIndex = allSupportersOfLeader.indexOf(tad);
-        const totalSupporters = allSupportersOfLeader.length;
-
-        // Check if supporter is blocking leader's path - move out of the way
-        const leaderSpeed = Math.sqrt(leader.vx * leader.vx + leader.vy * leader.vy);
-        if (leaderSpeed > 0.3 && leaderDist < minDistance * 1.5) {
-          // Leader is moving and we're close - check if we're in the way
-          const leaderMoveAngle = Math.atan2(leader.vy, leader.vx);
-          const angleToSupporter = Math.atan2(tad.y - leader.y, tad.x - leader.x);
-
-          // Calculate angle difference (how much we're in the leader's path)
-          let angleDiff = Math.abs(leaderMoveAngle - angleToSupporter);
-          if (angleDiff > Math.PI) angleDiff = 2 * Math.PI - angleDiff;
-
-          // If we're roughly in the leader's path (within 60 degrees), get out of the way
-          if (angleDiff < Math.PI / 3) {
-            // Move perpendicular to leader's movement direction
-            const escapeAngle = leaderMoveAngle + (Math.random() > 0.5 ? Math.PI / 2 : -Math.PI / 2);
-            const escapeDistance = minDistance + 50;
-            const escapeX = tad.x + Math.cos(escapeAngle) * escapeDistance;
-            const escapeY = tad.y + Math.sin(escapeAngle) * escapeDistance;
-            supportMoveTarget = { x: escapeX, y: escapeY };
-            // Skip normal positioning - we need to get out of the way first
-          }
-        }
-
-        // Intelligent positioning based on situation (only if not escaping)
-        if (!supportMoveTarget && supportAttackTarget) {
-          // When attacking: spread attackers around the target
-          // Each supporter gets a unique angle based on their index
-          const baseAngle = Math.atan2(leader.y - supportAttackTarget.y, leader.x - supportAttackTarget.x);
-          let flankAngle;
-          if (totalSupporters === 1) {
-            // Single supporter: opposite side from leader
-            flankAngle = baseAngle + Math.PI;
-          } else {
-            // Multiple supporters: spread around the target
-            const angleSpread = Math.PI * 1.5; // 270 degrees spread
-            const angleStep = angleSpread / (totalSupporters + 1);
-            flankAngle = baseAngle + Math.PI - (angleSpread / 2) + angleStep * (supporterIndex + 1);
-          }
-          const flankDistance = 80 + (tad.radius || 8); // Distance from target
-
-          const idealX = supportAttackTarget.x + Math.cos(flankAngle) * flankDistance;
-          const idealY = supportAttackTarget.y + Math.sin(flankAngle) * flankDistance;
-
-          const idealDistX = idealX - tad.x;
-          const idealDistY = idealY - tad.y;
-          const distToIdeal = Math.sqrt(idealDistX * idealDistX + idealDistY * idealDistY);
-
-          if (distToIdeal > 15) {
-            supportMoveTarget = { x: idealX, y: idealY };
-          }
-        } else if (!supportMoveTarget) {
-          // When following: arrange supporters in formation around leader
-          // Calculate leader's facing direction
-          const leaderSpeed = Math.sqrt(leader.vx * leader.vx + leader.vy * leader.vy);
-          let leaderAngle = leader.angle || 0;
-          if (leaderSpeed > 0.1) {
-            leaderAngle = Math.atan2(leader.vy, leader.vx);
-          }
-
-          // Calculate unique position for each supporter
-          const formationRadius = 80 + (tad.radius || 8) + (leader.radius || 8); // Distance from leader
-          let formationAngle;
-
-          if (totalSupporters === 1) {
-            // Single supporter: behind and slightly to the right
-            formationAngle = leaderAngle + Math.PI + (Math.PI / 6);
-          } else {
-            // Multiple supporters: spread in an arc behind the leader
-            const arcSpread = Math.PI * 0.8; // 144 degrees arc behind leader
-            const arcStart = leaderAngle + Math.PI - (arcSpread / 2);
-            const angleStep = arcSpread / (totalSupporters - 1 || 1);
-            formationAngle = arcStart + angleStep * supporterIndex;
-          }
-
-          const idealX = leader.x + Math.cos(formationAngle) * formationRadius;
-          const idealY = leader.y + Math.sin(formationAngle) * formationRadius;
-
-          const idealDistX = idealX - tad.x;
-          const idealDistY = idealY - tad.y;
-          const distToIdeal = Math.sqrt(idealDistX * idealDistX + idealDistY * idealDistY);
-
-          // Only move if far enough from ideal position (prevents jitter)
-          if (distToIdeal > 15) {
-            supportMoveTarget = { x: idealX, y: idealY };
-          }
-        }
-      } else {
-        // Leader no longer exists, disable support mode
-        tad.supportMode = false;
-        tad.supportLeader = null;
-      }
-    }
-
-    // Supporting creatures collect food after leader kills
-    if (tad.supportMode && tad.collectFoodAt) {
-      const collectArea = tad.collectFoodAt;
-      const foodSearchRadius = 150; // Search for food within this radius of death location
-
-      // Find nearest food item within search area
-      let nearestFood = null;
-      let nearestDist = Infinity;
-
-      for (let foodItem of Object.values(food)) {
-        const dx = foodItem.x - collectArea.x;
-        const dy = foodItem.y - collectArea.y;
-        const distToDeathSpot = Math.sqrt(dx * dx + dy * dy);
-
-        if (distToDeathSpot < foodSearchRadius) {
-          const tadDx = foodItem.x - tad.x;
-          const tadDy = foodItem.y - tad.y;
-          const distToFood = Math.sqrt(tadDx * tadDx + tadDy * tadDy);
-
-          if (distToFood < nearestDist) {
-            nearestDist = distToFood;
-            nearestFood = foodItem;
-          }
-        }
-      }
-
-      if (nearestFood) {
-        // Move to collect this food
-        supportMoveTarget = { x: nearestFood.x, y: nearestFood.y };
-      } else {
-        // No more food in area, stop collecting
-        tad.collectFoodAt = null;
-      }
-    }
-
-    // Auto-collect food for non-support tadpoles (after a kill)
+    // Auto-collect food (after a kill)
     // Only if no explicit player command (moveTarget/attackTarget)
     let autoCollectTarget = null;
-    if (!tad.supportMode && tad.collectFoodAt && !moveTarget && !attackTarget) {
+    if (!duty && tad.collectFoodAt && !moveTarget && !attackTarget) {
       const collectArea = tad.collectFoodAt;
       const foodSearchRadius = 150;
 
@@ -5159,95 +3601,29 @@ function update(deltaTime = 1) {
       tad.collectFoodAt = null;
     }
 
-    // Can move if has any target (per-creature or global) OR in support mode OR auto-collecting (but not if hibernating)
+    // Can move if has any target (per-creature or global) OR a duty in its group OR auto-collecting (but not if hibernating)
     const hasPerCreatureTarget = tad.moveTarget || tad.attackTarget;
-    if ((isSelected || tad.supportMode || autoCollectTarget || hasPerCreatureTarget) && !tad.isHibernating) {
-      // Priority: per-creature targets > support targets > global targets > auto-collect
+    if ((carried || isSelected || duty || autoCollectTarget || hasPerCreatureTarget) && !tad.isHibernating) {
+      // Priority: orders to this creature > orders to the selection > auto-collect, or its duty in the group
       // This allows each creature to have independent commands
       let currentAttackTarget;
       let currentMoveTarget;
 
-      if (tad.supportMode) {
-        // Support mode uses support targets
-        currentAttackTarget = supportAttackTarget;
-        currentMoveTarget = supportMoveTarget;
+      if (duty) {
+        currentAttackTarget = duty.attack || null;
+        currentMoveTarget = duty.move || null;
       } else {
-        // Non-support: use per-creature targets if set, otherwise globals
-        currentAttackTarget = tad.attackTarget || (isSelected ? attackTarget : null);
+        // Use per-creature targets if set, otherwise globals. Of a pack, everyone gets one of its own
+        const shared = sentAt(tad) && tasks.get(tad)?.foe;
+        currentAttackTarget = isAlive(shared) ? shared : tad.attackTarget || (isSelected ? attackTarget : null);
         currentMoveTarget = tad.moveTarget || (isSelected ? moveTarget : null) || autoCollectTarget;
       }
 
-      // Formation logic for multi-selected creatures
-      let formationOffset = { x: 0, y: 0 };
-
-      // Generate a persistent random offset for natural variation
-      if (!tad.formationRandomOffset) {
-        tad.formationRandomOffset = {
-          x: (Math.random() - 0.5) * 15,
-          y: (Math.random() - 0.5) * 15
-        };
-      }
-
-      if (selectedCreatures.length > 1 && isSelected && (currentMoveTarget || currentAttackTarget)) {
-        const creatureIndex = selectedCreatures.indexOf(tad);
-        const totalCreatures = selectedCreatures.length;
-
-        if (currentAttackTarget) {
-          // Attacking formation: tight circle around target
-          const angleStep = (Math.PI * 2) / totalCreatures;
-          const formationAngle = angleStep * creatureIndex;
-          const formationRadius = 70; // Distance from target
-
-          formationOffset.x = Math.cos(formationAngle) * formationRadius;
-          formationOffset.y = Math.sin(formationAngle) * formationRadius;
-        } else if (currentMoveTarget) {
-          // Movement formation: arrange in a neat circular/grid pattern around destination
-          if (totalCreatures === 2) {
-            // Two creatures: side by side
-            const spacing = 40;
-            const offset = (creatureIndex - 0.5) * spacing;
-            formationOffset.x = offset;
-            formationOffset.y = 0;
-          } else if (totalCreatures <= 6) {
-            // 3-6 creatures: circle around destination
-            const angleStep = (Math.PI * 2) / totalCreatures;
-            const formationAngle = angleStep * creatureIndex;
-            const formationRadius = 50 + (totalCreatures - 3) * 10; // Larger circle for more creatures
-
-            formationOffset.x = Math.cos(formationAngle) * formationRadius;
-            formationOffset.y = Math.sin(formationAngle) * formationRadius;
-          } else {
-            // 7+ creatures: use concentric circles
-            const innerCircleSize = 6;
-            if (creatureIndex < innerCircleSize) {
-              // Inner circle
-              const angleStep = (Math.PI * 2) / innerCircleSize;
-              const formationAngle = angleStep * creatureIndex;
-              const formationRadius = 50;
-
-              formationOffset.x = Math.cos(formationAngle) * formationRadius;
-              formationOffset.y = Math.sin(formationAngle) * formationRadius;
-            } else {
-              // Outer circle(s)
-              const outerIndex = creatureIndex - innerCircleSize;
-              const outerCircleSize = totalCreatures - innerCircleSize;
-              const angleStep = (Math.PI * 2) / outerCircleSize;
-              const formationAngle = angleStep * outerIndex + Math.PI / outerCircleSize; // Offset for better coverage
-              const formationRadius = 90;
-
-              formationOffset.x = Math.cos(formationAngle) * formationRadius;
-              formationOffset.y = Math.sin(formationAngle) * formationRadius;
-            }
-          }
-        }
-
-        // Add small random variation to formation for natural look
-        formationOffset.x += tad.formationRandomOffset.x;
-        formationOffset.y += tad.formationRandomOffset.y;
-      } else if (currentMoveTarget) {
-        // Single creature or support mode gets random offset for natural positioning
-        formationOffset = tad.formationRandomOffset;
-      }
+      // A cell in a body strikes what the body fights, but doesn't steer
+      if (carried) {
+        currentAttackTarget = foeInReach(tad);
+        currentMoveTarget = null;
+      } else tad.strikeTarget = currentAttackTarget;
 
       // Attack target - all selected tadpoles attack continuously
       // First check if target is still valid (alive and exists)
@@ -5257,34 +3633,35 @@ function update(deltaTime = 1) {
         const targetIsDead = activeAttackTarget.health <= 0;
         const targetIsNPC = npcs[activeAttackTarget.id] !== undefined;
         const targetIsPlayer = players[activeAttackTarget.id] !== undefined;
-        const targetExists = targetIsNPC || targetIsPlayer || myTadpoles.includes(activeAttackTarget);
+        const targetExists = targetIsNPC || targetIsPlayer || activeAttackTarget.isObject || myTadpoles.includes(activeAttackTarget);
 
         if (targetIsDead || !targetExists) {
           // Clear the attack target (per-creature only - don't clear global since other creatures may use it)
-          if (!tad.supportMode) {
-            tad.attackTarget = null; // Clear per-creature target
-          }
+          tad.attackTarget = null;
           // Skip attack logic for this frame
           activeAttackTarget = null;
         }
       }
 
+      // A body goes by its middle, not by the cell that steers it
+      const off = offCentre(tad);
+      const isTogether = !bodyOf(tad) && !!tasks.get(tad)?.foe;
+
       if (activeAttackTarget) {
-        // Apply formation offset to attack position (where creature moves to)
-        const targetX = activeAttackTarget.x + formationOffset.x;
-        const targetY = activeAttackTarget.y + formationOffset.y;
+        const goal = { x: activeAttackTarget.x + off.x, y: activeAttackTarget.y + off.y };
+        const via = headRound(tad, goal); // Round any rock in the way
 
-        const distX = targetX - tad.x;
-        const distY = targetY - tad.y;
-        const distance = Math.sqrt(distX * distX + distY * distY);
+        const distX = via.x - tad.x;
+        const distY = via.y - tad.y;
+        const distance = Math.sqrt(distX * distX + distY * distY) || 1;
 
-        // Calculate actual distance to target (not formation position) for attack range
+        // Distance to the target itself for attack range
         const actualDistX = activeAttackTarget.x - tad.x;
         const actualDistY = activeAttackTarget.y - tad.y;
         const actualDistance = Math.sqrt(actualDistX * actualDistX + actualDistY * actualDistY);
 
         // Cells with swords turn to face targets (spike-first attack)
-        if (tad.type === 'cell' && tad.hasSword && actualDistance < ATTACK_RANGE * 1.5) {
+        if (tad.type === 'cell' && tad.hasSword && !tad.body && actualDistance < ATTACK_RANGE * 1.5) {
           const angleToTarget = Math.atan2(activeAttackTarget.y - tad.y, activeAttackTarget.x - tad.x);
           // Quickly turn to face target
           let angleDiff = angleToTarget - (tad.angle || 0);
@@ -5294,17 +3671,19 @@ function update(deltaTime = 1) {
           tad.angle = (tad.angle || 0) + angleDiff * 0.2; // Turn towards target
         }
 
-        if (actualDistance < ATTACK_RANGE) {
+        // Holding its place next to the foe, it looks at it
+        if (isTogether && actualDistance < reachTo(activeAttackTarget)) tad.facing = Math.atan2(actualDistY, actualDistX);
+
+        if (actualDistance < reachTo(activeAttackTarget) && Terrain.sees(tad, activeAttackTarget)) {
           // In range of actual target, attack continuously
           const attackCooldown = tad.type === 'cell' ? CELL_ATTACK_COOLDOWN : TADPOLE_ATTACK_COOLDOWN;
 
           if (Date.now() - tad.lastAttack > attackCooldown) {
             // Calculate damage - include both tadpole and cell strength bonuses
-            let baseStrength = playerStrength + (tad.strengthBonus || 0);
-            if (tad.type === 'cell') {
-              baseStrength += (tad.cellStrengthBonus || 0);
-            }
-            let damage = baseStrength * (tad.type === 'cell' ? 1.5 : 1);
+            let damage = attackDamageOf(tad);
+            // Pack Hunting: shown like a critical hit
+            const isCrit = packHit(tad, activeAttackTarget);
+            if (isCrit) damage *= 1.25;
 
             // Spike-first bonus: if cell has sword and is facing the target, deal massive damage
             if (tad.type === 'cell' && tad.hasSword) {
@@ -5313,7 +3692,7 @@ function update(deltaTime = 1) {
               const angleDiff = Math.abs(((angleToTarget - facingAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
               // If facing within ~45 degrees of target, spike hits first - massive damage
               if (angleDiff < Math.PI / 4) {
-                damage *= 3; // Triple damage for spike-first hit
+                damage *= 2; // Double damage for spike-first hit
               }
             }
 
@@ -5325,10 +3704,16 @@ function update(deltaTime = 1) {
             tad.attackLungeAngle = angle;
 
             // If attacking an NPC, send to server (server handles damage, death, provoke)
-            if (npcs[activeAttackTarget.id]) {
+            if (activeAttackTarget.isObject) {
+              hitObject(tad, activeAttackTarget, damage);
+            } else if (npcs[activeAttackTarget.id]) {
+              tad.lastFoe = { id: activeAttackTarget.id, time: Date.now() };
               socket.emit('attackNPC', {
                 npcId: activeAttackTarget.id,
                 damage: damage,
+                crit: isCrit,
+                venom: hasPerk(tad, 'venom'),
+                attackerId: tad.id,
                 attackerX: tad.x,
                 attackerY: tad.y
               });
@@ -5338,6 +3723,8 @@ function update(deltaTime = 1) {
               socket.emit('attackPlayer', {
                 targetId: activeAttackTarget.id,
                 damage: damage,
+                x: tad.x,
+                y: tad.y,
                 knockbackX: Math.cos(angle) * 1,
                 knockbackY: Math.sin(angle) * 1
               });
@@ -5361,18 +3748,10 @@ function update(deltaTime = 1) {
                 const deathY = activeAttackTarget.y;
                 handleDeath(activeAttackTarget);
 
-                // Auto-collect: tell the killer and supporting creatures to collect food
+                // Auto-collect: tell the killer to collect food
                 tad.collectFoodAt = { x: deathX, y: deathY, time: Date.now() };
 
-                myTadpoles.forEach(supportingTad => {
-                  if (supportingTad.supportMode && supportingTad.supportLeader === tad.id) {
-                    // Mark this creature to collect food from the death location
-                    supportingTad.collectFoodAt = { x: deathX, y: deathY, time: Date.now() };
-                  }
-                });
-
-                // Only clear global attackTarget if not in support mode
-                if (!tad.supportMode && attackTarget === activeAttackTarget) {
+                if (attackTarget === activeAttackTarget) {
                   attackTarget = null;
                 }
               }
@@ -5381,16 +3760,28 @@ function update(deltaTime = 1) {
           // Stay in position and keep attacking - ultra-slow coast
           dx = 0;
           dy = 0;
-          tad.vx *= 0.98;
-          tad.vy *= 0.98;
+          if (isTogether) {
+            ({ dx, dy } = closeIn(tad, activeAttackTarget));
+          } else if (activeAttackTarget.variant === 'golden') {
+            // It never stops fleeing, so stay on its tail
+            if (actualDistance > 35) {
+              dx = actualDistX / actualDistance;
+              dy = actualDistY / actualDistance;
+            }
+          } else {
+            tad.vx *= 0.98;
+            tad.vy *= 0.98;
+          }
+        } else if (isTogether) {
+          ({ dx, dy } = closeIn(tad, activeAttackTarget));
         } else {
-          // Move towards formation position to get in range
+          // Move towards it to get in range
           dx = distX / distance;
           dy = distY / distance;
 
           // Gentle deceleration as approaching attack range
           const decelerationZone = ATTACK_RANGE * 1.5;
-          if (distance < decelerationZone) {
+          if (via === goal && distance < decelerationZone && activeAttackTarget.variant !== 'golden') {
             const speedMultiplier = 0.6 + 0.4 * (distance - ATTACK_RANGE) / (decelerationZone - ATTACK_RANGE);
             dx *= speedMultiplier;
             dy *= speedMultiplier;
@@ -5398,14 +3789,36 @@ function update(deltaTime = 1) {
         }
       }
 
-      // Move target - all selected tadpoles move to same location (with formation)
-      if (currentMoveTarget && !currentAttackTarget) {
-        const targetX = currentMoveTarget.x + formationOffset.x;
-        const targetY = currentMoveTarget.y + formationOffset.y;
+      // Hold still where the body's stingers reach
+      if (!carried && activeAttackTarget && bodyInReach(tad, activeAttackTarget)) {
+        dx = dy = 0;
+        tad.vx *= 0.97;
+        tad.vy *= 0.97;
+      }
 
-        const distX = targetX - tad.x;
-        const distY = targetY - tad.y;
-        const distance = Math.sqrt(distX * distX + distY * distY);
+      // A creature that has reached its click target is done with it: it stops
+      // steering, so it rests (and drifts with any current) instead of holding station
+      const isClickTarget = currentMoveTarget && !currentMoveTarget.isFoodTarget &&
+        (currentMoveTarget === moveTarget || currentMoveTarget === tad.moveTarget);
+      if (isClickTarget && tad.reachedTarget === currentMoveTarget) currentMoveTarget = null;
+
+      if (duty?.swim) ({ dx, dy } = swim(tad, duty.swim));
+      if (duty?.rest) {
+        tad.vx *= 0.95;
+        tad.vy *= 0.95;
+      }
+
+      // Move target - everyone who was sent there gets a berth around it
+      if (currentMoveTarget && !currentAttackTarget) {
+        const isSent = currentMoveTarget === goalOf(tad);
+        const berth = isSent ? berthOf(tad, currentMoveTarget) : currentMoveTarget;
+        const goal = { x: berth.x + off.x, y: berth.y + off.y };
+        const via = headRound(tad, goal); // Round any rock in the way
+        const cornering = via !== goal;
+
+        const distX = via.x - tad.x;
+        const distY = via.y - tad.y;
+        const distance = Math.sqrt(distX * distX + distY * distY) || 1;
 
         // Calculate current speed
         const currentSpeed = Math.sqrt(tad.vx * tad.vx + tad.vy * tad.vy);
@@ -5414,10 +3827,19 @@ function update(deltaTime = 1) {
         const minDecelZone = ARRIVAL_THRESHOLD * 3;
         const decelerationZone = Math.max(minDecelZone, currentSpeed * 25);
 
-        // Check if this is a fixed-speed entity (bacteria or protector cells)
-        const isFixedSpeed = tad.type === 'bacteria' || (tad.type === 'cell' && tad.hasProtector);
+        // Check if this is a fixed-speed entity (bacteria)
+        const isFixedSpeed = tad.type === 'bacteria';
 
-        if (distance < ARRIVAL_THRESHOLD) {
+        const isGroupMove = isSent && berths.get(placeKey(currentMoveTarget)).size > 1;
+        if (!cornering && (distance < (isGroupMove ? 14 : ARRIVAL_THRESHOLD) || atDeadEnd(tad))) {
+          if (isClickTarget) {
+            // Stop leaning into the current, so the creature drifts at once
+            const flow = colonyFlow(tad);
+            tad.vx += flow.x;
+            tad.vy += flow.y;
+            tad.reachedTarget = currentMoveTarget;
+            if (tad.moveTarget === currentMoveTarget) tad.moveTarget = null;
+          }
           // Arrived - fixed-speed entities stop immediately, others coast
           if (isFixedSpeed) {
             dx = 0;
@@ -5432,12 +3854,15 @@ function update(deltaTime = 1) {
               tad.vy += (distY / distance) * 0.015;
             }
           }
-        } else if (distance < decelerationZone && !isFixedSpeed) {
+        } else if (!cornering && distance < decelerationZone && !isFixedSpeed) {
           // Approaching - calculate desired velocity for smooth gliding arrival
           // Bacteria skip deceleration - they move at constant speed
           const arrivalTime = 35; // More frames = smoother coast
-          const desiredVx = distX / arrivalTime;
-          const desiredVy = distY / arrivalTime;
+          // Lean into any current, or it would hold the creature short of the target
+          const flow = colonyFlow(tad);
+          const rate = Math.min(1 / arrivalTime, TOP_SPEED * paceOf(tad) / distance); // No faster than it can swim
+          const desiredVx = distX * rate - flow.x;
+          const desiredVy = distY * rate - flow.y;
 
           // Gentle blend for natural gliding deceleration
           const blendFactor = 0.08;
@@ -5448,9 +3873,10 @@ function update(deltaTime = 1) {
           dx = 0;
           dy = 0;
         } else {
-          // Normal movement toward target
+          // Normal movement toward target, round those of ours that won't make room
           dx = distX / distance;
           dy = distY / distance;
+          if (isSent) ({ gx: dx, gy: dy } = roundOurs(tad, dx, dy, distance));
 
           // Check if moving away from target - apply counter-force for quicker turns
           const dotProduct = tad.vx * dx + tad.vy * dy;
@@ -5474,7 +3900,7 @@ function update(deltaTime = 1) {
         }
       }
 
-      // Keyboard - only respond to keyboard if selected (not in support mode)
+      // Keyboard - only respond to keyboard if selected
       if (isSelected) {
         if (keys['arrowleft'] || keys['a']) {
           dx = -1;
@@ -5499,6 +3925,9 @@ function update(deltaTime = 1) {
       }
     }
 
+    if (!(carried || isSelected || duty || hasPerCreatureTarget)) tad.strikeTarget = null;
+    if (carried) dx = dy = 0;
+
     // Normalize diagonal
     if (dx !== 0 && dy !== 0) {
       const magnitude = Math.sqrt(dx * dx + dy * dy);
@@ -5506,45 +3935,11 @@ function update(deltaTime = 1) {
       dy /= magnitude;
     }
 
+
     // Apply movement
-    let moveSpeed = tad.type === 'cell' ? MOVE_SPEED * 0.4 :
-                    tad.type === 'bacteria' ? MOVE_SPEED * 0.5 : MOVE_SPEED;
+    const moveSpeed = MOVE_SPEED * paceOf(tad);
 
-    // Protector cells have fixed slow speed - no bonuses apply, no acceleration, no coasting
-    if (tad.type === 'cell' && tad.hasProtector) {
-      // Protectors with active shield cannot move at all
-      if (tad.bubbleShieldActive) {
-        tad.vx = 0;
-        tad.vy = 0;
-
-        // Shield consumes food at 1 food per hour (1/3600 per second, per physics tick)
-        const SHIELD_FOOD_COST_PER_SECOND = 1 / 3600; // 1 food per hour
-        const foodCost = SHIELD_FOOD_COST_PER_SECOND * PHYSICS_TIMESTEP / 1000;
-        tad.shieldFoodAccumulator = (tad.shieldFoodAccumulator || 0) + foodCost;
-
-        // Deduct whole food units when accumulated
-        if (tad.shieldFoodAccumulator >= 1) {
-          tad.food = Math.max(0, (tad.food || 0) - 1);
-          tad.shieldFoodAccumulator -= 1;
-
-          // Turn off shield if out of food
-          if (tad.food <= 0) {
-            tad.bubbleShieldActive = false;
-            tad.shieldFoodAccumulator = 0;
-            socket.emit('bubbleShield', { oderId: tad.id, active: false });
-          }
-        }
-      } else if (dx !== 0 || dy !== 0) {
-        // Fixed constant speed - SET velocity directly (no acceleration/sprint/coasting)
-        const protectorSpeed = 0.4; // Constant slow pace
-        tad.vx = dx * protectorSpeed;
-        tad.vy = dy * protectorSpeed;
-      } else {
-        // No movement input - stop immediately (protectors don't coast)
-        tad.vx = 0;
-        tad.vy = 0;
-      }
-    } else if (tad.type === 'bacteria') {
+    if (tad.type === 'bacteria' && !bodyOf(tad)) {
       // Bacteria have fixed constant speed - no acceleration/sprint behavior, no coasting
       const bacteriaSpeed = 0.5; // Constant slow pace
       if (dx !== 0 || dy !== 0) {
@@ -5556,39 +3951,31 @@ function update(deltaTime = 1) {
         tad.vy = 0;
       }
     } else {
-      // Normal cells and tadpoles get speed bonuses and acceleration
-      // Apply cell speed bonus from upgrades
-      if (tad.type === 'cell' && tad.cellSpeedBonus) {
-        moveSpeed *= (1 + tad.cellSpeedBonus);
-      }
-      // Cells with tails are faster than tadpoles
-      if (tad.type === 'cell' && tad.hasCellTail) {
-        moveSpeed = MOVE_SPEED * 1.3; // 30% faster than tadpoles
-        if (tad.cellSpeedBonus) {
-          moveSpeed *= (1 + tad.cellSpeedBonus * 0.5); // Additional bonus scales less
-        }
-      }
+      // Cells, tadpoles and bodies gather speed
       if (dx !== 0 || dy !== 0) {
         tad.vx += dx * moveSpeed;
         tad.vy += dy * moveSpeed;
       }
     }
 
-    // Friction (skip for Protectors and Bacteria when actively moving - they have fixed speed)
-    const isProtectorActivelyMoving = tad.type === 'cell' && tad.hasProtector && (dx !== 0 || dy !== 0);
-    const isBacteriaActivelyMoving = tad.type === 'bacteria' && (dx !== 0 || dy !== 0);
-    if (!isProtectorActivelyMoving && !isBacteriaActivelyMoving) {
+    // Friction (skip for bacteria when actively moving - they have fixed speed)
+    const isBacteriaActivelyMoving = tad.type === 'bacteria' && !bodyOf(tad) && (dx !== 0 || dy !== 0);
+    if (!isBacteriaActivelyMoving) {
       tad.vx *= FRICTION;
       tad.vy *= FRICTION;
     }
 
-    // Lower threshold for Protectors to allow slow movement
-    const velThreshold = (tad.type === 'cell' && tad.hasProtector) ? 0.001 : 0.01;
-    if (Math.abs(tad.vx) < velThreshold) tad.vx = 0;
-    if (Math.abs(tad.vy) < velThreshold) tad.vy = 0;
+    // Come to rest, but not while swimming: a cell setting off is slower than this
+    if (dx === 0 && dy === 0) {
+      if (Math.abs(tad.vx) < 0.01) tad.vx = 0;
+      if (Math.abs(tad.vy) < 0.01) tad.vy = 0;
+    }
 
-    tad.x += tad.vx;
-    tad.y += tad.vy;
+    const pace = Biomes.valueAt('speed', tad.x, tad.y);
+    tad.x += tad.vx * pace;
+    tad.y += tad.vy * pace;
+    updateDash(tad);
+    if (!tad.body) Terrain.collide(tad); // Bodies as a whole: see updateBodies
 
     // Sanity check: reset position if it becomes invalid (NaN/Infinity)
     if (!isFinite(tad.x) || !isFinite(tad.y)) {
@@ -5655,101 +4042,33 @@ function update(deltaTime = 1) {
       // Add pickup buffer so you don't have to move exactly over food
       const FOOD_PICKUP_BUFFER = 15;
       if (distance < tad.radius + foodItem.radius + FOOD_PICKUP_BUFFER) {
-        if (foodItem.type === 'nucleotide') {
-          // Nucleotides: max 1 per creature
-          const currentNucleotides = tad.nucleotides || 0;
-          if (currentNucleotides < 1) {
-            tad.nucleotides = 1;
-            eatenThisFrame.add(foodItem.id);
-            // Add to vanishing with suck-in animation targeting this tadpole
-            vanishingFood.push({
-              ...foodItem,
-              vanishTime: Date.now(),
-              targetX: tad.x,
-              targetY: tad.y,
-              startX: foodItem.x,
-              startY: foodItem.y
-            });
-            delete food[foodItem.id];
-            socket.emit('eatFood', foodItem.id);
-          }
-        } else {
-          // Regular food: check food capacity
-          const foodCapacity = getFoodCapacity(tad);
-          const currentFood = tad.food || 0;
+        // Regular food: check food capacity
+        const foodCapacity = getFoodCapacity(tad);
+        const currentFood = tad.food || 0;
 
-          if (currentFood < foodCapacity) {
-            tad.food = currentFood + 1;
-            eatenThisFrame.add(foodItem.id);
-            // Add to vanishing with suck-in animation targeting this tadpole
-            vanishingFood.push({
-              ...foodItem,
-              vanishTime: Date.now(),
-              targetX: tad.x,
-              targetY: tad.y,
-              startX: foodItem.x,
-              startY: foodItem.y
-            });
-            delete food[foodItem.id];
-            socket.emit('eatFood', foodItem.id);
-          }
+        const taker = currentFood < foodCapacity ? tad : overflowTaker(tad);
+        if (taker) {
+          taker.food = Math.min(getFoodCapacity(taker), (taker.food || 0) + eatPlankton(taker));
+          eatenThisFrame.add(foodItem.id);
+          // Add to vanishing with suck-in animation targeting this tadpole
+          vanishingFood.push({
+            ...foodItem,
+            vanishTime: Date.now(),
+            target: tad,
+            targetX: tad.x,
+            targetY: tad.y,
+            startX: foodItem.x,
+            startY: foodItem.y
+          });
+          delete food[foodItem.id];
+          socket.emit('eatFood', foodItem.id);
         }
       }
-    }
-
-    // Helper function to check if entity is protected by a bubble shield
-    function isProtectedByShield(entity) {
-      // First check: is this entity itself a protector with active shield?
-      if (entity.type === 'cell' && entity.hasProtector && entity.bubbleShieldActive) {
-        return true;
-      }
-      // Second check: is this entity within own protector's shield radius?
-      for (let protector of myTadpoles) {
-        if (protector.type === 'cell' && protector.hasProtector && protector.bubbleShieldActive) {
-          const shieldRadius = protector.radius * 12;
-          const dx = entity.x - protector.x;
-          const dy = entity.y - protector.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < shieldRadius) {
-            return true;
-          }
-        }
-      }
-      // Third check: is this entity within OTHER players' protector shield radius?
-      for (let playerId in players) {
-        const player = players[playerId];
-        if (!player) continue;
-        // Check if player has a protector with active shield
-        if (player.hasProtector && player.bubbleShieldActive) {
-          const shieldRadius = (player.radius || 40) * 12;
-          const dx = entity.x - player.x;
-          const dy = entity.y - player.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < shieldRadius) {
-            return true;
-          }
-        }
-        // Also check player's creatures for protectors
-        if (player.creatures) {
-          for (let creature of player.creatures) {
-            if (creature.type === 'cell' && creature.hasProtector && creature.bubbleShieldActive) {
-              const shieldRadius = (creature.radius || 40) * 12;
-              const dx = entity.x - creature.x;
-              const dy = entity.y - creature.y;
-              const dist = Math.sqrt(dx * dx + dy * dy);
-              if (dist < shieldRadius) {
-                return true;
-              }
-            }
-          }
-        }
-      }
-      return false;
     }
 
     // Collision with own tadpoles
     for (let otherTad of myTadpoles) {
-      if (otherTad.id === tad.id) continue;
+      if (otherTad.id === tad.id || slidesPast(tad, otherTad) || tad.bornFrom || otherTad.bornFrom) continue;
 
       const dx = tad.x - otherTad.x;
       const dy = tad.y - otherTad.y;
@@ -5757,23 +4076,10 @@ function update(deltaTime = 1) {
       const minDistance = tad.radius + otherTad.radius;
 
       if (distance < minDistance && distance > 0) {
-        // Calculate bounce
-        const angle = Math.atan2(dy, dx);
-        const overlap = minDistance - distance;
-
-        // Push apart
-        const pushX = Math.cos(angle) * overlap * 0.5;
-        const pushY = Math.sin(angle) * overlap * 0.5;
-
-        tad.x += pushX;
-        tad.y += pushY;
-
-        // Reduce bounce velocity if both are selected (moving together)
-        const bothSelected = selectedTadpoles.has(tad.id) && selectedTadpoles.has(otherTad.id);
-        const bounceStrength = bothSelected ? 0.05 : 0.3; // Much weaker bounce when both selected
-
-        tad.vx += Math.cos(angle) * bounceStrength;
-        tad.vy += Math.sin(angle) * bounceStrength;
+        // Apart, without a bounce, and no faster than it swims: nobody shoves a wall about
+        const step = Math.min((minDistance - distance) * wayApart(tad, otherTad), topSpeedOf(tad));
+        tad.x += dx / distance * step;
+        tad.y += dy / distance * step;
       }
     }
 
@@ -5785,9 +4091,6 @@ function update(deltaTime = 1) {
       const minDistance = tad.radius + otherPlayer.radius;
 
       if (distance < minDistance && distance > 0) {
-        // Skip push if entity is protected by shield
-        if (isProtectedByShield(tad)) continue;
-
         // Calculate bounce
         const angle = Math.atan2(dy, dx);
         const overlap = minDistance - distance;
@@ -5814,9 +4117,6 @@ function update(deltaTime = 1) {
       const minDistance = tad.radius + npc.radius;
 
       if (distance < minDistance && distance > 0) {
-        // Skip push if entity is protected by shield
-        if (isProtectedByShield(tad)) continue;
-
         // Calculate bounce
         const angle = Math.atan2(dy, dx);
         const overlap = minDistance - distance;
@@ -5838,10 +4138,12 @@ function update(deltaTime = 1) {
     // Health regeneration
     if (Date.now() - tad.lastHit > 1000) {
       // Use correct max health based on type
-      const maxHealth = tad.type === 'cell' ? (CELL_MAX_HEALTH + (tad.cellMaxHealthBonus || 0)) :
-                        tad.type === 'bacteria' ? BACTERIA_MAX_HEALTH :
-                        (MAX_HEALTH + (tad.maxHealthBonus || 0));
-      tad.health = Math.min(maxHealth, tad.health + HEALTH_REGEN_RATE);
+      const maxHealth = maxHealthOf(tad);
+      tad.maxHealth = maxHealth;
+      // Max health never cuts existing health (the /health cheat can exceed it)
+      if (tad.health < maxHealth) {
+        tad.health = Math.min(maxHealth, tad.health + HEALTH_REGEN_RATE * regenFactor(tad) * (Date.now() - tad.lastHit > REST_TIME ? REST_HEAL : 1));
+      }
       // Update playerHealth to track the first tadpole's health
       if (myTadpoles[0] === tad) {
         playerHealth = tad.health;
@@ -5855,11 +4157,11 @@ function update(deltaTime = 1) {
       tad.vy *= 0.95;
 
       // Generate food passively (accumulate fractional food, round when displaying)
-      const foodCapacity = BACTERIA_FOOD_CAPACITY;
+      const foodCapacity = getFoodCapacity(tad);
       const currentFood = tad.food || 0;
       if (currentFood < foodCapacity) {
         // Accumulate fractional food internally
-        tad.farmingAccumulator = (tad.farmingAccumulator || 0) + BACTERIA_FARM_RATE;
+        tad.farmingAccumulator = (tad.farmingAccumulator || 0) + BACTERIA_FARM_RATE * farmFactor(tad);
         // When accumulator reaches 1, add 1 food
         if (tad.farmingAccumulator >= 1) {
           tad.food = Math.min(Math.floor(currentFood) + 1, foodCapacity);
@@ -5868,107 +4170,16 @@ function update(deltaTime = 1) {
       }
     }
 
-    // Check hibernation completion
-    if (tad.isHibernating && tad.hibernationStartTime) {
-      // Stop all movement while hibernating
-      tad.vx = 0;
-      tad.vy = 0;
-
-      const elapsed = Date.now() - tad.hibernationStartTime;
-      if (elapsed >= HIBERNATION_DURATION) {
-        // Pop out direction - random angle
-        const popAngle = Math.random() * Math.PI * 2;
-        const popSpeed = 3; // Gentle initial velocity
-
-        // Determine offspring type based on hibernation menu selection
-        const offspringType = selectedOffspringType || 'tadpole';
-        let newCreature;
-
-        if (offspringType === 'bacteria') {
-          // Spawn a bacteria (Prokaryosis) - starts INSIDE the cell, emerges with special animation
-          newCreature = {
-            id: `bacteria_${myId}_${Date.now()}`,
-            // Start at the center of the parent cell
-            x: tad.x,
-            y: tad.y,
-            vx: 0, // No velocity during emergence
-            vy: 0,
-            renderX: tad.x,
-            renderY: tad.y,
-            color: '#7fbf7f',
-            radius: BACTERIA_RADIUS,
-            name: tad.name,
-            health: BACTERIA_MAX_HEALTH,
-            maxHealth: BACTERIA_MAX_HEALTH,
-            lastHit: 0,
-            lastAttack: 0,
-            type: 'bacteria',
-            food: 0,
-            // Special prokaryosis animation properties
-            prokaryosisTime: Date.now(),
-            prokaryosisDuration: 1200, // Longer emergence animation
-            prokaryosisParentId: tad.id, // Track parent cell
-            prokaryosisAngle: popAngle, // Direction to emerge
-            prokaryosisParentRadius: tad.radius, // Parent's radius for positioning
-            prokaryosisParentX: tad.x, // Parent cell center X
-            prokaryosisParentY: tad.y, // Parent cell center Y
-            blobShape: generateBlobShape(),
-            angle: popAngle,
-            wiggleOffset: Math.random() * Math.PI * 2,
-            isFarming: false
-          };
-          console.log('Hibernation complete! Prokaryosis started - bacteria emerging from cell.');
-        } else {
-          // Spawn a tadpole (default)
-          const spawnDistance = tad.radius + TADPOLE_RADIUS;
-          newCreature = {
-            id: `${myId}_${Date.now()}`,
-            x: tad.x + Math.cos(popAngle) * spawnDistance,
-            y: tad.y + Math.sin(popAngle) * spawnDistance,
-            vx: Math.cos(popAngle) * popSpeed,
-            vy: Math.sin(popAngle) * popSpeed,
-            renderX: tad.x + Math.cos(popAngle) * spawnDistance,
-            renderY: tad.y + Math.sin(popAngle) * spawnDistance,
-            color: '#FFFFFF',
-            radius: TADPOLE_RADIUS,
-            score: 0,
-            name: tad.name,
-            health: MAX_HEALTH,
-            lastHit: 0,
-            lastAttack: 0,
-            type: 'tadpole',
-            food: 0,
-            birthTime: Date.now(),
-            birthDuration: 800
-          };
-          initializeTadpole(newCreature);
-          console.log('Hibernation complete! New tadpole spawned.');
-        }
-
-        myTadpoles.push(newCreature);
-        syncCreaturesToServer(); // Immediately sync new creature
-
-        // Cell recoil in opposite direction
-        tad.vx = -Math.cos(popAngle) * 3;
-        tad.vy = -Math.sin(popAngle) * 3;
-
-        // Mark cell as just gave birth for visual effect
-        tad.birthBurstTime = Date.now();
-
-        // End hibernation
-        tad.isHibernating = false;
-        tad.hibernationStartTime = null;
-
-        // Hide hibernation menu if open
-        hideHibernationMenu();
-
-        // Reset offspring type selection to default
-        selectedOffspringType = 'tadpole';
-
-        // Update UI to reset hibernate button
-        updateSelectionCount();
-      }
+    if (tad.isHibernating) {
+      tad.vx = tad.vy = 0;
+      if (Date.now() - tad.hibernationStartTime >= hibernationDuration(tad)) giveBirth(tad);
     }
+    if (tad.isSplitting) {
+      tad.vx *= 0.9;
+      tad.vy *= 0.9;
+      if (Date.now() - tad.splitStartTime >= Cells.SPLIT_TIME) finishSplit(tad);
+    }
+    if (tad.bornFrom) Cells.emerge(tad);
 
     // Check transformation completion
     if (tad.isTransforming && tad.transformationStartTime) {
@@ -5992,10 +4203,9 @@ function update(deltaTime = 1) {
         // Notify server of type change for NPC aggression logic
         socket.emit('updateType', { type: 'cell', radius: CELL_RADIUS });
 
-        // Clear tail and hairs completely - force fresh initialization
         tad.tail = null;
-        tad.hairs = null;
         tad.trail = null;
+        tad.grownAt = Date.now(); // For the flash of light
 
         // Ensure angle and wiggle offset are set for cell
         if (!tad.angle) {
@@ -6017,67 +4227,21 @@ function update(deltaTime = 1) {
       }
     }
 
-    // Handle bacteria transformation
-    if (tad.isTransformingToBacteria && tad.transformationStartTime) {
-      // Stop all movement while transforming
-      tad.vx *= 0.9;
-      tad.vy *= 0.9;
-
-      const elapsed = Date.now() - tad.transformationStartTime;
-      const progress = Math.min(elapsed / BACTERIA_TRANSFORMATION_DURATION, 1);
-
-      // Gradually change radius to bacteria size
-      const startRadius = tad.baseRadius || TADPOLE_RADIUS;
-      tad.radius = startRadius + (BACTERIA_RADIUS - startRadius) * progress;
-
-      if (elapsed >= BACTERIA_TRANSFORMATION_DURATION) {
-        // Complete the transformation
-        tad.type = 'bacteria';
-        tad.radius = BACTERIA_RADIUS;
-        tad.color = '#7fbf7f'; // Light green hue
-
-        // Notify server of type change
-        socket.emit('updateType', { type: 'bacteria', radius: BACTERIA_RADIUS });
-
-        // Clear tail and reinitialize
-        tad.tail = null;
-        tad.hairs = null;
-        tad.trail = null;
-
-        // Generate blob shape
-        tad.blobShape = generateBlobShape();
-
-        // Set health for bacteria
-        tad.maxHealth = BACTERIA_MAX_HEALTH;
-        tad.health = BACTERIA_MAX_HEALTH;
-
-        // End transformation
-        tad.isTransformingToBacteria = false;
-        tad.transformationStartTime = null;
-        tad.baseRadius = null;
-
-        // Update UI
-        updateSelectionCount();
-
-        console.log('Transformation complete! Now a bacteria.');
-      }
-    }
-
     // Check death (unless invincibility mode is enabled)
-    if (tad.health <= 0 && !invincibilityMode) {
+    if (tad.health <= 0 && !invincibilityMode && !trySecondWind(tad)) {
       handleDeath(tad);
     }
 
     // Only update tail for tadpoles, not cells
-    if (tad.type === 'tadpole') {
+    if (tad.type === 'tadpole' && !bodyOf(tad)) {
       updateTail(tad, time);
     }
     // Update cell tail for cells with speed upgrade level 2+
-    if (tad.type === 'cell' && tad.hasCellTail) {
+    if (tad.type === 'cell' && tad.hasCellTail && !bodyOf(tad)) {
       updateCellTail(tad, time);
     }
     // Update angle for cells WITHOUT hasCellTail (so they still face movement direction)
-    if (tad.type === 'cell' && !tad.hasCellTail) {
+    if (tad.type === 'cell' && !tad.hasCellTail && !bodyOf(tad)) {
       const vx = tad.vx || 0;
       const vy = tad.vy || 0;
       const speed = Math.sqrt(vx * vx + vy * vy);
@@ -6096,6 +4260,11 @@ function update(deltaTime = 1) {
     }
   }
 
+  if (!isSecondaryWindow) {
+    updateBodies();
+    blockBySolidCells();
+  }
+
   // Update camera to follow selected tadpole or main tadpole
   if (myTadpoles.length > 0) {
     let cameraTarget = myTadpoles[0];
@@ -6109,8 +4278,9 @@ function update(deltaTime = 1) {
       }
     }
 
-    camera.targetX = cameraTarget.x;
-    camera.targetY = cameraTarget.y;
+    const watched = centreOf(cameraTarget);
+    camera.targetX = watched.x;
+    camera.targetY = watched.y;
     camera.x += (camera.targetX - camera.x) * CAMERA_SMOOTHING;
     camera.y += (camera.targetY - camera.y) * CAMERA_SMOOTHING;
   }
@@ -6164,21 +4334,27 @@ function update(deltaTime = 1) {
           vx: tad.vx,
           vy: tad.vy,
           angle: tad.angle || 0,
+          act: Cells.report(tad), // Dividing, sleeping...: they see it too
           health: tad.health,
           maxHealth: tad.maxHealth,
           food: tad.food,
-          nucleotides: tad.nucleotides,
           type: tad.type,
           radius: tad.radius,
           hasProtector: tad.hasProtector,
           hasSword: tad.hasSword,
           hasCellTail: tad.hasCellTail,
-          bubbleShieldActive: tad.bubbleShieldActive,
+          job: tad.job || null,
+          atp: tad.atp || 0,
           canHibernate: tad.canHibernate,
           isFarming: tad.isFarming,
           // Tadpole upgrades
           healthLevel: tad.healthLevel || 0,
           strengthLevel: tad.strengthLevel || 0,
+          perks: tad.perks || [],
+          body: tad.body || null,
+          lines: tad.lines || [],
+          group: tad.group || null,
+          items: tad.items || {},
           capacityLevel: tad.capacityLevel || 0,
           maxHealthBonus: tad.maxHealthBonus || 0,
           strengthBonus: tad.strengthBonus || 0,
@@ -6201,15 +4377,18 @@ function update(deltaTime = 1) {
           health: primaryTad.health,
           maxHealth: primaryTad.maxHealth,
           food: primaryTad.food,
-          nucleotides: primaryTad.nucleotides,
           type: primaryTad.type,
           radius: primaryTad.radius,
           hasProtector: primaryTad.hasProtector,
           hasSword: primaryTad.hasSword,
-          bubbleShieldActive: primaryTad.bubbleShieldActive,
           // Tadpole upgrades
           healthLevel: primaryTad.healthLevel || 0,
           strengthLevel: primaryTad.strengthLevel || 0,
+          perks: primaryTad.perks || [],
+          body: primaryTad.body || null,
+          lines: primaryTad.lines || [],
+          group: primaryTad.group || null,
+          items: primaryTad.items || {},
           capacityLevel: primaryTad.capacityLevel || 0,
           maxHealthBonus: primaryTad.maxHealthBonus || 0,
           strengthBonus: primaryTad.strengthBonus || 0,
@@ -6221,6 +4400,8 @@ function update(deltaTime = 1) {
           cellSpeedBonus: primaryTad.cellSpeedBonus || 0,
           cellStrengthBonus: primaryTad.cellStrengthBonus || 0,
           hasCellTail: primaryTad.hasCellTail || false,
+          job: primaryTad.job || null,
+          atp: primaryTad.atp || 0,
           canHibernate: primaryTad.canHibernate || false,
           creatures: creatures
         });
@@ -6241,9 +4422,6 @@ function update(deltaTime = 1) {
       update.lastExploredSync = Date.now();
     }
   }
-
-  // Clean up expired death effects
-  deathEffects = deathEffects.filter(effect => now - effect.startTime < effect.duration);
 }
 
 // Visual interpolation - runs once per render frame (not per physics step)
@@ -6289,19 +4467,13 @@ function interpolateVisuals() {
 }
 
 function handleDeath(entity) {
-  // Create death splat effect
-  deathEffects.push({
-    x: entity.x,
-    y: entity.y,
-    radius: entity.radius,
-    startTime: Date.now(),
-    duration: 2000 // 2 seconds - slowly vanishes
-  });
+  Dust.die(entity.x, entity.y, entity.radius, entity, myTadpoles.includes(entity), false);
 
   // Only emit spawnDeathFood for player creature deaths
   // NPC deaths are handled server-side in handleNPCDeath - don't spawn duplicate food
   const isPlayerCreature = myTadpoles.includes(entity);
   if (isPlayerCreature) {
+    dropAllItems(entity);
     socket.emit('spawnDeathFood', {
       x: entity.x,
       y: entity.y,
@@ -6390,7 +4562,7 @@ function spawnDamageText(x, y, damage, customText = null) {
     x: x,
     y: y,
     damage: Math.round(damage),
-    customText: customText, // For "Shielded!" etc.
+    customText: customText, // Shown instead of the damage
     startTime: Date.now(),
     duration: 1000 // 1 second
   });
@@ -6413,7 +4585,8 @@ function drawDamageTexts() {
 
     // Draw damage text
     ctx.save();
-    ctx.font = 'bold 12px sans-serif';
+    ctx.font = `700 13px ${LOOK_FONT}`;
+    ctx.lineJoin = 'round';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
@@ -6422,14 +4595,14 @@ function drawDamageTexts() {
     let fillColor;
     if (text.customText) {
       displayText = text.customText;
-      fillColor = `rgba(100, 200, 255, ${opacity})`; // Blue for shield/special
+      fillColor = displayText.startsWith('CRIT') ? `rgba(255, 200, 60, ${opacity})` : `rgba(100, 200, 255, ${opacity})`; // Blue for special
     } else {
       displayText = `-${text.damage}`;
-      fillColor = `rgba(255, 50, 50, ${opacity})`; // Red for damage
+      fillColor = `rgba(255, 120, 110, ${opacity})`; // Red for damage
     }
 
-    ctx.strokeStyle = `rgba(0, 0, 0, ${opacity})`;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = `rgba(3, 12, 22, ${opacity * 0.6})`;
+    ctx.lineWidth = 3;
     ctx.fillStyle = fillColor;
 
     ctx.strokeText(displayText, text.x, text.y + offsetY);
@@ -6443,99 +4616,30 @@ function drawDamageTexts() {
 
 // Render loop
 function render() {
+  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0); // Before save(): what comes after restore() needs it too
   ctx.save();
+  ctx.clearRect(0, 0, view.width, view.height);
+  if (!Sea.draw()) {
+    drawWater();
+    drawPlainRock();
+  }
 
-  // Clear canvas
-  const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  gradient.addColorStop(0, '#0a0e1a');
-  gradient.addColorStop(1, '#050810');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  const offsetX = canvas.width / 2 - camera.x;
-  const offsetY = canvas.height / 2 - camera.y;
+  const offsetX = view.width / 2 - camera.x;
+  const offsetY = view.height / 2 - camera.y;
   ctx.translate(offsetX, offsetY);
 
-  // Draw grid with global wave/ripple simulation
-  const gridSize = 100;
   const time = Date.now() / 1000;
 
-  const startX = Math.floor((camera.x - canvas.width / 2) / gridSize) * gridSize;
-  const endX = Math.ceil((camera.x + canvas.width / 2) / gridSize) * gridSize;
-  const startY = Math.floor((camera.y - canvas.height / 2) / gridSize) * gridSize;
-  const endY = Math.ceil((camera.y + canvas.height / 2) / gridSize) * gridSize;
-
-  ctx.strokeStyle = 'rgba(100, 150, 200, 0.15)';
-  ctx.lineWidth = 1;
-
-  // Vertical lines with global wave
-  for (let x = startX; x <= endX; x += gridSize) {
-    ctx.beginPath();
-    for (let y = startY; y <= endY; y += 10) {
-      const wave = getWaveOffset(x, y, time);
-      if (y === startY) {
-        ctx.moveTo(x + wave.x, y + wave.y);
-      } else {
-        ctx.lineTo(x + wave.x, y + wave.y);
-      }
-    }
-    ctx.stroke();
-  }
-
-  // Horizontal lines with global wave
-  for (let y = startY; y <= endY; y += gridSize) {
-    ctx.beginPath();
-    for (let x = startX; x <= endX; x += 10) {
-      const wave = getWaveOffset(x, y, time);
-      if (x === startX) {
-        ctx.moveTo(x + wave.x, y + wave.y);
-      } else {
-        ctx.lineTo(x + wave.x, y + wave.y);
-      }
-    }
-    ctx.stroke();
-  }
-
-  // Draw coordinate labels at major gridlines with wave effect
-  ctx.fillStyle = 'rgba(150, 180, 220, 0.6)';
-  ctx.font = '12px monospace';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-
-  const majorGridSize = 500;
-  const labelStartX = Math.floor(startX / majorGridSize) * majorGridSize;
-  const labelEndX = Math.ceil(endX / majorGridSize) * majorGridSize;
-  const labelStartY = Math.floor(startY / majorGridSize) * majorGridSize;
-  const labelEndY = Math.ceil(endY / majorGridSize) * majorGridSize;
-
-  for (let x = labelStartX; x <= labelEndX; x += majorGridSize) {
-    for (let y = labelStartY; y <= labelEndY; y += majorGridSize) {
-      if (x !== 0 || y !== 0) {
-        // Apply wave to labels
-        const wave = getWaveOffset(x, y, time);
-        ctx.fillText(`(${x}, ${y})`, x + 5 + wave.x * 0.5, y + 5 + wave.y * 0.5);
-      }
-    }
-  }
-
-  // Draw origin marker with wave
-  const originWave = getWaveOffset(0, 0, time);
-  ctx.strokeStyle = 'rgba(150, 180, 220, 0.6)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(originWave.x, originWave.y, 15, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(150, 180, 220, 0.7)';
-  ctx.fillText('(0, 0)', 20 + originWave.x, 5 + originWave.y);
+  drawLandmarks();
 
   // Draw ambient particles (before food, as background elements)
   particles.forEach(particle => {
     // Only render particles in view
     const viewPadding = 100;
-    if (particle.x < camera.x - canvas.width / 2 - viewPadding ||
-        particle.x > camera.x + canvas.width / 2 + viewPadding ||
-        particle.y < camera.y - canvas.height / 2 - viewPadding ||
-        particle.y > camera.y + canvas.height / 2 + viewPadding) {
+    if (particle.x < camera.x - view.width / 2 - viewPadding ||
+        particle.x > camera.x + view.width / 2 + viewPadding ||
+        particle.y < camera.y - view.height / 2 - viewPadding ||
+        particle.y > camera.y + view.height / 2 + viewPadding) {
       return;
     }
 
@@ -6570,67 +4674,29 @@ function render() {
       }
     }
 
-    const isNucleotide = foodItem.type === 'nucleotide';
+    // Plankton from vents shrinks and fades through the second half of its life
+    const fresh = foodItem.goneAt ? Math.max(0, Math.min(1, (foodItem.goneAt - Date.now()) / (foodItem.ttl / 2))) : 1;
+    ctx.globalAlpha = 0.25 + 0.75 * fresh;
 
-    // Nucleotide has a subtle pulse effect
-    let pulseScale = 1;
-    if (isNucleotide) {
-      pulseScale = 1 + Math.sin(Date.now() / 200) * 0.1;
-    }
-
-    const drawRadius = foodItem.radius * scale * pulseScale;
+    const drawRadius = foodItem.radius * scale * (0.5 + 0.5 * fresh);
 
     // Spawn glow effect
     if (glowAlpha > 0) {
       ctx.beginPath();
       ctx.arc(foodItem.x, foodItem.y, drawRadius * 2.5, 0, Math.PI * 2);
-      const spawnGlowColor = isNucleotide
-        ? `rgba(100, 200, 255, ${glowAlpha * 0.5})`
-        : `rgba(200, 255, 200, ${glowAlpha * 0.4})`;
-      ctx.fillStyle = spawnGlowColor;
+      ctx.fillStyle = `rgba(200, 255, 200, ${glowAlpha * 0.4})`;
       ctx.fill();
     }
 
-    // Outer glow - nucleotide has blue glow, food has white
-    ctx.beginPath();
-    if (isNucleotide) {
-      // Larger, more prominent glow for nucleotide
-      ctx.arc(foodItem.x, foodItem.y, drawRadius + 5, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(100, 180, 255, 0.4)';
-    } else {
-      ctx.arc(foodItem.x, foodItem.y, drawRadius + 3, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-    }
-    ctx.fill();
-
-    // Main food circle
-    ctx.beginPath();
-    ctx.arc(foodItem.x, foodItem.y, drawRadius, 0, Math.PI * 2);
-    if (isNucleotide) {
-      // Blue/cyan gradient for nucleotide
-      const gradient = ctx.createRadialGradient(
-        foodItem.x, foodItem.y, 0,
-        foodItem.x, foodItem.y, drawRadius
-      );
-      gradient.addColorStop(0, '#E0FFFF'); // Light cyan center
-      gradient.addColorStop(0.6, '#00BFFF'); // Deep sky blue
-      gradient.addColorStop(1, '#1E90FF'); // Dodger blue edge
-      ctx.fillStyle = gradient;
-    } else {
-      // White for food
-      ctx.fillStyle = '#FFFFFF';
-    }
-    ctx.fill();
+    drawPlankton(foodItem, foodItem.x, foodItem.y, drawRadius);
 
     // Cursor around food if targeting
     if (moveTarget && moveTarget.isFoodTarget && moveTarget.foodId === foodItem.id) {
-      ctx.beginPath();
-      ctx.arc(foodItem.x, foodItem.y, drawRadius + 8, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(255, 255, 0, 0.8)'; // Consistent yellow
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      drawTargetRing(foodItem.x, foodItem.y, drawRadius + 8, '255, 213, 74');
     }
   });
+
+  ctx.globalAlpha = 1;
 
   // Draw vanishing food with suck-in animation
   const vanishDuration = 250; // Faster for suck-in effect
@@ -6651,9 +4717,13 @@ function render() {
     let drawY = foodItem.y;
     if (foodItem.targetX !== undefined && foodItem.startX !== undefined) {
       // Ease-in curve for accelerating suck effect
-      const easeProgress = progress * progress * progress; // Cubic ease-in
-      drawX = foodItem.startX + (foodItem.targetX - foodItem.startX) * easeProgress;
-      drawY = foodItem.startY + (foodItem.targetY - foodItem.startY) * easeProgress;
+      // Food already being pulled in keeps moving instead of stopping first
+      const moving = Math.min(1, Math.hypot(foodItem.pullX || 0, foodItem.pullY || 0) / 2);
+      const easeProgress = moving * progress + (1 - moving) * progress * progress * progress;
+      // Follow the creature: it has moved on since
+      const targetX = foodItem.target?.renderX ?? foodItem.targetX, targetY = foodItem.target?.renderY ?? foodItem.targetY;
+      drawX = foodItem.startX + (targetX - foodItem.startX) * easeProgress;
+      drawY = foodItem.startY + (targetY - foodItem.startY) * easeProgress;
     }
 
     // Shrink as it gets sucked in
@@ -6661,59 +4731,12 @@ function render() {
     const alpha = 1 - progress * progress; // Fade out with ease
     const drawRadius = foodItem.radius * scale;
 
-    // Vanish glow effect (trails behind as it moves)
-    const glowAlpha = alpha * 0.4;
-    if (glowAlpha > 0.05) {
-      ctx.beginPath();
-      ctx.arc(drawX, drawY, drawRadius * 2.5, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(200, 255, 200, ${glowAlpha * 0.4})`;
-      ctx.fill();
-    }
-
-    // Outer glow
-    ctx.beginPath();
-    ctx.arc(drawX, drawY, drawRadius + 3, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.3})`;
-    ctx.fill();
-
-    // Main food circle
-    ctx.beginPath();
-    ctx.arc(drawX, drawY, drawRadius, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
-    ctx.fill();
+    drawPlankton(foodItem, drawX, drawY, drawRadius, alpha);
   }
 
-  // Draw death splat effects
-  const currentTime = Date.now();
-  deathEffects.forEach(effect => {
-    const elapsed = currentTime - effect.startTime;
-    const progress = elapsed / effect.duration;
-    const alpha = 1 - progress; // Fade out
-
-    // Dark red splat that expands and fades
-    const splatRadius = effect.radius * (1 + progress * 0.5);
-
-    ctx.beginPath();
-    ctx.arc(effect.x, effect.y, splatRadius, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(139, 0, 0, ${alpha * 0.7})`; // Dark red
-    ctx.fill();
-
-    // Add some splatter particles
-    for (let i = 0; i < 8; i++) {
-      const angle = (Math.PI * 2 / 8) * i;
-      const dist = splatRadius * 0.7;
-      const px = effect.x + Math.cos(angle) * dist;
-      const py = effect.y + Math.sin(angle) * dist;
-      const particleSize = effect.radius * 0.2;
-
-      ctx.beginPath();
-      ctx.arc(px, py, particleSize * (1 - progress * 0.5), 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(139, 0, 0, ${alpha * 0.5})`;
-      ctx.fill();
-    }
-  });
-
   // Draw NPCs
+  poseBodies(Object.values(npcs));
+  Cells.drawSkins(Object.values(npcs));
   Object.values(npcs).forEach(npc => {
     // Update cell tail for NPCs that have Motor Tail upgrade
     if (npc.type === 'cell' && npc.hasCellTail) {
@@ -6731,7 +4754,7 @@ function render() {
         player._creatureRenderCache = {};
       }
 
-      player.creatures.forEach((creature, index) => {
+      const shown = player.creatures.map((creature, index) => {
         const creatureId = creature.id || `creature_${index}`;
 
         // Get or create cached render data for this creature
@@ -6749,15 +4772,9 @@ function render() {
             angle: creature.angle || 0,
             // Cache visual properties so they don't regenerate every frame
             wiggleOffset: Math.random() * Math.PI * 2,
-            hairs: null, // Will be generated once in drawCell and cached here
-            blobShape: null, // For bacteria
-            organelles: null, // For bacteria interior dots
             cellTail: null, // For cells with Motor Tail
             tail: null, // For tadpoles
-            trail: null, // Trail for tadpoles (needed by updateTail)
-            // Prevent upgrade-based regeneration checks from triggering
-            lastUpgradeLevel: 0,
-            hairDensityBonus: 0
+            trail: null // Trail for tadpoles (needed by updateTail)
           };
           player._creatureRenderCache[creatureId] = cached;
         }
@@ -6777,11 +4794,11 @@ function render() {
         cached.renderX += (cached.x - cached.renderX) * renderFactor;
         cached.renderY += (cached.y - cached.renderY) * renderFactor;
 
-        // Estimate velocity from position change (for tail animation)
+        // Estimate velocity per frame from position change (for tail animation)
         // Use smooth interpolation to avoid jerky velocity changes
         const velFactor = 0.3;
-        const newVx = (cached.x - prevX) * (1000 / Math.max(renderDeltaTime, 1));
-        const newVy = (cached.y - prevY) * (1000 / Math.max(renderDeltaTime, 1));
+        const newVx = (cached.x - prevX) * (1000 / 60 / Math.max(renderDeltaTime, 1));
+        const newVy = (cached.y - prevY) * (1000 / 60 / Math.max(renderDeltaTime, 1));
         cached.vx += (newVx - cached.vx) * velFactor;
         cached.vy += (newVy - cached.vy) * velFactor;
 
@@ -6789,7 +4806,7 @@ function render() {
         let angleDiff = (creature.angle || 0) - cached.angle;
         while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
         while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-        cached.angle += angleDiff * angleFactor;
+        cached.angle += Math.max(-0.15, Math.min(0.15, angleDiff * angleFactor));
 
         // Create a renderable creature object with all needed properties
         const renderCreature = {
@@ -6811,16 +4828,17 @@ function render() {
           lastAttack: 0,
           // Use cached visual properties to prevent regeneration every frame
           wiggleOffset: cached.wiggleOffset,
-          hairs: cached.hairs,
-          blobShape: cached.blobShape,
-          organelles: cached.organelles,
           cellTail: cached.cellTail,
           tail: cached.tail,
-          trail: cached.trail, // Trail for tadpoles (needed by updateTail)
-          lastUpgradeLevel: cached.lastUpgradeLevel,
-          hairDensityBonus: cached.hairDensityBonus
+          trail: cached.trail // Trail for tadpoles (needed by updateTail)
         };
 
+        return { creature, cached, renderCreature };
+      });
+      poseBodies(shown.map(s => s.renderCreature));
+      Cells.drawSkins(shown.map(s => s.renderCreature));
+
+      shown.forEach(({ creature, cached, renderCreature }) => {
         // Update tail animation EVERY FRAME for remote creatures
         // This makes tails move naturally instead of being frozen
         if (creature.type === 'tadpole') {
@@ -6843,17 +4861,6 @@ function render() {
         drawEntity(renderCreature, false, false);
 
         // Store any newly generated visual properties back to cache
-        if (renderCreature.hairs && !cached.hairs) {
-          cached.hairs = renderCreature.hairs;
-          cached.lastUpgradeLevel = renderCreature.lastUpgradeLevel || 0;
-          cached.hairDensityBonus = renderCreature.hairDensityBonus || 0;
-        }
-        if (renderCreature.blobShape && !cached.blobShape) {
-          cached.blobShape = renderCreature.blobShape;
-        }
-        if (renderCreature.organelles && !cached.organelles) {
-          cached.organelles = renderCreature.organelles;
-        }
         if (renderCreature.cellTail && !cached.cellTail) {
           cached.cellTail = renderCreature.cellTail;
         }
@@ -6876,11 +4883,13 @@ function render() {
   });
 
   // Draw own tadpoles
+  if (isSecondaryWindow) poseBodies(myTadpoles);
+  Cells.drawSkins(myTadpoles);
   myTadpoles.forEach(tad => {
     const isSelected = selectedTadpoles.has(tad.id);
     drawEntity(tad, true, false, isSelected);
 
-    // Highlight when in support selection mode
+    // Highlight while choosing who joins a group
     if (waitingForSupportTarget) {
       const x = tad.renderX || tad.x;
       const y = tad.renderY || tad.y;
@@ -6916,52 +4925,22 @@ function render() {
     }
   });
 
-  // Cursor around attack target
-  if (attackTarget) {
-    ctx.beginPath();
-    ctx.arc(attackTarget.x, attackTarget.y, attackTarget.radius + 10, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(255, 0, 0, 0.8)';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-  }
+  // Over all of them, so no rim or neighbour hides which ones are selected
+  myTadpoles.forEach(tad => { if (tad.type === 'cell' && selectedTadpoles.has(tad.id)) Cells.outline(tad); });
+
+  // Cursor around attack target, and fainter around the others of its pack that are being fought
+  const markFoe = (foe) => drawTargetRing(foe.renderX ?? foe.x, foe.renderY ?? foe.y, foe.radius + 10, '255, 105, 105');
+  if (attackTarget) markFoe(attackTarget);
+  ctx.globalAlpha = 0.45;
+  otherFoes().forEach(markFoe);
+  ctx.globalAlpha = 1;
 
   // Cursor at move target location (not food target, that's drawn with food)
   if (moveTarget && !moveTarget.isFoodTarget) {
-    const cursorSize = 8;
-    const cursorGap = 3;
-
-    // Draw 4 corner brackets
-    ctx.strokeStyle = 'rgba(100, 255, 100, 0.8)';
-    ctx.lineWidth = 2;
-
-    // Top-left
-    ctx.beginPath();
-    ctx.moveTo(moveTarget.x - cursorSize, moveTarget.y - cursorSize - cursorGap);
-    ctx.lineTo(moveTarget.x - cursorSize, moveTarget.y - cursorSize);
-    ctx.lineTo(moveTarget.x - cursorSize - cursorGap, moveTarget.y - cursorSize);
-    ctx.stroke();
-
-    // Top-right
-    ctx.beginPath();
-    ctx.moveTo(moveTarget.x + cursorSize, moveTarget.y - cursorSize - cursorGap);
-    ctx.lineTo(moveTarget.x + cursorSize, moveTarget.y - cursorSize);
-    ctx.lineTo(moveTarget.x + cursorSize + cursorGap, moveTarget.y - cursorSize);
-    ctx.stroke();
-
-    // Bottom-left
-    ctx.beginPath();
-    ctx.moveTo(moveTarget.x - cursorSize, moveTarget.y + cursorSize + cursorGap);
-    ctx.lineTo(moveTarget.x - cursorSize, moveTarget.y + cursorSize);
-    ctx.lineTo(moveTarget.x - cursorSize - cursorGap, moveTarget.y + cursorSize);
-    ctx.stroke();
-
-    // Bottom-right
-    ctx.beginPath();
-    ctx.moveTo(moveTarget.x + cursorSize, moveTarget.y + cursorSize + cursorGap);
-    ctx.lineTo(moveTarget.x + cursorSize, moveTarget.y + cursorSize);
-    ctx.lineTo(moveTarget.x + cursorSize + cursorGap, moveTarget.y + cursorSize);
-    ctx.stroke();
+    drawMoveMarker(moveTarget.x, moveTarget.y);
   }
+
+  drawExpansionWorld();
 
   // Draw damage texts
   drawDamageTexts();
@@ -6969,7 +4948,10 @@ function render() {
   ctx.restore();
 
   // Draw soft vignette effect (screen-space overlay)
-  drawVignette();
+  drawDarkness();
+  if (!Sea.on) drawVignette();
+  drawCreatureArrows();
+  updateHibernationMenu();
 
   // Draw minimap or full map
   if (myTadpoles.length > 0) {
@@ -6983,8 +4965,8 @@ function render() {
 
 function drawVignette() {
   // Create radial gradient from center (transparent) to edges (dark)
-  const centerX = canvas.width / 2;
-  const centerY = canvas.height / 2;
+  const centerX = view.width / 2;
+  const centerY = view.height / 2;
   // Use the diagonal distance to ensure vignette covers corners
   const radius = Math.sqrt(centerX * centerX + centerY * centerY);
 
@@ -6997,7 +4979,7 @@ function drawVignette() {
   vignette.addColorStop(1, 'rgba(0, 0, 0, 0.84)');
 
   ctx.fillStyle = vignette;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillRect(0, 0, view.width, view.height);
 }
 
 function drawEntity(entity, isMe, isNPC, isSelected = false) {
@@ -7027,6 +5009,8 @@ function drawEntity(entity, isMe, isNPC, isSelected = false) {
     }
   }
 
+  drawShade(entity, x, y);
+
   // Draw spawn glow effect
   if (spawnGlowAlpha > 0) {
     ctx.beginPath();
@@ -7051,10 +5035,14 @@ function drawEntity(entity, isMe, isNPC, isSelected = false) {
     initializeTadpole(entity);
   }
 
-  if (entity.type === 'cell') {
-    drawCell(entity, isMe, isSelected);
+  if (entity.variant === 'dickinsonia') {
+    drawDickinsonia(entity, x, y);
+  } else if (entity.variant === 'phage' || entity.variant === 'sentinel') {
+    drawGuard(entity, x, y);
+  } else if (entity.type === 'cell') {
+    Cells.draw(entity, isMe, isNPC);
   } else if (entity.type === 'bacteria') {
-    drawBacteria(entity, isMe, isSelected);
+    Cells.drawBacterium(entity, isMe, isSelected);
   } else {
     drawTadpole(entity, isMe, isNPC, isSelected);
   }
@@ -7067,21 +5055,19 @@ function drawEntity(entity, isMe, isNPC, isSelected = false) {
   // Draw health bar if damaged
   const maxHealth = entity.maxHealth || (isNPC ? NPC_MAX_HEALTH : MAX_HEALTH);
   if (entity.health < maxHealth) {
-    const barWidth = entity.radius * 2;
-    const barHeight = 4;
-    const barY = isNPC ? (y - entity.radius - 12) : (y + entity.radius + 8);
-
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-    ctx.fillRect(x - barWidth / 2, barY, barWidth, barHeight);
-
-    ctx.fillStyle = entity.health > maxHealth * 0.3 ? '#28a745' : '#dc3545';
-    ctx.fillRect(x - barWidth / 2, barY, barWidth * (entity.health / maxHealth), barHeight);
+    const share = entity.health / maxHealth;
+    drawBar(x, isNPC ? (y - entity.radius - 12) : (y + entity.radius + 8), Math.max(22, entity.radius * 2), share, healthRgb(share));
   }
 }
 
 function drawTadpole(entity, isMe, isNPC, isSelected) {
   const x = entity.renderX || entity.x;
   const y = entity.renderY || entity.y;
+  if (entity.isTransforming || entity.act?.[0] === 'turn') {
+    const act = Cells.actOf(entity);
+    if (act?.kind === 'turn') return Cells.drawTurning(entity, act.p, isMe, isSelected);
+  }
+  if (entity.bornFrom) Cells.newborn(entity, x, y);
 
   // Calculate upgrade visual effects
   const healthLvl = entity.healthLevel || 0;
@@ -7097,268 +5083,8 @@ function drawTadpole(entity, isMe, isNPC, isSelected) {
   // Strength visual: color saturation boost
   const strengthColorBoost = strengthLvl * 0.08; // More vibrant color
 
-  // Birth animation - dramatic pop-out effect
-  let birthScale = 1;
-  let birthGlow = 0;
-  let birthActive = false;
-  if (entity.birthTime && entity.birthDuration) {
-    const timeSinceBirth = Date.now() - entity.birthTime;
-    if (timeSinceBirth < entity.birthDuration) {
-      birthActive = true;
-      const progress = timeSinceBirth / entity.birthDuration;
-
-      // Pop effect: start at 0, overshoot to 1.3, settle to 1
-      if (progress < 0.3) {
-        // Quick expand phase (0 to 1.3)
-        birthScale = (progress / 0.3) * 1.3;
-      } else {
-        // Settle phase (1.3 back to 1 with elastic ease)
-        const settleProgress = (progress - 0.3) / 0.7;
-        const elasticEase = 1 + Math.sin(settleProgress * Math.PI) * 0.3 * (1 - settleProgress);
-        birthScale = elasticEase;
-      }
-
-      // Intense glow at start, fades quickly
-      birthGlow = Math.pow(1 - progress, 2) * 1.2;
-    } else {
-      // Birth animation complete, clean up
-      entity.birthTime = null;
-      entity.birthDuration = null;
-    }
-  }
-
-  // Apply birth effects if active
-  if (birthActive) {
-    ctx.save();
-    ctx.translate(x, y);
-
-    // Draw birth glow - expanding rings
-    if (birthGlow > 0) {
-      // Outer expanding ring
-      const ringRadius = entity.radius * (2 + (1 - birthGlow) * 3);
-      ctx.strokeStyle = `rgba(100, 200, 255, ${birthGlow * 0.5})`;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Inner glow
-      const glowGradient = ctx.createRadialGradient(0, 0, 0, 0, 0, entity.radius * 3);
-      glowGradient.addColorStop(0, `rgba(255, 255, 255, ${birthGlow * 0.6})`);
-      glowGradient.addColorStop(0.5, `rgba(100, 200, 255, ${birthGlow * 0.3})`);
-      glowGradient.addColorStop(1, 'rgba(100, 200, 255, 0)');
-      ctx.fillStyle = glowGradient;
-      ctx.beginPath();
-      ctx.arc(0, 0, entity.radius * 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.scale(birthScale, birthScale);
-    ctx.translate(-x, -y);
-  }
-
-  // Prokaryosis animation - bacteria emerges from inside the cell
-  let prokaryosisScale = 1;
-  let prokaryosisGlow = 0;
-  let prokaryosisActive = false;
-  if (entity.prokaryosisTime && entity.prokaryosisDuration) {
-    const timeSinceProkaryosis = Date.now() - entity.prokaryosisTime;
-    if (timeSinceProkaryosis < entity.prokaryosisDuration) {
-      prokaryosisActive = true;
-      const progress = timeSinceProkaryosis / entity.prokaryosisDuration;
-
-      // Phase 1 (0-0.5): Grow inside the cell
-      // Phase 2 (0.5-0.8): Move outward through cell membrane
-      // Phase 3 (0.8-1.0): Pop out and settle
-      const parentX = entity.prokaryosisParentX;
-      const parentY = entity.prokaryosisParentY;
-      const angle = entity.prokaryosisAngle;
-      const parentRadius = entity.prokaryosisParentRadius;
-
-      if (progress < 0.5) {
-        // Growing phase - bacteria starts tiny and grows inside the cell
-        const growProgress = progress / 0.5;
-        prokaryosisScale = 0.2 + growProgress * 0.8; // 0.2 to 1.0
-
-        // Stay at parent cell center during growth
-        entity.x = parentX;
-        entity.y = parentY;
-        entity.renderX = parentX;
-        entity.renderY = parentY;
-        x = parentX;
-        y = parentY;
-      } else if (progress < 0.8) {
-        // Emergence phase - bacteria moves outward through cell membrane
-        prokaryosisScale = 1.0;
-        const emergeProgress = (progress - 0.5) / 0.3;
-
-        // Move from center to just outside the parent cell
-        const emergeDist = emergeProgress * (parentRadius + entity.radius + 5);
-        entity.x = parentX + Math.cos(angle) * emergeDist;
-        entity.y = parentY + Math.sin(angle) * emergeDist;
-        entity.renderX = entity.x;
-        entity.renderY = entity.y;
-        x = entity.renderX;
-        y = entity.renderY;
-      } else {
-        // Pop-out phase - overshoot and settle
-        const popProgress = (progress - 0.8) / 0.2;
-        const overshoot = Math.sin(popProgress * Math.PI) * 0.3;
-        prokaryosisScale = 1.0 + overshoot;
-
-        // Final position outside parent cell with elastic bounce
-        const finalDist = parentRadius + entity.radius + 5;
-        const bounceOffset = overshoot * entity.radius * 0.5;
-        entity.x = parentX + Math.cos(angle) * (finalDist + bounceOffset);
-        entity.y = parentY + Math.sin(angle) * (finalDist + bounceOffset);
-        entity.renderX = entity.x;
-        entity.renderY = entity.y;
-        x = entity.renderX;
-        y = entity.renderY;
-      }
-
-      // Green glow for prokaryosis (distinct from blue birth glow)
-      prokaryosisGlow = Math.pow(1 - progress, 1.5) * 0.8;
-    } else {
-      // Prokaryosis animation complete - give bacteria velocity and clean up
-      const angle = entity.prokaryosisAngle;
-      entity.vx = Math.cos(angle) * 2;
-      entity.vy = Math.sin(angle) * 2;
-      entity.prokaryosisTime = null;
-      entity.prokaryosisDuration = null;
-      entity.prokaryosisParentId = null;
-    }
-  }
-
-  // Apply prokaryosis effects if active
-  if (prokaryosisActive) {
-    ctx.save();
-    ctx.translate(x, y);
-
-    // Draw prokaryosis glow - green-tinted emergence effect
-    if (prokaryosisGlow > 0) {
-      // Membrane stretching effect
-      const stretchRadius = entity.radius * (1.5 + prokaryosisGlow);
-      ctx.strokeStyle = `rgba(100, 200, 100, ${prokaryosisGlow * 0.6})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, 0, stretchRadius, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Inner green glow
-      const glowGradient = ctx.createRadialGradient(0, 0, 0, 0, 0, entity.radius * 2);
-      glowGradient.addColorStop(0, `rgba(150, 255, 150, ${prokaryosisGlow * 0.5})`);
-      glowGradient.addColorStop(0.5, `rgba(100, 200, 100, ${prokaryosisGlow * 0.3})`);
-      glowGradient.addColorStop(1, 'rgba(100, 200, 100, 0)');
-      ctx.fillStyle = glowGradient;
-      ctx.beginPath();
-      ctx.arc(0, 0, entity.radius * 2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.scale(prokaryosisScale, prokaryosisScale);
-    ctx.translate(-x, -y);
-  }
-
-  // Transformation animation (tadpole to cell) - morphing effect
-  let transformProgress = 0;
-  let transformGlow = 0;
-  if (entity.isTransforming && entity.transformationStartTime) {
-    const elapsed = Date.now() - entity.transformationStartTime;
-    transformProgress = Math.min(elapsed / TRANSFORMATION_DURATION, 1);
-
-    // Growing glow that intensifies toward the end
-    transformGlow = 0.3 + transformProgress * 0.5;
-
-    // Draw transformation glow
-    ctx.save();
-    ctx.translate(x, y);
-
-    // Pulsing energy rings - more intense as transformation progresses
-    const ringCount = 3;
-    for (let i = 0; i < ringCount; i++) {
-      const ringPhase = (elapsed / 400 + i / ringCount) % 1;
-      const ringRadius = entity.radius * (1.2 + ringPhase * 1.5);
-      const ringAlpha = (1 - ringPhase) * transformGlow * 0.4;
-
-      ctx.strokeStyle = `rgba(100, 200, 255, ${ringAlpha})`; // Consistent blue
-      ctx.lineWidth = 2 + transformProgress * 2;
-      ctx.beginPath();
-      ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Particle burst effect during transformation
-    const particleCount = Math.floor(8 + transformProgress * 12);
-    for (let i = 0; i < particleCount; i++) {
-      const particleAngle = (elapsed / 1000 + i * Math.PI * 2 / particleCount) % (Math.PI * 2);
-      const particleDist = entity.radius * (0.8 + Math.sin(elapsed / 200 + i) * 0.3);
-      const px = Math.cos(particleAngle) * particleDist;
-      const py = Math.sin(particleAngle) * particleDist;
-      const particleSize = 2 + transformProgress * 2;
-
-      ctx.beginPath();
-      ctx.arc(px, py, particleSize, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(100, 200, 255, ${0.3 + transformProgress * 0.4})`; // Consistent blue
-      ctx.fill();
-    }
-
-    // Inner transformation glow
-    const glowGradient = ctx.createRadialGradient(0, 0, 0, 0, 0, entity.radius * 2);
-    glowGradient.addColorStop(0, `rgba(100, 200, 255, ${transformGlow * 0.5})`); // Consistent blue
-    glowGradient.addColorStop(0.5, `rgba(74, 95, 127, ${transformGlow * 0.3})`);
-    glowGradient.addColorStop(1, 'rgba(74, 95, 127, 0)');
-    ctx.fillStyle = glowGradient;
-    ctx.beginPath();
-    ctx.arc(0, 0, entity.radius * 2, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.restore();
-  }
-
-  // Draw tail (fade out during transformation)
-  const tailOpacity = entity.isTransforming ? Math.max(0, 1 - transformProgress * 2) : 1; // Tail fades in first half
-  if (entity.tail && entity.tail.length > 1 && tailOpacity > 0) {
-    // Draw yellow outline first if selected (and 2+ creatures)
-    if (isSelected && myTadpoles.length > 1) {
-      ctx.beginPath();
-      ctx.moveTo(entity.tail[0].x, entity.tail[0].y);
-
-      for (let i = 1; i < entity.tail.length - 1; i++) {
-        const xc = (entity.tail[i].x + entity.tail[i + 1].x) / 2;
-        const yc = (entity.tail[i].y + entity.tail[i + 1].y) / 2;
-        ctx.quadraticCurveTo(entity.tail[i].x, entity.tail[i].y, xc, yc);
-      }
-
-      ctx.strokeStyle = 'rgba(255, 255, 0, 1)'; // Solid yellow
-      ctx.lineWidth = entity.radius * 1.2 + 3; // Thin outline
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-    }
-
-    // Draw main tail
-    ctx.beginPath();
-    ctx.moveTo(entity.tail[0].x, entity.tail[0].y);
-
-    for (let i = 1; i < entity.tail.length - 1; i++) {
-      const xc = (entity.tail[i].x + entity.tail[i + 1].x) / 2;
-      const yc = (entity.tail[i].y + entity.tail[i + 1].y) / 2;
-      ctx.quadraticCurveTo(entity.tail[i].x, entity.tail[i].y, xc, yc);
-    }
-
-    const gradient = ctx.createLinearGradient(
-      entity.tail[0].x, entity.tail[0].y,
-      entity.tail[entity.tail.length - 1].x, entity.tail[entity.tail.length - 1].y
-    );
-    gradient.addColorStop(0, hexToRGBA(entity.color, tailOpacity));
-    gradient.addColorStop(1, hexToRGBA(entity.color, 0.8 * tailOpacity));
-
-    ctx.strokeStyle = gradient;
-    ctx.lineWidth = entity.radius * 1.2 * (entity.isTransforming ? (1 - transformProgress * 0.5) : 1);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.stroke();
+  if (entity.tail && entity.tail.length > 1) {
+    drawTaperedTail(entity.tail, { x, y }, entity.radius * 1.5, entity.color, 1, isSelected && myTadpoles.length > 1);
   }
 
   // Draw upgrade glow aura (before body)
@@ -7412,54 +5138,12 @@ function drawTadpole(entity, isMe, isNPC, isSelected) {
     ctx.rotate(-squishAngle);
   }
 
-  // Draw body - morphs from ellipse to hexagon during transformation
   ctx.beginPath();
-  if (entity.isTransforming && transformProgress > 0) {
-    // Morph from ellipse to hexagon
-    const morphProgress = transformProgress;
-    const points = 24; // Smooth interpolation
+  ctx.ellipse(0, 0, effectiveRadius * 1.2, effectiveRadius, 0, 0, Math.PI * 2);
 
-    for (let i = 0; i <= points; i++) {
-      const angle = (i / points) * Math.PI * 2;
-
-      // Ellipse point
-      const ellipseX = Math.cos(angle) * effectiveRadius * 1.2;
-      const ellipseY = Math.sin(angle) * effectiveRadius;
-
-      // Hexagon point (find nearest hex vertex position)
-      const hexAngle = Math.round(angle / (Math.PI / 3)) * (Math.PI / 3);
-      const hexRadius = effectiveRadius * (1 + morphProgress * 0.3); // Grow slightly
-      const hexX = Math.cos(hexAngle) * hexRadius;
-      const hexY = Math.sin(hexAngle) * hexRadius;
-
-      // Interpolate between ellipse and hexagon
-      const px = ellipseX + (hexX - ellipseX) * morphProgress;
-      const py = ellipseY + (hexY - ellipseY) * morphProgress;
-
-      if (i === 0) {
-        ctx.moveTo(px, py);
-      } else {
-        ctx.lineTo(px, py);
-      }
-    }
-    ctx.closePath();
-  } else {
-    ctx.ellipse(0, 0, effectiveRadius * 1.2, effectiveRadius, 0, 0, Math.PI * 2);
-  }
-
-  // Enhanced color for strength upgrades, morph color during transformation
+  // Enhanced color for strength upgrades
   let bodyColor = entity.color;
-  if (entity.isTransforming && transformProgress > 0) {
-    // Morph from tadpole color to cell color (#4a5f7f)
-    const r1 = parseInt(entity.color.slice(1, 3), 16);
-    const g1 = parseInt(entity.color.slice(3, 5), 16);
-    const b1 = parseInt(entity.color.slice(5, 7), 16);
-    const r2 = 74, g2 = 95, b2 = 127; // Cell color
-    const r = Math.round(r1 + (r2 - r1) * transformProgress);
-    const g = Math.round(g1 + (g2 - g1) * transformProgress);
-    const b = Math.round(b1 + (b2 - b1) * transformProgress);
-    bodyColor = `rgb(${r}, ${g}, ${b})`;
-  } else if (strengthLvl > 0 && isMe) {
+  if (strengthLvl > 0 && isMe) {
     // Parse hex color and boost saturation/brightness
     const r = parseInt(entity.color.slice(1, 3), 16);
     const g = parseInt(entity.color.slice(3, 5), 16);
@@ -7470,12 +5154,12 @@ function drawTadpole(entity, isMe, isNPC, isSelected) {
     const newB = Math.min(255, Math.round(b * boost));
     bodyColor = `rgb(${newR}, ${newG}, ${newB})`;
   }
-  ctx.fillStyle = bodyColor;
-  ctx.fill();
+  fillJelly(effectiveRadius, bodyColor, entity.angle);
+  if (isMe && myTadpoles.length > 1) strokeOwn(isSelected);
 
   // Draw food particles inside body
   const currentFood = entity.food || 0;
-  const foodCapacity = entity.type === 'cell' ? CELL_FOOD_CAPACITY : getFoodCapacity(entity);
+  const foodCapacity = getFoodCapacity(entity);
   if (currentFood > 0) {
     const foodRatio = currentFood / foodCapacity;
     const maxParticles = 8; // Max visible food particles
@@ -7494,1035 +5178,31 @@ function drawTadpole(entity, isMe, isNPC, isSelected) {
       // Constant particle size (doesn't scale with food amount)
       const particleSize = effectiveRadius * 0.07;
 
-      ctx.beginPath();
-      ctx.arc(px, py, particleSize, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-      ctx.fill();
+      drawMeal(px, py, particleSize);
     }
   }
 
-  // Border - yellow for selected (only when controlling multiple creatures), white for own unselected
-  if (isSelected && myTadpoles.length > 1) {
-    ctx.strokeStyle = 'rgba(255, 255, 0, 1)'; // Solid yellow for selected
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  } else if (isMe && myTadpoles.length > 1) {
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
-
-  // Eyes - fade out during transformation (cells don't have tadpole-style eyes)
-  const eyeOpacity = entity.isTransforming ? Math.max(0, 1 - transformProgress * 1.5) : 1;
-
-  if (eyeOpacity > 0) {
-    const eyeOffset = effectiveRadius * 0.4;
-    const eyeSize = effectiveRadius * 0.25; // Fixed size, no weird scaling
-
-    // Level 3+: Draw eye whites first for more detailed eyes
-    if (totalLvl >= 3 && isMe && !entity.isTransforming) {
-      ctx.beginPath();
-      ctx.arc(eyeOffset, -eyeOffset * 0.7, eyeSize * 1.3, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(255, 255, 255, ${0.9 * eyeOpacity})`;
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(eyeOffset, eyeOffset * 0.7, eyeSize * 1.3, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(255, 255, 255, ${0.9 * eyeOpacity})`;
-      ctx.fill();
-    }
-
-    // Main eye pupils
-    ctx.beginPath();
-    ctx.arc(eyeOffset, -eyeOffset * 0.7, eyeSize, 0, Math.PI * 2);
-    const eyeColor = totalLvl >= 5 && isMe ? `rgba(60, 0, 120, ${0.95 * eyeOpacity})` : `rgba(0, 0, 0, ${0.8 * eyeOpacity})`;
-    ctx.fillStyle = eyeColor;
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(eyeOffset, eyeOffset * 0.7, eyeSize, 0, Math.PI * 2);
-    ctx.fillStyle = eyeColor;
-    ctx.fill();
-
-    // Level 4+: Eye shine/glint
-    if (totalLvl >= 4 && isMe && !entity.isTransforming) {
-      const glintSize = eyeSize * 0.35;
-      ctx.beginPath();
-      ctx.arc(eyeOffset + eyeSize * 0.3, -eyeOffset * 0.7 - eyeSize * 0.3, glintSize, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(255, 255, 255, ${0.8 * eyeOpacity})`;
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(eyeOffset + eyeSize * 0.3, eyeOffset * 0.7 - eyeSize * 0.3, glintSize, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(255, 255, 255, ${0.8 * eyeOpacity})`;
-      ctx.fill();
-    }
-  }
+  // Eyes
+  const eyeOffset = effectiveRadius * 0.4;
+  const eyeSize = effectiveRadius * 0.25; // Fixed size, no weird scaling
+  const eyes = (dx, dy, size, style) => {
+    ctx.fillStyle = style;
+    for (const side of [-1, 1]) { ctx.beginPath(); ctx.arc(eyeOffset + dx, side * eyeOffset * 0.7 + dy, size, 0, Math.PI * 2); ctx.fill(); }
+  };
+  if (totalLvl >= 3 && isMe) eyes(0, 0, eyeSize * 1.3, 'rgba(255, 255, 255, 0.9)');
+  eyes(0, 0, eyeSize, totalLvl >= 5 && isMe ? 'rgba(60, 0, 120, 0.95)' : 'rgba(0, 0, 0, 0.8)');
+  eyes(eyeSize * 0.3, -eyeSize * 0.3, eyeSize * 0.35, 'rgba(255, 255, 255, 0.8)');
 
   ctx.restore();
 
   // Name (for players and idle players, not regular NPCs)
   if ((!isNPC || entity.isIdlePlayer) && entity.name) {
-    // Dark green for own creatures, grey for idle players, light blue for other players
-    if (isMe) {
-      ctx.fillStyle = '#2d8659';
-    } else if (entity.isIdlePlayer) {
-      ctx.fillStyle = '#8a8a9a'; // Grey-purple for idle players
-    } else {
-      ctx.fillStyle = '#e8f0ff';
-    }
-    ctx.font = 'bold 14px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
-    ctx.lineWidth = 3;
-    ctx.strokeText(entity.name, x, y - entity.radius - 15);
-    ctx.fillText(entity.name, x, y - entity.radius - 15);
-  }
-
-  // Restore birth scaling context if it was saved
-  if (birthActive) {
-    ctx.restore();
+    drawNameTag(entity, x, y - entity.radius - 15, isMe);
   }
 }
 
-function drawCell(entity, isMe, isSelected) {
-  const x = entity.renderX || entity.x;
-  const y = entity.renderY || entity.y;
-
-  // Calculate upgrade visual effects
-  const healthLvl = entity.healthLevel || 0;
-  const strengthLvl = entity.strengthLevel || 0;
-  const totalLvl = healthLvl + strengthLvl;
-
-  // Size bonus: +4% per combined level (max +40% at level 10 total) - matches tadpole
-  const upgradeSizeBonus = 1 + (totalLvl * 0.04);
-
-  // Glow intensity based on level (starts at level 2) - matches tadpole
-  const upgradeGlow = totalLvl >= 2 ? Math.min((totalLvl - 1) * 0.12, 0.6) : 0;
-
-  // Hair density bonus: more hairs at higher levels
-  const hairDensityBonus = Math.floor(totalLvl * 0.5); // +0.5 hairs per edge per level
-
-  // Reinitialize hairs if upgrade level changed (to add more hairs)
-  if (entity.lastUpgradeLevel !== totalLvl) {
-    entity.hairs = null;
-    entity.hairDensityBonus = hairDensityBonus;
-    entity.lastUpgradeLevel = totalLvl;
-  }
-
-  // Initialize hairs if not present - aligned with hexagon edges (irregular)
-  if (!entity.hairs) {
-    entity.hairs = [];
-
-    for (let edgeIndex = 0; edgeIndex < 6; edgeIndex++) {
-      // Random number of hairs per edge (4-10 hairs) + upgrade bonus
-      const baseHairs = Math.floor(4 + Math.random() * 7);
-      const hairsPerEdge = baseHairs + (entity.hairDensityBonus || 0);
-
-      // Get the two vertices of this edge
-      const angle1 = (Math.PI / 3) * edgeIndex;
-      const angle2 = (Math.PI / 3) * (edgeIndex + 1);
-
-      const v1x = Math.cos(angle1) * entity.radius;
-      const v1y = Math.sin(angle1) * entity.radius;
-      const v2x = Math.cos(angle2) * entity.radius;
-      const v2y = Math.sin(angle2) * entity.radius;
-
-      // Distribute hairs along this edge with irregular spacing
-      for (let i = 0; i < hairsPerEdge; i++) {
-        // Irregular spacing - add randomness to position
-        const baseT = (i + 1) / (hairsPerEdge + 1);
-        const randomOffset = (Math.random() - 0.5) * 0.15; // +/- 15% variation
-        const t = Math.max(0.1, Math.min(0.9, baseT + randomOffset)); // Keep within bounds
-
-        const baseX = v1x + (v2x - v1x) * t;
-        const baseY = v1y + (v2y - v1y) * t;
-
-        // Calculate outward direction from center (0,0) to this point on the edge
-        const outwardAngle = Math.atan2(baseY, baseX);
-
-        // Hair lengths (1-4 pixels) + strength bonus - 50% smaller
-        const strengthBonus = (entity.strengthLevel || 0) * 0.4; // +0.4 length per strength level
-        const length = 1 + Math.random() * 3 + strengthBonus;
-
-        entity.hairs.push({
-          baseX: baseX,
-          baseY: baseY,
-          baseAngle: outwardAngle, // Points outward from center
-          offsetAngle: 0,
-          length: length,
-          phase: Math.random() * Math.PI * 2,
-          segmentIndex: i // Track position along edge for wave effect
-        });
-      }
-    }
-  }
-
-  // Update hair movement based on velocity, time, and global waves
-  const time = Date.now() / 1000;
-  const speed = Math.sqrt(entity.vx * entity.vx + entity.vy * entity.vy);
-
-  // Calculate velocity direction (direction of movement)
-  const velocityAngle = Math.atan2(entity.vy, entity.vx);
-
-  entity.hairs.forEach(hair => {
-    // Swimming/rowing animation - hairs push against the water to propel the cell
-    // Create a coordinated rowing motion that propels the cell in the direction of movement
-
-    // Rowing cycle: each hair goes through power stroke (push back) and recovery stroke (return forward)
-    const rowingSpeed = 4; // Speed of rowing cycle
-    const rowPhase = time * rowingSpeed + hair.phase; // Phase for this specific hair
-
-    // Calculate angle relative to movement direction
-    const angleToVelocity = hair.baseAngle - velocityAngle;
-
-    // Hairs on the "back" side (opposite to movement) row harder to push forward
-    const relativeAngle = ((angleToVelocity + Math.PI) % (Math.PI * 2)) - Math.PI; // Normalize to -π to π
-    const isBackSide = Math.abs(relativeAngle) > Math.PI / 2; // Back half of cell
-
-    // Rowing motion: sine wave creates the stroke pattern
-    // Negative = pushing backward (power stroke), Positive = returning forward (recovery)
-    const rowStroke = Math.sin(rowPhase) * (isBackSide ? 1.5 : 0.8);
-
-    // The rowing direction should be perpendicular to the hair's outward angle
-    // This creates a tangential pushing motion
-    const tangentAngle = hair.baseAngle + Math.PI / 2; // Perpendicular to outward direction
-
-    // Project the rowing motion onto the direction that opposes movement
-    // Hairs push in a direction that propels the cell forward
-    const pushDirection = velocityAngle + Math.PI; // Opposite to velocity
-    const alignmentWithPush = Math.cos(tangentAngle - pushDirection);
-
-    // Final rowing offset: hairs sweep back and forth in rowing motion
-    const rowingInfluence = rowStroke * alignmentWithPush * 0.6;
-
-    // Add subtle wave for idle floating when not moving
-    const idleFloat = Math.sin(time * 1.5 + hair.phase) * 0.15;
-
-    // Blend between rowing and idle based on speed
-    const speedFactor = Math.min(speed * 15, 1); // Normalize speed to 0-1
-    hair.offsetAngle = speedFactor * rowingInfluence + (1 - speedFactor) * idleFloat;
-  });
-
-  // Add swimming animation - gentle rocking/pulsing motion
-  const swimPhase = time * 2 + (entity.wiggleOffset || 0);
-  const swimAngle = Math.sin(swimPhase) * 0.08; // Gentle rotation
-  const swimPulse = Math.sin(swimPhase * 1.5) * 0.03; // Slight pulsing
-
-  // Draw cell tail (if has Motor Tail upgrade - speed level 2+)
-  if (entity.hasCellTail && entity.cellTail && entity.cellTail.length > 1) {
-    // Tail is always at the back of the body (fixed corner, body rotates)
-    const tailAngle = (entity.angle || 0) + Math.PI;
-    const baseX = x + Math.cos(tailAngle) * entity.radius * 0.8;
-    const baseY = y + Math.sin(tailAngle) * entity.radius * 0.8;
-
-    // Draw the tail
-    ctx.beginPath();
-    ctx.moveTo(baseX, baseY);
-
-    for (let i = 0; i < entity.cellTail.length - 1; i++) {
-      const xc = (entity.cellTail[i].x + entity.cellTail[i + 1].x) / 2;
-      const yc = (entity.cellTail[i].y + entity.cellTail[i + 1].y) / 2;
-      ctx.quadraticCurveTo(entity.cellTail[i].x, entity.cellTail[i].y, xc, yc);
-    }
-
-    // Create gradient for tail - white color at 100% opacity
-    const lastSeg = entity.cellTail[entity.cellTail.length - 1];
-    const gradient = ctx.createLinearGradient(baseX, baseY, lastSeg.x, lastSeg.y);
-    gradient.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
-    gradient.addColorStop(0.5, 'rgba(255, 255, 255, 1.0)');
-    gradient.addColorStop(1, 'rgba(255, 255, 255, 0.7)');
-
-    ctx.strokeStyle = gradient;
-    ctx.lineWidth = entity.radius * 0.4; // Thinner tail for cell
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.stroke();
-  }
-
-  // Draw upgrade glow aura (before main cell) - matches tadpole glow style
-  if (upgradeGlow > 0 && isMe) {
-    ctx.save();
-    ctx.translate(x, y);
-    const glowRadius = entity.radius * upgradeSizeBonus * 2; // Match tadpole radius
-
-    // Mix colors based on health vs strength (same as tadpole)
-    const healthRatio = healthLvl / Math.max(totalLvl, 1);
-    const r = Math.round(100 + (1 - healthRatio) * 155);
-    const g = Math.round(180 + healthRatio * 40);
-    const b = Math.round(255 * healthRatio + 100 * (1 - healthRatio));
-
-    const gradient = ctx.createRadialGradient(0, 0, entity.radius * upgradeSizeBonus, 0, 0, glowRadius);
-    gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${upgradeGlow * 0.4})`);
-    gradient.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, ${upgradeGlow * 0.15})`);
-    gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    ctx.arc(0, 0, glowRadius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(entity.angle + swimAngle);
-  ctx.scale((1 + swimPulse) * upgradeSizeBonus, (1 + swimPulse) * upgradeSizeBonus);
-
-  // Apply squish effect if attacking (reduced for cells - they're more rigid)
-  if (entity.attackSquish) {
-    // Calculate squish direction relative to body angle
-    const squishAngle = entity.attackSquishAngle - entity.angle;
-
-    // Rotate to squish axis
-    ctx.rotate(squishAngle);
-
-    // Compress along attack axis, expand perpendicular (preserve volume)
-    // Cells squish less (40% of normal squish)
-    const reducedSquish = entity.attackSquish * 0.4;
-    const compress = 1 - reducedSquish;
-    const expand = 1 + reducedSquish * 0.8;
-    ctx.scale(compress, expand);
-
-    // Rotate back
-    ctx.rotate(-squishAngle);
-  }
-
-  // Draw hexagon first (behind the hairs)
-  ctx.beginPath();
-  for (let i = 0; i < 6; i++) {
-    const angle = (Math.PI / 3) * i;
-    const px = Math.cos(angle) * entity.radius;
-    const py = Math.sin(angle) * entity.radius;
-    if (i === 0) {
-      ctx.moveTo(px, py);
-    } else {
-      ctx.lineTo(px, py);
-    }
-  }
-  ctx.closePath();
-
-  ctx.fillStyle = entity.color;
-  ctx.fill();
-
-  // Red shade when sprinting to attack (gradient - most red in center)
-  if (entity.isSprinting) {
-    const redGradient = ctx.createRadialGradient(0, 0, 0, 0, 0, entity.radius);
-    redGradient.addColorStop(0, 'rgba(200, 30, 30, 0.5)');
-    redGradient.addColorStop(0.6, 'rgba(180, 40, 40, 0.25)');
-    redGradient.addColorStop(1, 'rgba(150, 50, 50, 0)');
-    ctx.fillStyle = redGradient;
-    ctx.fill();
-  }
-
-  // Health upgrade: inner highlight glow
-  if (healthLvl > 0 && isMe) {
-    const innerGlow = ctx.createRadialGradient(0, 0, 0, 0, 0, entity.radius * 0.9);
-    innerGlow.addColorStop(0, `rgba(200, 255, 200, ${healthLvl * 0.08})`);
-    innerGlow.addColorStop(1, 'rgba(200, 255, 200, 0)');
-    ctx.fillStyle = innerGlow;
-    ctx.fill();
-  }
-
-  // Draw food particles inside cell body
-  const currentFood = entity.food || 0;
-  if (currentFood > 0) {
-    const foodRatio = currentFood / CELL_FOOD_CAPACITY;
-    const maxParticles = 15; // Cells can show more particles
-    const particleCount = Math.min(Math.ceil(currentFood / 3), maxParticles);
-
-    // Use entity id to create consistent particle positions
-    const seed = entity.id ? entity.id.charCodeAt(0) : 0;
-
-    for (let i = 0; i < particleCount; i++) {
-      // Deterministic pseudo-random positions based on entity and particle index
-      const angle = ((seed + i * 137.5) % 360) * Math.PI / 180;
-      const dist = entity.radius * (0.2 + ((seed + i * 73) % 100) / 200);
-      const px = Math.cos(angle) * dist * 0.7;
-      const py = Math.sin(angle) * dist * 0.7;
-
-      // Constant particle size - matches tadpole visibility
-      const particleSize = entity.radius * 0.07;
-
-      ctx.beginPath();
-      ctx.arc(px, py, particleSize, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)'; // Match tadpole opacity
-      ctx.fill();
-    }
-  }
-
-  // Border - yellow for selected (only if 2+ creatures), white for own unselected
-  // Redraw hexagon path for border (previous path was overwritten by food particles)
-  ctx.beginPath();
-  for (let i = 0; i < 6; i++) {
-    const angle = (Math.PI / 3) * i;
-    const px = Math.cos(angle) * entity.radius;
-    const py = Math.sin(angle) * entity.radius;
-    if (i === 0) {
-      ctx.moveTo(px, py);
-    } else {
-      ctx.lineTo(px, py);
-    }
-  }
-  ctx.closePath();
-
-  // Border - yellow for selected (only when controlling multiple creatures)
-  if (isSelected && myTadpoles.length > 1) {
-    ctx.strokeStyle = 'rgba(255, 255, 0, 1)'; // Solid yellow for selected
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  } else if (isMe && myTadpoles.length > 1) {
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  } else if (!isMe) {
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
-
-  // Draw hairs on top of the cell - aligned with hexagon edges
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)'; // White, very visible
-  ctx.lineWidth = 2; // Thicker for visibility at smaller size
-  entity.hairs.forEach(hair => {
-    const tipAngle = hair.baseAngle + hair.offsetAngle;
-    const tipX = hair.baseX + Math.cos(tipAngle) * hair.length;
-    const tipY = hair.baseY + Math.sin(tipAngle) * hair.length;
-
-    ctx.beginPath();
-    ctx.moveTo(hair.baseX, hair.baseY);
-    ctx.lineTo(tipX, tipY);
-    ctx.stroke();
-  });
-
-  // Draw Protector symbol (iron cross) in center
-  if (entity.hasProtector) {
-    const symbolSize = entity.radius * 0.35;
-    ctx.strokeStyle = 'rgba(150, 150, 150, 0.9)'; // Iron gray
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-
-    // Draw cross/shield symbol
-    ctx.beginPath();
-    ctx.moveTo(0, -symbolSize);
-    ctx.lineTo(0, symbolSize);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-symbolSize * 0.7, 0);
-    ctx.lineTo(symbolSize * 0.7, 0);
-    ctx.stroke();
-
-    // Small diamond outline
-    ctx.beginPath();
-    ctx.moveTo(0, -symbolSize * 0.5);
-    ctx.lineTo(symbolSize * 0.35, 0);
-    ctx.lineTo(0, symbolSize * 0.5);
-    ctx.lineTo(-symbolSize * 0.35, 0);
-    ctx.closePath();
-    ctx.stroke();
-  }
-
-  // Draw Sword (spike on front of cell)
-  if (entity.hasSword) {
-    const swordLength = entity.radius * 0.8;
-    const swordWidth = entity.radius * 0.15;
-
-    // Sword points in facing direction (front of cell = angle 0 in local coords)
-    ctx.fillStyle = 'rgba(200, 200, 200, 0.95)'; // Silver blade
-    ctx.strokeStyle = 'rgba(100, 100, 100, 0.9)'; // Dark edge
-    ctx.lineWidth = 1;
-
-    ctx.beginPath();
-    // Blade triangle pointing forward
-    ctx.moveTo(entity.radius + swordLength, 0); // Tip
-    ctx.lineTo(entity.radius, -swordWidth);     // Base top
-    ctx.lineTo(entity.radius, swordWidth);      // Base bottom
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Hilt/guard at base
-    ctx.fillStyle = 'rgba(139, 90, 43, 0.9)'; // Brown handle
-    ctx.beginPath();
-    ctx.arc(entity.radius, 0, swordWidth * 1.2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  ctx.restore();
-
-  // Draw split animation - cell stretches horizontally then separates
-  if (entity.isSplitting && entity.splitStartTime) {
-    const elapsed = Date.now() - entity.splitStartTime;
-    const duration = 600;
-    const progress = Math.min(elapsed / duration, 1);
-
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(entity.angle); // Align with cell facing direction
-
-    // Phase 1 (0-0.7): Cell stretches horizontally to ~2 cell widths
-    // Phase 2 (0.7-1.0): Cells separate from each other
-    const stretchPhaseEnd = 0.7;
-
-    ctx.fillStyle = entity.color;
-
-    if (progress < stretchPhaseEnd) {
-      // Stretching phase - draw as elongated ellipse
-      const stretchProgress = progress / stretchPhaseEnd;
-      const stretchX = 1 + stretchProgress * 1.2; // Stretch to ~2.2x width
-      const stretchY = 1 - stretchProgress * 0.3; // Slightly compress vertically
-
-      ctx.beginPath();
-      ctx.ellipse(0, 0, entity.radius * stretchX, entity.radius * stretchY, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Add pinch line forming in middle during late stretch
-      if (stretchProgress > 0.5) {
-        const pinchOpacity = (stretchProgress - 0.5) * 2;
-        ctx.strokeStyle = `rgba(0, 0, 0, ${pinchOpacity * 0.3})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(0, -entity.radius * stretchY * 0.8);
-        ctx.lineTo(0, entity.radius * stretchY * 0.8);
-        ctx.stroke();
-      }
-    } else {
-      // Separation phase - draw two cells moving apart
-      const sepProgress = (progress - stretchPhaseEnd) / (1 - stretchPhaseEnd);
-      const separation = sepProgress * entity.radius * 1.5;
-
-      // Left cell (original) stays in place
-      ctx.beginPath();
-      ctx.arc(-separation, 0, entity.radius, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Right cell (new) moves away
-      ctx.beginPath();
-      ctx.arc(entity.radius * 1.2 + separation, 0, entity.radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Subtle glow effect
-    const glowIntensity = 0.2 + Math.sin(progress * Math.PI * 4) * 0.1;
-    ctx.strokeStyle = `rgba(100, 200, 255, ${glowIntensity * (1 - progress * 0.5)})`;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, entity.radius * (1.5 + progress * 0.5), 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.restore();
-  }
-
-  // Draw bubble shield if active
-  if (entity.bubbleShieldActive && entity.hasProtector) {
-    const shieldRadius = entity.radius * 12; // Large protection area
-    const pulseTime = Date.now() / 1000;
-
-    ctx.save();
-    ctx.translate(x, y);
-
-    // Check if this is an inactive/idle player shield
-    if (entity.isIdlePlayer) {
-      // DORMANT SHIELD - Hexagonal crystalline pattern in silver/grey
-      const slowPulse = Math.sin(pulseTime * 0.5) * 0.05 + 1; // Slower, subtler pulse
-      const shimmer = Math.sin(pulseTime * 1.5) * 0.15 + 0.85;
-
-      // Draw hexagonal shield border
-      const hexRadius = shieldRadius * slowPulse;
-      ctx.strokeStyle = `rgba(180, 190, 210, ${0.6 * shimmer})`;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const angle = (i * Math.PI / 3) - Math.PI / 6;
-        const hx = Math.cos(angle) * hexRadius;
-        const hy = Math.sin(angle) * hexRadius;
-        if (i === 0) ctx.moveTo(hx, hy);
-        else ctx.lineTo(hx, hy);
-      }
-      ctx.closePath();
-      ctx.stroke();
-
-      // Inner hexagonal glow
-      const innerHexRadius = hexRadius * 0.85;
-      ctx.strokeStyle = `rgba(200, 210, 230, ${0.3 * shimmer})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const angle = (i * Math.PI / 3) - Math.PI / 6;
-        const hx = Math.cos(angle) * innerHexRadius;
-        const hy = Math.sin(angle) * innerHexRadius;
-        if (i === 0) ctx.moveTo(hx, hy);
-        else ctx.lineTo(hx, hy);
-      }
-      ctx.closePath();
-      ctx.stroke();
-
-      // Crystalline connecting lines from center to vertices
-      ctx.strokeStyle = `rgba(150, 170, 200, ${0.2 * shimmer})`;
-      ctx.lineWidth = 1;
-      for (let i = 0; i < 6; i++) {
-        const angle = (i * Math.PI / 3) - Math.PI / 6;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(Math.cos(angle) * hexRadius, Math.sin(angle) * hexRadius);
-        ctx.stroke();
-      }
-
-      // Subtle inner fill gradient
-      const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, hexRadius);
-      gradient.addColorStop(0, 'rgba(180, 190, 210, 0.03)');
-      gradient.addColorStop(0.5, 'rgba(150, 170, 200, 0.05)');
-      gradient.addColorStop(1, 'rgba(120, 140, 180, 0.1)');
-      ctx.fillStyle = gradient;
-      ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const angle = (i * Math.PI / 3) - Math.PI / 6;
-        const hx = Math.cos(angle) * hexRadius;
-        const hy = Math.sin(angle) * hexRadius;
-        if (i === 0) ctx.moveTo(hx, hy);
-        else ctx.lineTo(hx, hy);
-      }
-      ctx.closePath();
-      ctx.fill();
-
-      // Floating rune symbols at vertices (slowly rotating)
-      const runeRotation = pulseTime * 0.2;
-      ctx.font = '10px Arial';
-      ctx.fillStyle = `rgba(200, 210, 230, ${0.4 * shimmer})`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const runeSymbols = ['\u25C6', '\u25C7', '\u25C6', '\u25C7', '\u25C6', '\u25C7']; // Diamond symbols
-      for (let i = 0; i < 6; i++) {
-        const angle = (i * Math.PI / 3) - Math.PI / 6 + runeRotation;
-        const rx = Math.cos(angle) * (hexRadius * 1.1);
-        const ry = Math.sin(angle) * (hexRadius * 1.1);
-        ctx.fillText(runeSymbols[i], rx, ry);
-      }
-
-    } else {
-      // ACTIVE SHIELD - Original blue bubble effect
-      const pulse = Math.sin(pulseTime * 2) * 0.1 + 1;
-
-      // Outer shield ring
-      ctx.strokeStyle = `rgba(100, 200, 255, ${0.4 + Math.sin(pulseTime * 3) * 0.1})`;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(0, 0, shieldRadius * pulse, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Inner glow
-      const gradient = ctx.createRadialGradient(0, 0, shieldRadius * 0.8, 0, 0, shieldRadius);
-      gradient.addColorStop(0, 'rgba(100, 200, 255, 0)');
-      gradient.addColorStop(0.7, 'rgba(100, 200, 255, 0.05)');
-      gradient.addColorStop(1, 'rgba(100, 200, 255, 0.15)');
-      ctx.fillStyle = gradient;
-      ctx.beginPath();
-      ctx.arc(0, 0, shieldRadius, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.restore();
-  }
-
-  // Draw hibernation visuals
-  if (entity.isHibernating && entity.hibernationStartTime) {
-    const elapsed = Date.now() - entity.hibernationStartTime;
-    const progress = Math.min(elapsed / HIBERNATION_DURATION, 1);
-
-    // Draw circular loading bar above the cell
-    const loadingBarY = y - entity.radius - 50;
-    const loadingBarRadius = 20;
-
-    // Background circle
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(x, loadingBarY, loadingBarRadius, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Progress arc
-    ctx.strokeStyle = 'rgba(100, 200, 255, 0.9)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(x, loadingBarY, loadingBarRadius, -Math.PI / 2, -Math.PI / 2 + (progress * Math.PI * 2));
-    ctx.stroke();
-
-    // Draw growing organism inside cell
-    const organismSize = entity.radius * 0.4 * progress; // Grows from 0 to 40% of cell size
-
-    if (organismSize > 0) {
-      ctx.save();
-      ctx.translate(x, y);
-
-      // Draw small tadpole shape
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, organismSize * 1.2, organismSize, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Tiny eyes - consistent with tadpole eye opacity
-      if (organismSize > 3) {
-        const eyeOffset = organismSize * 0.3;
-        const eyeSize = organismSize * 0.15;
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.8)'; // Match tadpole eye opacity
-        ctx.beginPath();
-        ctx.arc(eyeOffset, -eyeOffset * 0.5, eyeSize, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(eyeOffset, eyeOffset * 0.5, eyeSize, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Unfurling tail - starts curled, slowly straightens
-      if (organismSize > 2) {
-        const tailLength = organismSize * 2.5 * progress; // Grows with progress
-        const tailSegments = 8;
-        const curlAmount = (1 - progress) * Math.PI * 1.5; // Starts very curled, straightens out
-
-        // Tail thickness grows quickly early (ease-out curve)
-        const thicknessProgress = 1 - Math.pow(1 - progress, 2); // Faster early growth
-        const tailThickness = Math.max(1.5, organismSize * 0.25 * (0.5 + thicknessProgress * 0.5));
-
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
-        ctx.lineWidth = tailThickness;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-
-        // Start from back of body
-        const startX = -organismSize * 0.8;
-        const startY = 0;
-        ctx.moveTo(startX, startY);
-
-        // Draw curved tail segments
-        let prevX = startX;
-        let prevY = startY;
-        for (let i = 1; i <= tailSegments; i++) {
-          const t = i / tailSegments;
-          const segmentLength = (tailLength / tailSegments) * (1 - t * 0.3); // Taper
-
-          // Curl decreases along the tail and as progress increases
-          const segmentCurl = curlAmount * t * (1 - progress * 0.5);
-          const baseAngle = Math.PI + segmentCurl; // Points backward, curls down
-
-          const nextX = prevX + Math.cos(baseAngle + Math.sin(Date.now() / 300 + i) * 0.1 * progress) * segmentLength;
-          const nextY = prevY + Math.sin(baseAngle + Math.sin(Date.now() / 300 + i) * 0.1 * progress) * segmentLength;
-
-          ctx.lineTo(nextX, nextY);
-          prevX = nextX;
-          prevY = nextY;
-        }
-        ctx.stroke();
-
-        // Tail gets thinner towards tip - draw again with gradient effect
-        ctx.lineWidth = Math.max(0.5, tailThickness * 0.5);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
-        ctx.stroke();
-      }
-
-      ctx.restore();
-    }
-  }
-
-  // Birth burst effect (when cell just gave birth)
-  if (entity.birthBurstTime) {
-    const burstElapsed = Date.now() - entity.birthBurstTime;
-    const burstDuration = 500; // 0.5 second burst
-
-    if (burstElapsed < burstDuration) {
-      const burstProgress = burstElapsed / burstDuration;
-      const burstRadius = entity.radius * (1 + burstProgress * 2);
-      const burstAlpha = (1 - burstProgress) * 0.6;
-
-      // Expanding ring
-      ctx.strokeStyle = `rgba(100, 200, 255, ${burstAlpha})`;
-      ctx.lineWidth = 4 * (1 - burstProgress);
-      ctx.beginPath();
-      ctx.arc(x, y, burstRadius, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Inner glow
-      const glowGradient = ctx.createRadialGradient(x, y, 0, x, y, entity.radius * 1.5);
-      glowGradient.addColorStop(0, `rgba(255, 255, 255, ${burstAlpha * 0.5})`);
-      glowGradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.fillStyle = glowGradient;
-      ctx.beginPath();
-      ctx.arc(x, y, entity.radius * 1.5, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      entity.birthBurstTime = null;
-    }
-  }
-
-  // Name (for players and idle players)
-  if (entity.name) {
-    // Dark green for own creatures, grey for idle players, light blue for other players
-    if (isMe) {
-      ctx.fillStyle = '#2d8659';
-    } else if (entity.isIdlePlayer) {
-      ctx.fillStyle = '#8a8a9a'; // Grey-purple for idle players
-    } else {
-      ctx.fillStyle = '#e8f0ff';
-    }
-    ctx.font = 'bold 14px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
-    ctx.lineWidth = 3;
-    ctx.strokeText(entity.name, x, y - entity.radius - 25);
-    ctx.fillText(entity.name, x, y - entity.radius - 25);
-  }
-}
-
-// Generate irregular blob shape for bacteria
-function generateBlobShape() {
-  const points = [];
-  const numPoints = 8 + Math.floor(Math.random() * 5); // 8-12 points for irregular shape
-  const baseRadius = 1; // Normalized, will be scaled by actual radius when drawing
-
-  // Generate random offsets for each point to create irregular blob
-  for (let i = 0; i < numPoints; i++) {
-    const angle = (i / numPoints) * Math.PI * 2;
-    // Variation between 0.6 and 1.2 of base radius for irregular shape
-    const radiusVariation = 0.6 + Math.random() * 0.6;
-
-    // Add some "bulges" for kidney-like or amoeba shapes
-    const bulgeChance = Math.random();
-    let bulge = 1;
-    if (bulgeChance > 0.7) {
-      bulge = 1.2 + Math.random() * 0.3; // Occasional bulge
-    } else if (bulgeChance < 0.2) {
-      bulge = 0.7 + Math.random() * 0.2; // Occasional indent
-    }
-
-    points.push({
-      angle: angle,
-      radius: baseRadius * radiusVariation * bulge,
-      // Add small random offset to angle for more irregularity
-      angleOffset: (Math.random() - 0.5) * 0.3
-    });
-  }
-
-  return points;
-}
-
-// Draw bacteria creature
-function drawBacteria(entity, isMe, isSelected) {
-  const x = entity.renderX || entity.x;
-  const y = entity.renderY || entity.y;
-
-  // Initialize blob shape if not present
-  if (!entity.blobShape) {
-    entity.blobShape = generateBlobShape();
-  }
-
-  const time = Date.now() / 1000;
-
-  // Subtle wobble animation
-  const wobbleSpeed = 1.5;
-  const wobbleAmount = 0.03;
-  const wobble = Math.sin(time * wobbleSpeed + (entity.wiggleOffset || 0)) * wobbleAmount;
-
-  // Check if this is an idle NPC or another player's creature (grey coloring)
-  const isIdleNPC = entity.isIdlePlayer || false;
-  const shouldBeGrey = isIdleNPC || !isMe; // Grey for idle NPCs AND other players' bacteria
-
-  // Subtle color pulsing for "alive" look
-  const colorPulse = Math.sin(time * 2) * 10;
-  let baseGreen, baseColor;
-  if (shouldBeGrey) {
-    // Grey coloring for idle NPCs and other players' bacteria
-    const greyBase = 140 + colorPulse * 0.3;
-    baseGreen = greyBase;
-    baseColor = `rgb(${Math.floor(greyBase)}, ${Math.floor(greyBase)}, ${Math.floor(greyBase)})`; // Grey
-  } else {
-    baseGreen = 180 + colorPulse;
-    baseColor = `rgb(127, ${Math.floor(baseGreen)}, 127)`; // Light green hue
-  }
-
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate((entity.angle || 0) + wobble);
-
-  // Draw main blob body
-  ctx.beginPath();
-  const points = entity.blobShape;
-
-  // Use bezier curves for smooth blob shape with slow shape-shifting animation
-  for (let i = 0; i < points.length; i++) {
-    const p = points[i];
-    const nextP = points[(i + 1) % points.length];
-
-    // Animated radius and angle offset - each point shifts slowly at different rates
-    const animatedRadius = p.radius + Math.sin(time * 0.3 + i * 1.2) * 0.08 + Math.sin(time * 0.5 + i * 0.7) * 0.05;
-    const animatedAngleOffset = p.angleOffset + Math.sin(time * 0.4 + i * 0.9) * 0.1;
-
-    const nextAnimatedRadius = nextP.radius + Math.sin(time * 0.3 + (i + 1) * 1.2) * 0.08 + Math.sin(time * 0.5 + (i + 1) * 0.7) * 0.05;
-    const nextAnimatedAngleOffset = nextP.angleOffset + Math.sin(time * 0.4 + (i + 1) * 0.9) * 0.1;
-
-    const px = Math.cos(p.angle + animatedAngleOffset) * animatedRadius * entity.radius;
-    const py = Math.sin(p.angle + animatedAngleOffset) * animatedRadius * entity.radius;
-
-    const npx = Math.cos(nextP.angle + nextAnimatedAngleOffset) * nextAnimatedRadius * entity.radius;
-    const npy = Math.sin(nextP.angle + nextAnimatedAngleOffset) * nextAnimatedRadius * entity.radius;
-
-    // Control points for smooth curve
-    const cpx = (px + npx) / 2;
-    const cpy = (py + npy) / 2;
-
-    if (i === 0) {
-      ctx.moveTo(px, py);
-    }
-
-    ctx.quadraticCurveTo(px, py, cpx, cpy);
-  }
-  ctx.closePath();
-
-  // Fill with gradient for depth
-  const gradient = ctx.createRadialGradient(
-    -entity.radius * 0.2, -entity.radius * 0.2, 0,
-    0, 0, entity.radius * 1.2
-  );
-  if (shouldBeGrey) {
-    // Grey gradient for idle NPCs and other players' bacteria
-    const lightGrey = Math.floor(baseGreen + 20);
-    const darkGrey = Math.floor(baseGreen - 30);
-    gradient.addColorStop(0, `rgba(${lightGrey}, ${lightGrey}, ${lightGrey}, 1)`);
-    gradient.addColorStop(0.5, baseColor);
-    gradient.addColorStop(1, `rgba(${darkGrey}, ${darkGrey}, ${darkGrey}, 1)`);
-  } else {
-    gradient.addColorStop(0, `rgba(150, ${Math.floor(baseGreen + 20)}, 150, 1)`); // Lighter center
-    gradient.addColorStop(0.5, baseColor);
-    gradient.addColorStop(1, `rgba(100, ${Math.floor(baseGreen - 30)}, 100, 1)`); // Darker edge
-  }
-
-  ctx.fillStyle = gradient;
-  ctx.fill();
-
-  // Subtle inner membrane effect
-  if (shouldBeGrey) {
-    const strokeGrey = Math.floor(baseGreen - 50);
-    ctx.strokeStyle = `rgba(${strokeGrey}, ${strokeGrey}, ${strokeGrey}, 0.5)`;
-  } else {
-    ctx.strokeStyle = `rgba(80, ${Math.floor(baseGreen - 50)}, 80, 0.5)`;
-  }
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // Draw small organelle-like dots inside for bacteria texture (use deterministic positions)
-  if (!entity.organelles) {
-    entity.organelles = [];
-    const numOrganelles = 3 + Math.floor(Math.random() * 2);
-    for (let i = 0; i < numOrganelles; i++) {
-      entity.organelles.push({
-        x: (Math.random() - 0.5) * 0.8,
-        y: (Math.random() - 0.5) * 0.8,
-        size: 0.1 + Math.random() * 0.1
-      });
-    }
-  }
-  if (shouldBeGrey) {
-    const orgGrey = Math.floor(baseGreen - 20);
-    ctx.fillStyle = `rgba(${orgGrey}, ${orgGrey}, ${orgGrey}, 0.4)`;
-  } else {
-    ctx.fillStyle = `rgba(100, ${Math.floor(baseGreen - 20)}, 100, 0.4)`;
-  }
-  for (let org of entity.organelles) {
-    // Organelles drift slowly inside the bacteria
-    const driftX = Math.sin(time * 0.2 + org.x * 10) * entity.radius * 0.05;
-    const driftY = Math.cos(time * 0.25 + org.y * 10) * entity.radius * 0.05;
-    ctx.beginPath();
-    ctx.arc(org.x * entity.radius + driftX, org.y * entity.radius + driftY, org.size * entity.radius, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Draw farming indicator if farming
-  if (entity.isFarming) {
-    // Glowing aura while farming
-    const farmPulse = Math.sin(time * 3) * 0.2 + 0.8;
-    const farmGlow = ctx.createRadialGradient(0, 0, entity.radius, 0, 0, entity.radius * 2);
-    farmGlow.addColorStop(0, `rgba(100, 255, 100, ${0.3 * farmPulse})`);
-    farmGlow.addColorStop(0.5, `rgba(100, 255, 100, ${0.15 * farmPulse})`);
-    farmGlow.addColorStop(1, 'rgba(100, 255, 100, 0)');
-    ctx.fillStyle = farmGlow;
-    ctx.beginPath();
-    ctx.arc(0, 0, entity.radius * 2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Small sparkles around bacteria
-    const numSparkles = 5;
-    for (let i = 0; i < numSparkles; i++) {
-      const sparkleAngle = (time * 2 + i * Math.PI * 2 / numSparkles) % (Math.PI * 2);
-      const sparkleRadius = entity.radius * 1.3;
-      const sx = Math.cos(sparkleAngle) * sparkleRadius;
-      const sy = Math.sin(sparkleAngle) * sparkleRadius;
-      const sparkleSize = 2 + Math.sin(time * 5 + i) * 1;
-
-      ctx.fillStyle = `rgba(150, 255, 150, ${0.6 * farmPulse})`;
-      ctx.beginPath();
-      ctx.arc(sx, sy, sparkleSize, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  ctx.restore();
-
-  // Selection border
-  if (isSelected && myTadpoles.length > 1) {
-    ctx.strokeStyle = 'rgba(255, 255, 0, 1)'; // Yellow for selected
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(x, y, entity.radius + 2, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (isMe && myTadpoles.length > 1) {
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(x, y, entity.radius + 2, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  // Name display
-  if (entity.name) {
-    if (isMe) {
-      ctx.fillStyle = '#2d8659';
-    } else if (entity.isIdlePlayer) {
-      ctx.fillStyle = '#8a8a9a';
-    } else {
-      ctx.fillStyle = '#e8f0ff';
-    }
-    ctx.font = 'bold 14px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
-    ctx.lineWidth = 3;
-    ctx.strokeText(entity.name, x, y - entity.radius - 20);
-    ctx.fillText(entity.name, x, y - entity.radius - 20);
-  }
-
-  // Draw food capacity bar
-  if (isMe || entity.isIdlePlayer) {
-    const foodCapacity = BACTERIA_FOOD_CAPACITY;
-    const currentFood = entity.food || 0;
-    const foodPercentage = currentFood / foodCapacity;
-
-    const barWidth = entity.radius * 1.5;
-    const barHeight = 4;
-    const barY = y + entity.radius + 8;
-
-    // Background
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-    ctx.fillRect(x - barWidth / 2, barY, barWidth, barHeight);
-
-    // Food fill (green)
-    ctx.fillStyle = `rgba(100, 200, 100, 0.9)`;
-    ctx.fillRect(x - barWidth / 2, barY, barWidth * foodPercentage, barHeight);
-
-    // Border
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x - barWidth / 2, barY, barWidth, barHeight);
-  }
-}
+// +4% per level. A joined cell fills its slot exactly, so that neighbours share their sides
+const cellSizeOf = (entity) => (entity.seams ? BODY_CELL / entity.radius : 1 + ((entity.healthLevel || 0) + (entity.strengthLevel || 0)) * 0.04);
 
 // Update explored regions based on creature positions
 function updateExploredRegions() {
@@ -8557,37 +5237,21 @@ function drawMinimap() {
   const playerX = myTadpoles.length > 0 ? myTadpoles[0].x : 0;
   const playerY = myTadpoles.length > 0 ? myTadpoles[0].y : 0;
 
-  // Dynamic zoom: minimap zooms out as player moves further from origin
-  // Base size is 2000, but expands to show player's distance from origin
-  const distFromOrigin = Math.sqrt(playerX * playerX + playerY * playerY);
-  const minWorldSize = 2000;
-  const padding = 500; // Extra space around player position
-  const minimapWorldSize = Math.max(minWorldSize, (distFromOrigin + padding) * 2);
+  // What lies within a short swim. The full map (click it) shows everything explored
+  const minimapWorldSize = 3200;
   const scale = minimapSize / minimapWorldSize;
 
-  // Background - darker for unexplored feel
-  ctx.fillStyle = 'rgba(5, 8, 15, 0.9)';
-  ctx.fillRect(minimapX, minimapY, minimapSize, minimapSize);
-
-  // Set up clipping region to ensure nothing draws outside minimap
+  // Keep everything on it within the rounded frame
   ctx.save();
   ctx.beginPath();
-  ctx.rect(minimapX, minimapY, minimapSize, minimapSize);
+  ctx.roundRect(minimapX, minimapY, minimapSize, minimapSize, 16);
+  ctx.fillStyle = 'rgba(5, 14, 26, 0.82)';
+  ctx.fill();
   ctx.clip();
 
-  // Draw explored regions as lighter areas
-  const regionScaleSize = FOG_REGION_SIZE * scale;
-  ctx.fillStyle = 'rgba(20, 28, 45, 0.8)';
-  exploredRegions.forEach(key => {
-    const [rx, ry] = key.split(',').map(Number);
-    const regionWorldX = rx * FOG_REGION_SIZE;
-    const regionWorldY = ry * FOG_REGION_SIZE;
-    // Position relative to player (player is at center of minimap)
-    const regionMapX = minimapX + minimapSize / 2 + (regionWorldX - playerX) * scale;
-    const regionMapY = minimapY + minimapSize / 2 + (regionWorldY - playerY) * scale;
-
-    ctx.fillRect(regionMapX, regionMapY, regionScaleSize, regionScaleSize);
-  });
+  drawExplored(minimapX, minimapY, minimapSize, scale, playerX, playerY);
+  drawLandmarksOnMinimap(minimapX, minimapY, minimapSize, scale, playerX, playerY);
+  drawStrandsOnMap(minimapX, minimapY, minimapSize, scale, playerX, playerY);
 
   // Draw world origin marker (0,0) if visible
   const originMapX = minimapX + minimapSize / 2 + (0 - playerX) * scale;
@@ -8677,7 +5341,7 @@ function drawMinimap() {
         }
       }
       ctx.closePath();
-      ctx.fillStyle = 'rgba(100, 255, 100, 1)';
+      ctx.fillStyle = 'rgba(143, 240, 207, 1)';
       ctx.fill();
       ctx.restore();
     } else if (tad.type === 'bacteria') {
@@ -8698,21 +5362,23 @@ function drawMinimap() {
   ctx.restore();
 
   // Draw border on top (outside clipping region)
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(minimapX, minimapY, minimapSize, minimapSize);
+  ctx.strokeStyle = 'rgba(150, 215, 240, 0.28)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(minimapX, minimapY, minimapSize, minimapSize, 16);
+  ctx.stroke();
 }
 
 // Full map overlay - shows larger map when minimap is clicked
 function drawFullMap() {
   const padding = 50;
-  const mapSize = Math.min(canvas.width, canvas.height) - padding * 2;
-  const mapX = (canvas.width - mapSize) / 2;
-  const mapY = (canvas.height - mapSize) / 2;
+  const mapSize = Math.min(view.width, view.height) - padding * 2;
+  const mapX = (view.width - mapSize) / 2;
+  const mapY = (view.height - mapSize) / 2;
 
   // Semi-transparent background overlay
   ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillRect(0, 0, view.width, view.height);
 
   // Map background
   ctx.fillStyle = 'rgba(5, 8, 15, 0.95)';
@@ -8754,18 +5420,9 @@ function drawFullMap() {
   ctx.rect(mapX, mapY, mapSize, mapSize);
   ctx.clip();
 
-  // Draw explored regions
-  exploredRegions.forEach(regionKey => {
-    const [rx, ry] = regionKey.split(',').map(Number);
-    const worldRX = rx * FOG_REGION_SIZE;
-    const worldRY = ry * FOG_REGION_SIZE;
-    const screenX = mapX + mapSize / 2 + (worldRX - centerX) * scale;
-    const screenY = mapY + mapSize / 2 + (worldRY - centerY) * scale;
-    const regionSize = FOG_REGION_SIZE * scale;
-
-    ctx.fillStyle = 'rgba(20, 30, 50, 0.8)';
-    ctx.fillRect(screenX, screenY, regionSize + 1, regionSize + 1);
-  });
+  drawExplored(mapX, mapY, mapSize, scale, centerX, centerY);
+  drawLandmarksOnMinimap(mapX, mapY, mapSize, scale, centerX, centerY);
+  drawStrandsOnMap(mapX, mapY, mapSize, scale, centerX, centerY, true);
 
   // Draw origin marker
   const originScreenX = mapX + mapSize / 2 + (0 - centerX) * scale;
@@ -8832,7 +5489,7 @@ function drawFullMap() {
   ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
   ctx.font = '14px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('Click anywhere to close', canvas.width / 2, mapY + mapSize + 30);
+  ctx.fillText('Click anywhere to close', view.width / 2, mapY + mapSize + 30);
 }
 
 function hexToRGBA(hex, alpha) {
@@ -8880,4 +5537,5 @@ function gameLoop() {
   requestAnimationFrame(gameLoop);
 }
 
+initExpansion();
 gameLoop();

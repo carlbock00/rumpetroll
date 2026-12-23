@@ -1,0 +1,721 @@
+// Cells joined into one swimming body. Tail cells drive it, stinger cells hit,
+// and whatever sits at the front takes the bites. Each cell stays its own creature.
+// tad.body = { id, q, r, turn }: the body it belongs to, its slot in the honeycomb,
+// and which way it points there in sixths of a circle. Loaded before game.js, sharing its scope.
+const BODY_MAX = 30;
+const JOIN_RANGE = 520;  // How far apart two cells can be told to join
+const BODY_CELL = 29;    // From the middle of a slot to its corners
+
+let bodyMap = new Map();  // body id → { mates, anchor, thrust }, renewed every step
+const bodyOf = (tad) => (tad.body ? bodyMap.get(tad.body.id) : null);
+const matesOf = (tad) => bodyOf(tad)?.mates || [tad];
+const anchorOf = (tad) => bodyOf(tad)?.anchor || tad;
+const isCarried = (tad) => anchorOf(tad) !== tad;
+const sameBody = (a, b) => !!a.body && a.body.id === b.body?.id;
+const slotPlace = ({ q, r }) => ({ x: BODY_CELL * Math.sqrt(3) * (q + r / 2), y: BODY_CELL * 1.5 * r });
+const slotsTouch = (a, b) => Structures.ring(a.q - b.q, a.r - b.r) === 1;
+
+// Cells once the colony has Cell Adhesion; tadpoles and bacteria too with Endosymbiosis
+const canStay = (t) => !t.isHibernating && !t.isTransforming && t.health > 0; // Research is only needed to make a join
+const canJoin = (t) => hasTech('adhesion') && (t.type === 'cell' || hasTech('endosymbiosis')) && canStay(t);
+
+// ---------- Joining edge to edge ----------
+// Sides are numbered clockwise from the front: 0 is where a stinger grows, 3 where a tail does
+const sideTaken = (tad, side) => (side === 0 && tad.hasSword) || (side === 3 && (tad.hasCellTail || tad.type === 'tadpole'));
+const slotNeighbour = (body, side) => {
+  const [dq, dr] = Structures.SIDES[(side + (body.turn || 0)) % 6];
+  return { q: body.q + dq, r: body.r + dr };
+};
+const slotOf = (tad) => tad.body || { q: 0, r: 0, turn: 0 };
+const sixth = (n) => ((n % 6) + 6) % 6;
+// A step in the honeycomb, turned by n sixths of a circle
+const turnStep = (q, r, n) => {
+  for (; n > 0; n--) [q, r] = [-r, q + r];
+  return { q, r };
+};
+
+// The slots `a` and all that's joined to it would take with its side against a side of `b`,
+// and why not if they can't. Within one body only `a` itself changes places
+function planJoin(a, sideA, b, sideB, range = JOIN_RANGE) {
+  const from = slotOf(a), host = slotOf(b), slot = slotNeighbour(host, sideB);
+  const spin = sixth(sideB + (host.turn || 0) + 3 - sideA - (from.turn || 0));
+  const coming = sameBody(a, b) ? [a] : matesOf(a), staying = matesOf(b).filter(t => !coming.includes(t));
+  const places = coming.map(tad => {
+    const own = slotOf(tad), step = turnStep(own.q - from.q, own.r - from.r, spin);
+    return { tad, body: { q: slot.q + step.q, r: slot.r + step.r, turn: sixth((own.turn || 0) + spin) } };
+  });
+  const inSlot = ({ q, r }) => staying.find(t => slotOf(t).q === q && slotOf(t).r === r);
+  // No stinger or tail may end up inside a neighbour
+  const isBlocked = ({ tad, body }) => Structures.SIDES.some((_, side) => {
+    const other = inSlot(slotNeighbour(body, side));
+    return other && (sideTaken(tad, side) || sideTaken(other, sixth(side + body.turn + 3 - (slotOf(other).turn || 0))));
+  });
+  const why = !canJoin(a) || !canJoin(b) ? 'Research Endosymbiosis to join tadpoles and bacteria'
+    : places.some(p => inSlot(p.body)) ? 'Taken'
+      : places.some(isBlocked) ? 'A stinger or tail is in the way'
+        : Math.hypot(a.x - b.x, a.y - b.y) > range ? 'Too far apart'
+          : staying.length + coming.length > BODY_MAX ? `A body holds ${BODY_MAX} cells` : '';
+  return { why, places };
+}
+
+// Makes the bond at once. A click makes them swim there first: see swimToJoin
+function joinAt(a, sideA, b, sideB) {
+  const { why, places } = planJoin(a, sideA, b, sideB);
+  if (why) return why;
+  const heading = headingOf(b), joinedAt = Date.now();
+  if (!b.body) {
+    b.body = { id: `b${joinedAt.toString(36)}${Math.random().toString(36).slice(2, 6)}`, q: 0, r: 0, turn: 0 };
+    b.heading = heading;
+  }
+  for (const { tad, body } of places) Object.assign(tad, { body: { id: b.body.id, ...body }, joinedAt, heading });
+  refreshBodies();
+  syncCreaturesToServer();
+  updateSelectionCount();
+  return '';
+}
+
+// ---------- Swimming up to each other ----------
+// Nothing jumps into its slot. The nimbler of the two is the guest: with all that's joined to it,
+// it swims round to the chosen edge of the host. They turn those edges together and join as they touch
+let dockings = [];            // { guest, side, host, hostSide } and what updateDockings adds
+const GATE = 30;              // The guest lines up this far out, then slides in
+const DOCK_PATIENCE = 1200;   // It gives up after so many steps without getting closer: 20 s for a plain cell
+
+// How fast a creature swims, as a share of a tadpole's speed
+function paceOf(tad) {
+  if (bodyOf(tad)) return bodyOf(tad).thrust;
+  if (tad.type === 'tadpole') return 1;
+  if (tad.type === 'bacteria') return 0.18; // Always the same, see update()
+  const bonus = tad.cellSpeedBonus || 0;
+  const swim = tad.hasCellTail ? 1.3 * (1 + bonus * 0.5) * (hasPerk(tad, 'twin') ? 1.15 : 1) : 0.4 * (1 + bonus);
+  return swim * Structures.speedOf(tad); // A wall barely moves
+}
+const nimbleness = (tad) => paceOf(tad) / matesOf(tad).length;
+// What a creature is busy with: going to someone comes before waiting for someone
+const dockOf = (tad) => dockings.find(d => anchorOf(d.guest) === tad) || dockings.find(d => anchorOf(d.host) === tad);
+
+function castRoles(dock) {
+  const { guest, side, host, hostSide } = dock;
+  if (nimbleness(host) > nimbleness(guest) * 1.2) Object.assign(dock, { guest: host, side: hostSide, host: guest, hostSide: side, best: Infinity });
+  return dock;
+}
+
+function swimToJoin(a, sideA, b, sideB) {
+  const { why } = planJoin(a, sideA, b, sideB);
+  if (why) return why;
+  if (sameBody(a, b)) { // To another edge of its own body: it lets go first
+    a.body = null;
+    refreshBodies();
+    syncCreaturesToServer();
+  }
+  // A new choice replaces an older one for the same two, or for the same edge
+  const uses = (d, tad, side) => (d.guest === tad && d.side === side) || (d.host === tad && d.hostSide === side);
+  dockings = dockings.filter(d => !uses(d, a, sideA) && !uses(d, b, sideB) && ![[a, b], [b, a]].some(([p, q]) => d.guest === p && d.host === q));
+  dockings.push(castRoles({ guest: a, side: sideA, host: b, hostSide: sideB, held: new Map(), facing: null, best: Infinity }));
+  for (const t of [...matesOf(a), ...matesOf(b)]) Object.assign(t, { moveTarget: null, attackTarget: null, reachedTarget: null });
+  moveTarget = attackTarget = null;
+  return '';
+}
+
+// Where a creature swims to be joined. Asked every step, unless the player sent it elsewhere
+function dockDuty(tad) {
+  const dock = dockOf(tad);
+  if (!dock) return null;
+  const isGuest = anchorOf(dock.guest) === tad;
+  dock[isGuest ? 'guestFree' : 'hostFree'] = true;
+  return { move: (isGuest ? dock.goal : dock.meet) || null };
+}
+
+// Own creatures bump into each other, unless they are one body or sliding together to become one
+const slidesPast = (a, b) => sameBody(a, b) || dockings.some(d => d.lined &&
+  [[d.guest, d.host], [d.host, d.guest]].some(([p, q]) => anchorOf(p) === anchorOf(a) && anchorOf(q) === anchorOf(b)));
+
+// From where a guest can slide into its slots: the free side closest to where it comes from, or right
+// over the others if there is none. And how far out it has room to turn. In the honeycomb of the host
+function slideInto(places, staying, girth, bearing) {
+  const isFree = ([dq, dr]) => !places.some(({ body }) => staying.some(t => {
+    const q = slotOf(t).q - body.q, r = slotOf(t).r - body.r, steps = Structures.ring(q, r);
+    return q === dq * steps && r === dr * steps;
+  }));
+  const angle = Structures.SIDES.map((step, n) => ({ at: n * Math.PI / 3, free: isFree(step) })).filter(s => s.free)
+    .sort((a, b) => Math.abs(wrapAngle(a.at - bearing)) - Math.abs(wrapAngle(b.at - bearing)))[0]?.at ?? bearing;
+  const middle = middleOf(places), spots = staying.map(t => ({ ...slotPlace(slotOf(t)), room: girth + t.radius + 4 }));
+  let gap = GATE;
+  while (gap < 500 && spots.some(p => Math.hypot(middle.x + Math.cos(angle) * gap - p.x, middle.y + Math.sin(angle) * gap - p.y) < p.room)) gap += 10;
+  return { angle, gap };
+}
+
+// The way to a spot past the cells of a body: straight if it can, or else around all of it
+function wayPast(from, to, middle, cells, girth) {
+  const far = Math.hypot(to.x - from.x, to.y - from.y) || 1, ux = (to.x - from.x) / far, uy = (to.y - from.y) / far;
+  const isClear = cells.every(t => {
+    const along = Math.max(0, Math.min(far, (t.x - from.x) * ux + (t.y - from.y) * uy));
+    return Math.hypot(from.x + ux * along - t.x, from.y + uy * along - t.y) > girth + t.radius;
+  });
+  if (isClear) return to;
+  const bearing = (p) => Math.atan2(p.y - middle.y, p.x - middle.x), turn = wrapAngle(bearing(to) - bearing(from));
+  const room = girth + Math.max(...cells.map(t => Math.hypot(t.x - middle.x, t.y - middle.y) + t.radius)) + 10;
+  const next = bearing(from) + Math.sign(turn) * Math.min(Math.abs(turn), 0.5);
+  return { x: middle.x + Math.cos(next) * room, y: middle.y + Math.sin(next) * room };
+}
+
+// Turns a single creature a bit, instead of letting it face the way it drifts
+function turnInPlace(tad, dock, off) {
+  const most = 0.015 + 0.06 * Math.min(1, paceOf(tad));
+  tad.angle = wrapAngle((tad.angle || 0) + Math.max(-most, Math.min(most, off * 0.07)));
+  dock.held.set(tad, tad.angle);
+  if (tad.type === 'tadpole') updateTail(tad, Date.now() / 1000, true);
+  else if (tad.hasCellTail) updateCellTail(tad, Date.now() / 1000, true);
+}
+
+function updateDockings() {
+  for (const dock of dockings) {
+    const { guest, side, host, hostSide, held } = dock;
+    const end = (why) => {
+      dockings = dockings.filter(d => d !== dock);
+      if (why) spawnDamageText(guest.x, guest.y - 14, 0, why);
+    };
+    if (!myTadpoles.includes(guest) || !myTadpoles.includes(host) || sameBody(guest, host)) return end();
+    const { places, why } = dock.plan = planJoin(guest, side, host, hostSide, JOIN_RANGE * 2);
+    if (why) return end(why);
+    const lead = anchorOf(guest), waiter = anchorOf(host), isNext = dockOf(lead) === dock, { guestFree, hostFree } = dock;
+    dock.guestFree = dock.hostFree = false;
+    if (isNext && !guestFree) return end(); // The player sent it elsewhere
+
+    // The berth is where the middle of the guest's body comes to lie
+    for (const [tad, angle] of held) tad.angle = angle;
+    held.clear();
+    const heading = headingOf(host), girth = girthOf(guest), from = centreOf(guest), staying = matesOf(host);
+    const toHost = placeIn({ body: slotOf(host) }, middleOf(places), heading);
+    const berth = { x: host.x - toHost.x, y: host.y - toHost.y };
+    const away = { x: from.x - berth.x, y: from.y - berth.y }, dist = dock.dist = Math.hypot(away.x, away.y);
+
+    // A single cell comes to meet the guest, then turns the edge towards it. A body stays as it is
+    const bearing = (p) => Math.atan2(p.y - host.y, p.x - host.x), helps = hostFree && !host.body;
+    const hold = Math.max(Math.hypot(toHost.x, toHost.y) + GATE, girth + host.radius + 10), apart = Math.hypot(from.x - host.x, from.y - host.y);
+    dock.meet = helps && !host.isFarming && apart > hold + 50 ? from : null;
+    if (hostFree && !dock.meet) { waiter.vx *= 0.92; waiter.vy *= 0.92; }
+    const swing = helps ? wrapAngle(bearing(from) - bearing(berth)) : 0; // What it still has to turn
+    if (helps && !dock.meet) turnInPlace(host, dock, swing);
+
+    dock.facing = null;
+    if (!isNext || lead.strikeTarget) { // Joining someone else first, or in a fight
+      Object.assign(dock, { goal: null, lined: false, best: Infinity });
+      continue;
+    }
+
+    // It lines up in front of the berth, and slides in once both lie right
+    const off = wrapAngle(heading + swing + places.find(p => p.tad === guest).body.turn * Math.PI / 3 - (guest.angle || 0));
+    let gate, isInLine;
+    if (helps) {
+      gate = { x: host.x + Math.cos(bearing(from)) * hold, y: host.y + Math.sin(bearing(from)) * hold };
+      isInLine = Math.abs(swing) < 0.2 && apart < hold + 15;
+    } else {
+      const slide = slideInto(places, staying, girth, Math.atan2(away.y, away.x) - heading), ux = Math.cos(heading + slide.angle), uy = Math.sin(heading + slide.angle);
+      gate = { x: berth.x + ux * slide.gap, y: berth.y + uy * slide.gap };
+      const along = away.x * ux + away.y * uy;
+      isInLine = along > -10 && along < slide.gap + 15 && Math.abs(away.x * uy - away.y * ux) < (dock.lined ? 25 : 10);
+    }
+    dock.lined = isInLine && Math.abs(off) < (dock.lined ? 0.6 : 0.3);
+    dock.goal = dock.lined ? berth : helps ? gate : wayPast(from, gate, centreOf(host), staying, girth);
+
+    if (dock.lined || Math.hypot(gate.x - from.x, gate.y - from.y) < 60) {
+      if (guest.body) dock.facing = headingOf(lead) + off;
+      else turnInPlace(guest, dock, off);
+      // Skins this close pull at each other
+      const dx = dock.goal.x - from.x, dy = dock.goal.y - from.y, left = Math.hypot(dx, dy) || 1;
+      const pull = Math.min(left * 0.05, 0.15 + 0.6 * Math.min(1, paceOf(guest))) / left;
+      for (const [x, y] of [['x', 'y'], ['renderX', 'renderY']]) { lead[x] += dx * pull; lead[y] += dy * pull; }
+    }
+    // They hold their breath, so nothing jerks when they become one shape
+    if (dock.lined) for (const t of [guest, host]) t.calm = Math.min(1, (t.calm || 0) + 0.06);
+
+    if (dock.lined && dist < 2.5 && Math.abs(off) + Math.abs(swing) < 0.06) {
+      end(joinAt(guest, side, host, hostSide));
+      dockings.forEach(castRoles);
+      return;
+    }
+    const togo = dist + Math.abs(off) * 30;
+    const isMoving = !hostFree && Math.hypot(waiter.vx, waiter.vy) > 0.3; // The player moves the host: it follows
+    if (togo < dock.best - 3 || isMoving) Object.assign(dock, { best: togo, stalled: 0 });
+    else if (++dock.stalled > DOCK_PATIENCE * Math.max(1, 0.4 / paceOf(guest))) return end("Can't get there");
+  }
+}
+
+let joining = null; // While joining: { cell, side } once the first edge is picked
+
+// The edge of an own cell closest to a point in the world
+function edgeAt(x, y) {
+  const cell = myTadpoles.filter(t => canJoin(t) && Math.hypot(t.x - x, t.y - y) < Math.max(t.radius, 22) + 16)
+    .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+  if (!cell) return null;
+  const side = Math.round((Math.atan2(y - cell.y, x - cell.x) - (cell.angle || 0)) / (Math.PI / 3));
+  return { cell, side: (side % 6 + 6) % 6 };
+}
+
+function startJoining() {
+  stopLining();
+  waitingForSupportTarget = false;
+  moveTarget = null;
+  joining = {};
+  updateJoinButton();
+}
+function stopJoining() {
+  if (!joining) return false;
+  joining = null;
+  updateJoinButton();
+  return true;
+}
+
+// A click while joining: first the edge to snap, then the edge it goes against
+function joinClick(x, y) {
+  if (!joining) return false;
+  const edge = edgeAt(x, y);
+  if (!edge) joining = {};
+  else if (!joining.cell || joining.cell === edge.cell) {
+    if (sideTaken(edge.cell, edge.side)) spawnDamageText(x, y, 0, `Its ${edge.side ? 'tail' : 'stinger'} is there`);
+    else joining = edge;
+  } else {
+    const why = swimToJoin(joining.cell, joining.side, edge.cell, edge.side);
+    if (why) spawnDamageText(x, y, 0, why);
+    else joining = {};
+  }
+  updateJoinButton();
+  return true;
+}
+
+function splitBody(tad) {
+  for (const mate of matesOf(tad)) {
+    const a = Math.random() * Math.PI * 2;
+    mate.body = null;
+    mate.vx = Math.cos(a) * 1.5;
+    mate.vy = Math.sin(a) * 1.5;
+  }
+  refreshBodies();
+  syncCreaturesToServer();
+  updateSelectionCount();
+}
+
+function refreshBodies() {
+  const groups = new Map();
+  for (const tad of myTadpoles) {
+    tad.seams = null;
+    if (!tad.body) continue;
+    if (!canStay(tad)) { tad.body = null; continue; }
+    if (!groups.has(tad.body.id)) groups.set(tad.body.id, []);
+    groups.get(tad.body.id).push(tad);
+  }
+  bodyMap = new Map();
+  for (const [id, mates] of groups) {
+    // A cell that lost its link when another died swims off by itself
+    let left = [...mates], best = [];
+    while (left.length) {
+      const part = [left.shift()];
+      for (const t of part) {
+        for (const o of left.filter(o => slotsTouch(o.body, t.body))) part.push(o);
+        left = left.filter(o => !part.includes(o));
+      }
+      if (part.length > best.length) best = part;
+    }
+    for (const t of mates) if (!best.includes(t) || best.length < 2) t.body = null;
+    if (best.length < 2) continue;
+    // The cell closest to the middle steers, though never one still on its way in
+    const middle = middleOf(best), now = Date.now();
+    const off = (t) => { const p = slotPlace(t.body); return Math.hypot(p.x - middle.x, p.y - middle.y); };
+    const settled = best.filter(t => now - (t.joinedAt || 0) > SETTLE);
+    const anchor = (settled.length ? settled : best).reduce((a, b) => (off(b) < off(a) - 0.01 ? b : a));
+    findSeams(best);
+    // Tails push the way they point, so opposite ones cancel out
+    const sum = (weight) => best.reduce((v, t) => {
+      const w = weight(t), dir = (t.body.turn || 0) * Math.PI / 3;
+      return { x: v.x + Math.cos(dir) * w, y: v.y + Math.sin(dir) * w };
+    }, { x: 0, y: 0 });
+    const push = sum(t => (t.hasCellTail ? 1 + (hasPerk(t, 'twin') ? 0.5 : 0) + (t.cellSpeedBonus || 0) * 0.5 : t.type === 'tadpole' ? 0.5 : 0));
+    // Slow jobs weigh a body down: ten walls and two tails crawl
+    const weight = best.length / best.reduce((n, t) => n + 1 / Structures.speedOf(t), 0);
+    const sting = sum(t => (t.hasSword ? 1 : 0));
+    const drive = Math.hypot(push.x, push.y), bite = Math.hypot(sting.x, sting.y);
+    const forward = drive > 0.1 ? Math.atan2(push.y, push.x) : bite > 0.1 ? Math.atan2(sting.y, sting.x) : 0;
+    bodyMap.set(id, {
+      mates: best, anchor, middle, forward, // Which way it swims, and which way it fights
+      strike: bite > 0.1 ? Math.atan2(sting.y, sting.x) : forward,
+      // One tail drives two cells at full speed; more tails than that make it faster
+      thrust: (0.4 + 0.9 * Math.min(1.35, drive / best.length * 2)) * weight
+    });
+  }
+}
+
+// Close enough for one of its cells to strike
+function bodyInReach(tad, foe) {
+  const body = bodyOf(tad);
+  if (!body) return false;
+  const stingers = body.mates.filter(t => t.hasSword);
+  return (stingers.length ? stingers : body.mates).some(t => Math.hypot(t.x - foe.x, t.y - foe.y) < reachTo(foe) * 0.9 && Terrain.sees(t, foe));
+}
+
+// How far a creature reaches from its middle
+function girthOf(tad) {
+  const body = bodyOf(tad);
+  if (!body) return tad.radius;
+  return Math.min(110, Math.max(...body.mates.map(t => { const p = slotPlace(t.body); return Math.hypot(p.x - body.middle.x, p.y - body.middle.y); })) + BODY_CELL);
+}
+
+// Round any rock in the way. A body goes by its middle, and a long one can also slip through lengthwise
+const pilots = new Map(); // body id → where its middle is; terrain.js remembers its way by this
+function headRound(tad, goal) {
+  const body = bodyOf(tad), girth = girthOf(tad);
+  if (!body) return Terrain.headFor(tad, goal, girth);
+  const off = offCentre(tad), { id } = tad.body, across = body.forward + Math.PI / 2;
+  if (!pilots.has(id)) pilots.set(id, {});
+  const pilot = Object.assign(pilots.get(id), { x: tad.x - off.x, y: tad.y - off.y }), aim = { x: goal.x - off.x, y: goal.y - off.y };
+  const width = Math.max(...body.mates.map(t => { const p = slotPlace(t.body); return Math.abs((p.x - body.middle.x) * Math.cos(across) + (p.y - body.middle.y) * Math.sin(across)); }));
+  const via = Terrain.headFor(pilot, aim, girth, undefined, Date.now(), Math.min(girth, width + BODY_CELL));
+  return via === aim ? goal : { x: via.x + off.x, y: via.y + off.y };
+}
+// There is no way in, and it is as close as it can get
+const atDeadEnd = (tad) => Terrain.atDeadEnd(tad.body && pilots.get(tad.body.id) || tad);
+
+// Rock that stops one cell stops the whole body
+function keepOutOfRock(mates, anchor, middle, heading, centre) {
+  for (let turn = 0; turn < 3; turn++) {
+    let moved = false;
+    for (const t of mates) {
+      const place = placeIn(t, middle, heading);
+      const x = centre.x + place.x, y = centre.y + place.y, at = { x, y, vx: anchor.vx, vy: anchor.vy };
+      if (!Terrain.collide(at, BODY_CELL - 2)) continue;
+      centre.x += at.x - x;
+      centre.y += at.y - y;
+      anchor.vx = at.vx;
+      anchor.vy = at.vy;
+      moved = true;
+    }
+    if (!moved) return;
+  }
+}
+
+// ---------- One shape ----------
+// A body is rigid: it turns around its middle, and breathes and lunges as a whole
+const SETTLE = 800;         // How long a cell takes to swim into its slot
+const LUNGE = { reach: 16, time: 240, rest: 420 };
+const lunges = new Map();   // body id → { at, angle } of its last lunge
+
+function middleOf(mates) {
+  const places = mates.map(t => slotPlace(t.body));
+  return { x: places.reduce((s, p) => s + p.x, 0) / mates.length, y: places.reduce((s, p) => s + p.y, 0) / mates.length };
+}
+
+// Which of a cell's six sides are shared with a neighbour
+function findSeams(mates) {
+  const taken = new Set(mates.map(t => `${t.body.q},${t.body.r}`));
+  for (const t of mates) t.seams = Structures.SIDES.map((_, side) => {
+    const n = slotNeighbour(t.body, side);
+    return taken.has(`${n.q},${n.r}`);
+  });
+}
+
+// The slow rocking and swelling of a creature; joined cells all share their body's
+function breathOf(entity) {
+  let phase = entity.wiggleOffset || 0;
+  if (entity.seams) phase = [...entity.body.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 6283, 7) / 1000;
+  const swim = Date.now() / 1000 * 2 + phase, deep = 1 - (entity.calm || 0); // Calm: about to be joined
+  return { sway: Math.sin(swim) * (entity.seams ? 0.025 : 0.08 * deep), swell: 1 + Math.sin(swim * 1.5) * (entity.seams ? 0.02 : 0.03 * deep) };
+}
+
+// How far a body is into its lunge: out fast, back slower
+function lungeOf(id, mates, centre, foe) {
+  const now = Date.now(), hit = mates.find(t => t.attackLungeTime && now - t.attackLungeTime < 60);
+  if (hit && now - (lunges.get(id)?.at || 0) > LUNGE.rest) {
+    lunges.set(id, { at: now, angle: foe ? Math.atan2(foe.y - centre.y, foe.x - centre.x) : hit.attackLungeAngle });
+  }
+  const lunge = lunges.get(id), p = lunge ? (now - lunge.at) / LUNGE.time : 1;
+  if (p >= 1) return { x: 0, y: 0 };
+  const far = LUNGE.reach * (p < 0.4 ? (p / 0.4) ** 2 : Math.sqrt(1 - (p - 0.4) / 0.6));
+  return { x: Math.cos(lunge.angle) * far, y: Math.sin(lunge.angle) * far };
+}
+
+// From the middle of a body to one of its cells, once turned
+function placeIn(tad, middle, heading, swell = 1) {
+  const p = slotPlace(tad.body), dx = (p.x - middle.x) * swell, dy = (p.y - middle.y) * swell;
+  return { x: dx * Math.cos(heading) - dy * Math.sin(heading), y: dx * Math.sin(heading) + dy * Math.cos(heading) };
+}
+
+const headingOf = (tad) => (tad.body && tad.heading) ?? (tad.angle || 0) - (tad.body?.turn || 0) * Math.PI / 3;
+
+// How far the steering cell sits from the middle: it aims this much off, so the middle arrives
+function offCentre(tad) {
+  const body = bodyOf(tad);
+  return body ? placeIn(tad, body.middle, headingOf(tad)) : { x: 0, y: 0 };
+}
+// Where a creature is, or the middle of the body it belongs to
+function centreOf(tad) {
+  const { anchor } = bodyOf(tad) || { anchor: tad }, off = offCentre(anchor);
+  return { x: anchor.x - off.x, y: anchor.y - off.y };
+}
+
+// Puts every cell in its place, after they all had their step
+function updateBodies() {
+  refreshBodies();
+  updateDockings();
+  updateLines();
+  for (const t of myTadpoles) if (t.calm) t.calm = Math.max(0, t.calm - 0.02);
+  const now = Date.now(), time = now / 1000;
+  for (const id of lunges.keys()) if (!bodyMap.has(id)) lunges.delete(id);
+  for (const id of pilots.keys()) if (!bodyMap.has(id)) pilots.delete(id);
+  for (const [id, { mates, anchor, middle, forward, strike }] of bodyMap) {
+    if (mates.some(t => selectedTadpoles.has(t.id)) && !mates.every(t => selectedTadpoles.has(t.id))) {
+      mates.forEach(t => selectedTadpoles.add(t.id));
+      updateSelectionCount();
+    }
+    // Face the way it has to lie to be joined, or the enemy when close, or where it swims
+    const centre = centreOf(anchor), foe = anchor.strikeTarget, dock = dockOf(anchor);
+    const isDocking = !!dock && dock.facing !== null && anchorOf(dock.guest) === anchor;
+    const facing = isDocking ? dock.facing : foe && Math.hypot(foe.x - centre.x, foe.y - centre.y) < 380 ? Math.atan2(foe.y - centre.y, foe.x - centre.x) - strike
+      : Math.hypot(anchor.vx, anchor.vy) > 0.15 ? Math.atan2(anchor.vy, anchor.vx) - forward : null;
+    let heading = headingOf(anchor);
+    if (facing !== null) {
+      const turn = ((facing - heading + Math.PI * 3) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+      const most = isDocking ? 2.5 / girthOf(anchor) : Infinity; // Slow enough for its outer cells
+      heading += Math.max(-most, Math.min(most, turn * 0.07));
+    }
+    keepOutOfRock(mates, anchor, middle, heading, centre);
+    const lunge = lungeOf(id, mates, centre, foe);
+    for (const t of mates) {
+      t.heading = heading;
+      t.angle = heading + (t.body.turn || 0) * Math.PI / 3;
+      const place = placeIn(t, middle, heading);
+      const ease = t === anchor ? 1 : Math.min(1, 0.08 + (now - (t.joinedAt || 0)) / (SETTLE - 100));
+      t.x += (centre.x + place.x - t.x) * ease;
+      t.y += (centre.y + place.y - t.y) * ease;
+      const { sway, swell } = breathOf(t), shown = placeIn(t, middle, heading + sway, swell);
+      const along = Math.min(1, (now - (t.joinedAt || 0)) / SETTLE); // A newcomer falls in with the breathing
+      t.renderX = t.x + (shown.x - place.x) * along + lunge.x;
+      t.renderY = t.y + (shown.y - place.y) * along + lunge.y;
+      t.attackSquish = 0;
+      if (t !== anchor) {
+        t.vx = anchor.vx;
+        t.vy = anchor.vy;
+        t.reachedTarget = anchor.reachedTarget;
+        if (t.dash) { // Or the body that dashes
+          anchor.dash ||= t.dash;
+          t.dash = null;
+        }
+      }
+      // Tails hang from where the cell is drawn, so they come last
+      if (t.type === 'tadpole') updateTail(t, time, true);
+      else if (t.hasCellTail) updateCellTail(t, time, true);
+    }
+  }
+}
+
+// Bodies we only hear about (other players', sleeping ones): their cells arrive one by one,
+// each slightly late, so the shape is laid over them as a whole
+function poseBodies(creatures) {
+  const groups = new Map();
+  for (const c of creatures) {
+    c.seams = null;
+    if (!c.body || c.health <= 0) continue;
+    if (!groups.has(c.body.id)) groups.set(c.body.id, []);
+    groups.get(c.body.id).push(c);
+  }
+  for (const mates of groups.values()) {
+    if (mates.length < 2) continue;
+    const middle = middleOf(mates), at = (c) => ({ x: c.renderX ?? c.x, y: c.renderY ?? c.y });
+    const cx = mates.reduce((s, c) => s + at(c).x, 0) / mates.length, cy = mates.reduce((s, c) => s + at(c).y, 0) / mates.length;
+    let cos = 0, sin = 0;
+    for (const c of mates) {
+      const p = slotPlace(c.body), dx = p.x - middle.x, dy = p.y - middle.y, x = at(c).x - cx, y = at(c).y - cy;
+      cos += dx * x + dy * y;
+      sin += dx * y - dy * x;
+    }
+    const heading = Math.atan2(sin, cos);
+    const strayed = mates.some(c => {
+      const p = placeIn(c, middle, heading);
+      return Math.hypot(at(c).x - cx - p.x, at(c).y - cy - p.y) > 45;
+    });
+    if (strayed) continue; // One is still swimming into place
+    findSeams(mates);
+    for (const c of mates) {
+      const { sway, swell } = breathOf(c), p = placeIn(c, middle, heading + sway, swell);
+      c.renderX = cx + p.x;
+      c.renderY = cy + p.y;
+      c.angle = heading + (c.body.turn || 0) * Math.PI / 3;
+      c.attackSquish = 0;
+    }
+  }
+}
+
+function updateJoinButton() {
+  const joinBtn = document.getElementById('joinBtn');
+  const picked = myTadpoles.find(t => selectedTadpoles.has(t.id));
+  if (joining?.cell && !myTadpoles.includes(joining.cell)) joining = {};
+  joinBtn.classList.toggle('hidden', !joining && !(picked && canJoin(picked) && myTadpoles.filter(canJoin).length > 1));
+  joinBtn.classList.toggle('active', !!joining);
+  joinBtn.textContent = !joining ? 'Join cells' : joining.cell ? 'Click the edge to join' : 'Click an edge (Esc: done)';
+  document.getElementById('unjoinBtn').classList.toggle('hidden', !!joining || !picked?.body);
+}
+
+// Outlines of cells the way they'd sit against the host
+function drawGhosts(places, host, rgb, alpha) {
+  const heading = headingOf(host), at = slotPlace(slotOf(host));
+  for (const { tad, body } of places) {
+    const off = placeIn({ body }, at, heading), R = tad.radius;
+    ctx.save();
+    ctx.translate((host.renderX ?? host.x) + off.x, (host.renderY ?? host.y) + off.y);
+    ctx.rotate(heading + body.turn * Math.PI / 3);
+    hexagonPath(R);
+    ctx.fillStyle = `rgba(${rgb}, ${0.2 * alpha})`;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = `rgba(${rgb}, ${0.9 * alpha})`;
+    ctx.stroke();
+    ctx.beginPath();
+    if (tad.hasSword) { ctx.moveTo(R * 0.86, -R * 0.17); ctx.lineTo(R * 1.66, 0); ctx.lineTo(R * 0.86, R * 0.17); }
+    if (tad.hasCellTail) { ctx.moveTo(-R * 0.86, 0); ctx.quadraticCurveTo(-R * 1.4, -R * 0.5, -R * 2.1, 0); }
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// The edges to choose from, and where the cell would end up
+function drawJoining() {
+  // Those on their way: their place shows until they are there
+  for (const { plan, host, dist } of dockings) if (plan) drawGhosts(plan.places, host, '200, 235, 255', Math.max(0, Math.min(0.4, (dist - 8) / 120)));
+  if (!joining || !mouseWorld) return;
+  const x = mouseWorld.x - view.width / 2 + camera.x, y = mouseWorld.y - view.height / 2 + camera.y;
+  const mark = ({ cell, side }, rgb) => {
+    const a = (cell.angle || 0) + side * Math.PI / 3, d = cell.radius * 0.87, half = cell.radius * 0.42;
+    const mx = cell.x + Math.cos(a) * d, my = cell.y + Math.sin(a) * d;
+    ctx.beginPath();
+    ctx.moveTo(mx - Math.sin(a) * half, my + Math.cos(a) * half);
+    ctx.lineTo(mx + Math.sin(a) * half, my - Math.cos(a) * half);
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = `rgba(${rgb}, 0.95)`;
+    ctx.stroke();
+  };
+  ctx.save();
+  const { cell } = joining, edge = edgeAt(x, y);
+  if (cell) mark(joining, '255, 214, 74');
+  if (edge && edge.cell !== cell) {
+    const plan = cell ? planJoin(cell, joining.side, edge.cell, edge.side) : { why: sideTaken(edge.cell, edge.side) ? 'taken' : '' };
+    const rgb = plan.why ? '255, 120, 110' : '140, 255, 190';
+    mark(edge, rgb);
+    if (cell) drawGhosts(plan.places, edge.cell, rgb, 1);
+  } else if (!cell && edge) mark(edge, sideTaken(edge.cell, edge.side) ? '255, 120, 110' : '140, 255, 190');
+  else if (cell) {
+    ctx.setLineDash([5, 6]);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255, 214, 74, 0.7)';
+    ctx.beginPath(); ctx.moveTo(cell.x, cell.y); ctx.lineTo(x, y); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ---------- Nanotubes ----------
+// Lines between creatures that aren't joined. Both ends carry the line's id in
+// tad.lines, so it survives saving and logging off
+const LINE_REACH = 600;   // How far apart two creatures can be when a line is set up
+const LINE_SNAP = 1000;   // Stretched further than this, it breaks
+let lining = null;        // The creature a new line starts from, while choosing the other end
+
+const lineBetween = (a, b) => (a.lines || []).find(id => b.lines?.includes(id));
+function cutLine(id) {
+  for (const t of myTadpoles) if (t.lines?.includes(id)) t.lines = t.lines.filter(l => l !== id);
+}
+
+// Joined into one body or linked by lines, directly or through others
+function isConnected(a, b) {
+  if (a === b) return false;
+  const seen = new Set([a]);
+  for (const t of seen) {
+    for (const o of myTadpoles) if (!seen.has(o) && (sameBody(t, o) || lineBetween(t, o))) seen.add(o);
+  }
+  return seen.has(b);
+}
+
+function updateLines() {
+  for (const a of myTadpoles) for (const id of a.lines || []) {
+    const b = myTadpoles.find(t => t !== a && t.lines?.includes(id));
+    if (b && Math.hypot(a.x - b.x, a.y - b.y) <= LINE_SNAP) continue;
+    if (b) spawnDamageText(a.x, a.y - 14, 0, 'Nanotube snapped');
+    cutLine(id);
+  }
+}
+
+function stopLining() {
+  if (!lining) return false;
+  lining = null;
+  updateLineButton();
+  return true;
+}
+
+// While choosing: sets up a line to this creature, or cuts the one already there
+function lineTo(tad) {
+  if (!lining) return false;
+  const from = lining, old = lineBetween(from, tad);
+  if (tad === from || !myTadpoles.includes(from)) return stopLining();
+  if (old) cutLine(old);
+  else if (Math.hypot(from.x - tad.x, from.y - tad.y) > LINE_REACH) {
+    spawnDamageText(tad.x, tad.y - 14, 0, 'Too far apart');
+    return true;
+  } else {
+    const id = `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    for (const t of [from, tad]) t.lines = [...(t.lines || []), id];
+  }
+  syncCreaturesToServer();
+  return stopLining();
+}
+
+function lineClick(x, y) {
+  if (!lining) return false;
+  const tad = myTadpoles.filter(t => Math.hypot(t.x - x, t.y - y) < t.radius + 16)
+    .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+  return tad ? lineTo(tad) : stopLining();
+}
+
+function updateLineButton() {
+  const button = document.getElementById('lineBtn');
+  if (lining && !myTadpoles.includes(lining)) lining = null;
+  button.classList.toggle('hidden', !lining && !(hasTech('nanotubes') && myTadpoles.length > 1 && selectedTadpoles.size > 0));
+  button.classList.toggle('active', !!lining);
+  button.textContent = lining ? 'Click the other creature' : 'Nanotube';
+}
+
+function drawLines() {
+  const tube = (ax, ay, bx, by, alpha) => {
+    const sag = Math.min(40, Math.hypot(bx - ax, by - ay) * 0.12) * Math.sin(performance.now() / 1400 + ax * 0.01);
+    ctx.lineCap = 'round';
+    for (const [width, style] of [[7, `rgba(120, 190, 220, ${0.25 * alpha})`], [2, `rgba(210, 240, 255, ${0.6 * alpha})`]]) {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = style;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.quadraticCurveTo((ax + bx) / 2 - (by - ay) / 400 * sag, (ay + by) / 2 + sag, bx, by);
+      ctx.stroke();
+    }
+  };
+  const draw = (creatures) => {
+    for (const [i, a] of creatures.entries()) for (const b of creatures.slice(i + 1)) {
+      if (lineBetween(a, b)) tube(a.renderX ?? a.x, a.renderY ?? a.y, b.renderX ?? b.x, b.renderY ?? b.y, 1);
+    }
+  };
+  draw(myTadpoles);
+  for (const p of Object.values(players)) if (p.creatures?.length > 1) draw(p.creatures);
+  if (lining && mouseWorld) tube(lining.x, lining.y, mouseWorld.x - view.width / 2 + camera.x, mouseWorld.y - view.height / 2 + camera.y, 0.6);
+}
+
+function initBodies() {
+  document.getElementById('joinBtn').addEventListener('click', () => { if (!stopJoining()) startJoining(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { stopJoining(); stopLining(); } });
+  document.getElementById('lineBtn').addEventListener('click', () => {
+    if (stopLining()) return;
+    stopJoining();
+    waitingForSupportTarget = false;
+    lining = activeCreature();
+    updateLineButton();
+  });
+  document.getElementById('unjoinBtn').addEventListener('click', () => {
+    const picked = myTadpoles.find(t => selectedTadpoles.has(t.id));
+    if (picked) splitBody(picked);
+  });
+}

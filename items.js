@@ -1,0 +1,186 @@
+// Items on the server: breakable objects (rocks, crystals, reef domes...), the
+// loose items they and dead creatures leave behind, and who picks them up.
+// What exists and where comes from public/landmarks.js, shared with the browser.
+const Landmarks = require('./public/landmarks');
+const Biomes = require('./public/biomes');
+const Terrain = require('./public/terrain');
+
+const LOOSE_TTL = 60000;       // Loose items dissolve after this long
+const MAX_LOOSE = 400;         // Oldest go first beyond this
+const MAX_DROP = 30;           // Most items one creature can spill
+const MAX_STACK = 150;         // Plankton spills as one stack, at most what a vacuole holds
+const HIT_RANGE = 220;         // Furthest a creature can hit from (reach plus lag)
+const HEAL_AFTER = 45000;      // A damaged object left alone is whole again
+
+module.exports = function createItems(ctx) {
+  const { io } = ctx;
+  const loose = {};             // id → { id, kind, n, x, y, expires, owner }
+  const objects = new Map();    // object id → { hp, hitAt, regrowAt } (only damaged or broken ones)
+  let nextId = 1;
+
+  function drop(kind, x, y, owner = null, n = 1) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 8 + Math.random() * 38;
+    const id = `item_${nextId++}`;
+    loose[id] = { id, kind, n, ...Terrain.clearSpot(x + Math.cos(angle) * dist, y + Math.sin(angle) * dist, 11), owner, expires: Date.now() + LOOSE_TTL };
+    const ids = Object.keys(loose);
+    if (ids.length > MAX_LOOSE) remove(ids[0]);
+    io.emit('itemSpawned', forBrowser(loose[id]));
+  }
+
+  // An item that forms at an exact spot
+  function place(kind, x, y, ttl, sealed) { // Sealed: no one can take it yet
+    const id = `item_${nextId++}`;
+    loose[id] = { id, kind, n: 1, x, y, sealed, owner: null, expires: Date.now() + ttl };
+    io.emit('itemSpawned', forBrowser(loose[id]));
+    return id;
+  }
+
+  function unseal(id) {
+    if (!loose[id]?.sealed) return;
+    loose[id].sealed = false;
+    io.emit('itemUnsealed', id);
+  }
+
+  // Clocks differ between computers, so send the time left
+  const forBrowser = ({ expires, ...item }) => ({ ...item, left: expires - Date.now() });
+
+  // Objects that come and go
+  const objectForBrowser = ({ closesAt, ...o }) => ({ ...o, left: closesAt - Date.now() });
+  function addObject(o) {
+    Landmarks.addObject(o);
+    io.emit('objectAdded', objectForBrowser(o));
+  }
+  function removeObject(id) {
+    Landmarks.removeObject(id);
+    objects.delete(id);
+    io.emit('objectRemoved', id);
+  }
+
+  function remove(id) {
+    delete loose[id];
+    io.emit('itemGone', id);
+  }
+
+  // Drops { kind: count }, ignoring anything that isn't a real item
+  function dropAll(items, x, y, owner) {
+    let left = MAX_DROP;
+    for (const [kind, { stacks }] of Object.entries(Landmarks.ITEMS)) {
+      const count = Math.min(stacks ? MAX_STACK : left, Math.max(0, Math.floor(Number(items?.[kind]) || 0)));
+      if (stacks) {
+        if (count) drop(kind, x, y, owner, count);
+        continue;
+      }
+      for (let i = 0; i < count; i++) drop(kind, x, y, owner);
+      left -= count;
+    }
+  }
+
+  // Loot tables hold averages: 0.4 is one item 40% of the time
+  const roll = (table) => Object.fromEntries(Object.entries(table)
+    .map(([kind, average]) => [kind, Math.floor(average + Math.random())]));
+
+  // Richer where life is harder. Nucleotides stay as they are, and so does the Leviathan
+  function lootOf(npc) {
+    const richer = (table) => {
+      const factor = Biomes.valueAt('loot', npc.x, npc.y);
+      return Object.fromEntries(Object.entries(table).map(([kind, average]) => [kind, kind === 'nucleotide' ? average : average * factor]));
+    };
+    if (npc.isIdlePlayer) return { ...npc.items, plankton: npc.food }; // A sleeping player's creature spills what it carried
+    if (npc.variant === 'boss') return roll({ nucleotide: 2, enzyme: 2, sulfur: 1, pyrite: 1, silica: 1, lipid: 1 });
+    if (npc.variant === 'golden') return roll({ flavin: 1, enzyme: 1 });
+    if (npc.variant === 'sentinel') return roll(richer({ enzyme: 0.5, lipid: 0.5 }));
+    if (npc.variant === 'dickinsonia') return roll(richer({ lipid: 1, enzyme: 0.7, silica: 0.4 }));
+    if (npc.variant) return roll(richer({ lipid: 0.05 }));
+    if (npc.type === 'cell') return roll(richer({ nucleotide: 1, enzyme: 0.35, lipid: 0.25 }));
+    return roll(richer({ enzyme: 0.06 }));
+  }
+
+  const objectState = (id) => {
+    const s = objects.get(id);
+    return { id, hp: s ? s.hp : null, broken: !!s?.regrowAt }; // hp null = whole
+  };
+  const isBroken = (id) => !!objects.get(id)?.regrowAt;
+
+  function register(socket) {
+    socket.on('getItems', (reply) => {
+      if (typeof reply === 'function') reply({ loose: Object.values(loose).map(forBrowser), objects: [...objects.keys()].map(objectState), temporary: [...Landmarks.temporary.values()].map(objectForBrowser) });
+    });
+
+    socket.on('hitObject', (data) => {
+      if (!ctx.players()[socket.id] || typeof data?.id !== 'string') return;
+      const object = Landmarks.objectById(data.id);
+      if (!object || isBroken(object.id)) return;
+      if (object.kind === 'spawner' && !ctx.isCleared(object.id.split(':')[0])) return;
+      if (!(Math.hypot(data.x - object.x, data.y - object.y) < HIT_RANGE)) return;
+      const damage = Math.min(1000, Math.max(0, Number(data.damage) || 0));
+      const info = Landmarks.OBJECTS[object.kind];
+      const state = objects.get(object.id) || { hp: object.hp };
+      state.hp = Math.max(0, state.hp - damage);
+      state.hitAt = Date.now();
+      if (state.hp === 0) state.regrowAt = Date.now() + info.regrow;
+      objects.set(object.id, state);
+      io.emit('objectState', objectState(object.id));
+      if (state.regrowAt) dropAll(roll(object.drops), object.x, object.y);
+    });
+
+    // First to ask gets it, or as much of a stack as there is room for (one, if it doesn't
+    // say). The reply says what it got, and how many
+    socket.on('takeItem', (id, room, reply) => {
+      if (typeof room === 'function') [room, reply] = [1, room];
+      const item = Object.hasOwn(loose, id) ? loose[id] : null;
+      const n = item && !item.sealed ? Math.min(item.n, Math.max(0, Math.floor(Number(room) || 0))) : 0;
+      if (n && n < item.n) {
+        item.n -= n;
+        io.emit('itemLeft', { id, n: item.n });
+      } else if (n) remove(id);
+      if (typeof reply === 'function') reply(n ? item.kind : null, n);
+    });
+
+    socket.on('dropItems', (data) => {
+      if (!ctx.players()[socket.id] || !Number.isFinite(data?.x) || !Number.isFinite(data?.y)) return;
+      dropAll(data.items, data.x, data.y, data.thrown ? socket.id : null);
+    });
+  }
+
+  setInterval(() => {
+    const now = Date.now();
+    for (const item of Object.values(loose)) if (now > item.expires) remove(item.id);
+    for (const [id, s] of objects) {
+      if (s.regrowAt ? now < s.regrowAt : now < s.hitAt + HEAL_AFTER) continue;
+      if (s.regrowAt && Landmarks.temporary.has(id)) {
+        removeObject(id);
+        continue;
+      }
+      objects.delete(id);
+      io.emit('objectState', objectState(id));
+    }
+  }, 1000);
+
+  // Currents carry loose items, as they do plankton
+  setInterval(() => {
+    const moved = [];
+    for (const item of Object.values(loose)) {
+      const flow = Landmarks.currentAt(item.x, item.y);
+      if (!flow.x && !flow.y) continue;
+      item.x += flow.x * 6; // 6 frames of drift per tenth of a second
+      item.y += flow.y * 6;
+      moved.push([item.id, Math.round(item.x * 10) / 10, Math.round(item.y * 10) / 10]);
+    }
+    if (moved.length) io.emit('itemDrift', moved);
+  }, 100);
+
+  return {
+    register,
+    addObject,
+    removeObject,
+    isBroken,
+    place,
+    unseal,
+    isLoose: (id) => Object.hasOwn(loose, id),
+    dropAll,
+    dropLoot: (npc) => dropAll(lootOf(npc), npc.x, npc.y),
+    // A reef shelters creatures while any of its domes still stands
+    reefStands: (reef) => reef.domes.some((_, i) => !isBroken(`${reef.id}:d${i}`))
+  };
+};

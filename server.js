@@ -8,6 +8,15 @@ const crypto = require('crypto');
 const Database = require('better-sqlite3');
 const SqliteStore = require('better-sqlite3-session-store')(session);
 const { userOps, progressOps } = require('./db');
+const createExpansion = require('./expansion');
+const createWorld = require('./world');
+const createItems = require('./items');
+const createGuards = require('./guards');
+const createColonies = require('./colonies');
+const Structures = require('./public/structures');
+const Landmarks = require('./public/landmarks');
+const Biomes = require('./public/biomes');
+const Terrain = require('./public/terrain');
 
 const app = express();
 const server = http.createServer(app);
@@ -123,13 +132,13 @@ const FRICTION = 0.988;
 const ARRIVAL_THRESHOLD = 30;
 const NPC_TADPOLE_RADIUS = 11.2;
 const NPC_CELL_RADIUS = 40;
-const NPC_TADPOLE_HEALTH = 80; // NPCs tankier than players
-const NPC_CELL_HEALTH = 80; // 40% of original 200
+const NPC_TADPOLE_HEALTH = 60; // A new tadpole can just win a fair fight with one
+const NPC_CELL_HEALTH = 130; // A fair fight for a new cell, or a tadpole with a few levels
 const NPC_MAX_HEALTH = 100;
 const NPC_HEALTH_REGEN_RATE = 0.015;
 const ATTACK_DAMAGE = 14; // Player base damage (weak at start)
-const NPC_TADPOLE_DAMAGE = 20; // NPCs hit harder than players
-const NPC_CELL_DAMAGE = 20; // Competitive with facing behavior
+const NPC_TADPOLE_DAMAGE = 11;
+const NPC_CELL_DAMAGE = 18;
 const ATTACK_RANGE = 80;
 const NPC_ATTACK_COOLDOWN = 700;
 const CELL_DAMAGE_RESISTANCE = 0.6;
@@ -147,9 +156,96 @@ function getSpawnCenter() {
 }
 
 // Spawn radius for NPCs and food around players
-const SPAWN_RADIUS = 1200;
+const SPAWN_RADIUS = 1500;
+const OUT_OF_VIEW = 950; // Further from a player than this, creatures may come and go unseen
 const DESPAWN_RADIUS = 1800;
 const CELL_MIN_DIST_FROM_PLAYERS = 600;
+
+// World events, special creatures, venom, colony levels (see expansion.js)
+const expansion = createExpansion({
+  openBloom: (x, y) => world.openBloom(x, y), // world is made further down
+  drift: (thing) => world.drift(thing),
+  paceAt: (x, y) => Biomes.valueAt('speed', x, y),
+  isClear: (x, y) => world.isClear(x, y),
+  guards: () => guards,
+  colonies: () => colonies,
+  io,
+  colonyFile: path.join(hasPersistentDisk ? PERSISTENT_DATA_DIR : __dirname, 'colonies.json'),
+  players: () => players,
+  npcs: () => npcs,
+  food: () => food,
+  nextFoodId: () => `food_${foodIdCounter++}`,
+  usernameOf: (socketId) => socketToUser[socketId] || io.sockets.sockets.get(socketId)?.request.session?.username,
+  handleNPCDeath: (npc) => handleNPCDeath(npc),
+  moveSpeed: NPC_MOVE_SPEED,
+  attackRange: ATTACK_RANGE
+});
+
+// Landmarks: vents, reefs, soup pools, currents (see world.js)
+const items = createItems({ io, players: () => players, isCleared: (poolId) => guards.isCleared(poolId) });
+Terrain.setBroken(items.isBroken); // Broken boulders are no longer in the way
+function hurtByNpc(playerId, npc, damage, pierce) {
+  for (const sockId of userSockets[players[playerId]?.name] || [playerId]) {
+    io.sockets.sockets.get(sockId)?.emit('npcAttack', {
+      npcId: npc.id, damage, pierce: !!pierce,
+      knockbackX: -Math.cos(npc.attackLungeAngle) * 0.5, knockbackY: -Math.sin(npc.attackLungeAngle) * 0.5
+    });
+  }
+}
+const guards = createGuards({
+  players: () => players,
+  npcs: () => npcs,
+  spawnVariant: expansion.spawnVariant,
+  damageOf: (npc) => expansion.npcDamage(npc),
+  isSheltered: (x, y, npc) => world.isSheltered(x, y, npc),
+  // Tells every window of that player, which then works out the damage
+  hurt: hurtByNpc,
+  paceAt: (x, y) => Biomes.valueAt('speed', x, y),
+  moveSpeed: NPC_MOVE_SPEED,
+  friction: FRICTION,
+  cellResistance: CELL_DAMAGE_RESISTANCE
+});
+const world = createWorld({
+  guards,
+  items,
+  reefStands: items.reefStands,
+  io,
+  players: () => players,
+  food: () => food,
+  nextFoodId: () => `food_${foodIdCounter++}`
+});
+
+// Cells with jobs, raids, and what colonies do while their owners are away (see colonies.js)
+const colonies = createColonies({
+  io,
+  file: path.join(hasPersistentDisk ? PERSISTENT_DATA_DIR : __dirname, 'colony_work.json'), // Not colonies.json: that is the colony tree
+  basesFile: path.join(hasPersistentDisk ? PERSISTENT_DATA_DIR : __dirname, 'bases.json'), // From before cells had jobs
+  handleNPCDeath: (npc) => handleNPCDeath(npc),
+  players: () => players,
+  npcs: () => npcs,
+  usernameOf: (socketId) => socketToUser[socketId] || io.sockets.sockets.get(socketId)?.request.session?.username,
+  playerOf: (socketId) => players[socketId] || players[findPlayerByUsername(socketToUser[socketId])],
+  activePlayers: expansion.activePlayers,
+  closestCreature(npc, range) {
+    let best = null;
+    for (const p of expansion.activePlayers()) {
+      if (p.testMode) continue;
+      for (const c of p.creatures?.length ? p.creatures : [p]) {
+        const dist = Math.hypot(c.x - npc.x, c.y - npc.y);
+        if (dist < (best ? best.dist : range)) best = { c, dist, playerId: p.id };
+      }
+    }
+    return best;
+  },
+  hurtPlayer: hurtByNpc,
+  spawnVariant: expansion.spawnVariant,
+  damageNPC: expansion.damageNPC,
+  dropFood: expansion.dropFood,
+  dropItems: items.dropAll,
+  farmRate: (x, y) => Biomes.valueAt('farm', x, y) * Landmarks.ventFeeding(x, y, items.isBroken),
+  moveSpeed: NPC_MOVE_SPEED,
+  friction: FRICTION
+});
 
 // Initialize NPCs around spawn center
 function initializeNPCs() {
@@ -170,7 +266,7 @@ function initializeNPCs() {
     do {
       // Spawn at random position within spawn radius of center
       const angle = Math.random() * Math.PI * 2;
-      const dist = Math.random() * SPAWN_RADIUS;
+      const dist = Math.random() * 1200;
       spawnX = center.x + Math.cos(angle) * dist;
       spawnY = center.y + Math.sin(angle) * dist;
       attempts++;
@@ -190,6 +286,7 @@ function initializeNPCs() {
       }
       break;
     } while (attempts < maxAttempts);
+    ({ x: spawnX, y: spawnY } = Terrain.clearSpot(spawnX, spawnY, NPC_CELL_RADIUS));
 
     npcs[id] = {
       id,
@@ -198,9 +295,7 @@ function initializeNPCs() {
       vx: 0,
       vy: 0,
       color: '#505050',
-      radius: isCell ? NPC_CELL_RADIUS : NPC_TADPOLE_RADIUS,
-      health: isCell ? NPC_CELL_HEALTH : NPC_TADPOLE_HEALTH,
-      maxHealth: isCell ? NPC_CELL_HEALTH : NPC_TADPOLE_HEALTH,
+      ...wildBody(isCell, spawnX, spawnY),
       lastHit: 0,
       lastAttack: 0,
       type: isCell ? 'cell' : 'tadpole',
@@ -222,64 +317,50 @@ function initializeNPCs() {
   console.log(`Initialized ${totalNPCs} NPCs (${npcCellCount} cells, ${totalNPCs - npcCellCount} tadpoles)`);
 }
 
-// Helper: Check if an entity at position (x,y) is protected by any bubble shield
-function isEntityProtectedByShield(entityX, entityY) {
-  // Check all players for active protector shields
-  for (let protectorId in players) {
-    const protector = players[protectorId];
-    if (!protector) continue;
+// Wild creatures are bigger and tougher in the more dangerous biomes
+function wildBody(isCell, x, y) {
+  const danger = Biomes.valueAt('danger', x, y);
+  const health = Math.round((isCell ? NPC_CELL_HEALTH : NPC_TADPOLE_HEALTH) * danger);
+  return { radius: (isCell ? NPC_CELL_RADIUS : NPC_TADPOLE_RADIUS) * (0.8 + 0.2 * danger), health, maxHealth: health };
+}
 
-    // Check primary creature's shield
-    if (protector.hasProtector && protector.bubbleShieldActive) {
-      let shieldX = protector.x;
-      let shieldY = protector.y;
-      let cellRadius = protector.radius || 40;
-
-      const shieldRadius = cellRadius * 12;
-      const dx = entityX - shieldX;
-      const dy = entityY - shieldY;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist < shieldRadius) {
-        return true;
-      }
-    }
-
-    // Also check secondary creatures for active shields
-    if (protector.creatures && protector.creatures.length > 0) {
-      for (const creature of protector.creatures) {
-        if (creature.hasProtector && creature.bubbleShieldActive && creature.x !== undefined) {
-          const shieldRadius = (creature.radius || 40) * 12;
-          const dx = entityX - creature.x;
-          const dy = entityY - creature.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < shieldRadius) {
-            return true;
-          }
-        }
-      }
+// Creatures that go with a cell: joined to it or in its group, also through others. Wild cells treat all of them like a cell. Returns their ids
+const cellFamilies = new WeakMap(); // creatures list (replaced on every sync) → ids
+function withCell(creatures) {
+  if (cellFamilies.has(creatures)) return cellFamilies.get(creatures);
+  const linked = (a, b) => (!!a.group && a.group === b.group) || (!!a.body && a.body.id === b.body?.id);
+  const reached = creatures.filter(c => c.type === 'cell');
+  const ids = new Set(reached.map(c => c.id));
+  while (reached.length) {
+    const from = reached.pop();
+    for (const c of creatures) {
+      if (ids.has(c.id) || !linked(from, c)) continue;
+      ids.add(c.id);
+      reached.push(c);
     }
   }
+  cellFamilies.set(creatures, ids);
+  return ids;
+}
 
-  // Also check idle NPCs with protector shields
-  for (let npcId in npcs) {
-    const npc = npcs[npcId];
-    if (npc.isIdlePlayer && npc.hasProtector && npc.bubbleShieldActive) {
-      const shieldRadius = (npc.radius || 20) * 12;
-      const dx = entityX - npc.x;
-      const dy = entityY - npc.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist < shieldRadius) {
-        return true;
-      }
-    }
-  }
-
-  return false;
+// Rock hides creatures. A hunter follows what slipped out of its sight for a moment, then gives up
+const TRAIL = 2500;
+const lastSaw = new WeakMap(); // npc → when it last saw what it hunts
+const eyes = new WeakMap();    // npc → how clear the water around it is, looked up once a second
+function sightOf(npc, now) {
+  let e = eyes.get(npc);
+  if (!e || now > e.until) eyes.set(npc, e = { clear: Biomes.valueAt('sight', npc.x, npc.y), until: now + 1000 });
+  return e.clear;
 }
 
 // Update single NPC behavior
 function updateNPC(npc) {
   const now = Date.now();
+
+  if (expansion.updateVariant(npc, now)) return;
+  const attackRange = expansion.reach(npc);
+  // Wild cells leave other cells alone until one attacks them. The boss hunts cells too
+  const huntsCells = npc.variant === 'boss' || (npc.type === 'cell' && npc.provoked);
 
   // Idle players: no wandering, but chase and fight back when provoked (attacked)
   const isIdlePlayer = npc.isIdlePlayer;
@@ -287,10 +368,13 @@ function updateNPC(npc) {
 
   // Random wandering movement (skip for idle players)
   if (!isIdlePlayer && (!npc.moveTarget || now - npc.targetChangeTime > 3000)) {
-    npc.moveTarget = {
-      x: npc.x + (Math.random() - 0.5) * 400,
-      y: npc.y + (Math.random() - 0.5) * 400
-    };
+    for (let i = 0; i < 6; i++) {
+      npc.moveTarget = {
+        x: npc.x + (Math.random() - 0.5) * 400,
+        y: npc.y + (Math.random() - 0.5) * 400
+      };
+      if (Terrain.freeLine(npc.x, npc.y, npc.moveTarget.x, npc.moveTarget.y, npc.radius)) break;
+    }
     npc.targetChangeTime = now;
   }
 
@@ -322,7 +406,6 @@ function updateNPC(npc) {
     }
     // Skip players in test mode (cheat)
     if (player.testMode) {
-      console.log(`NPC ${npc.id} skipping player ${player.name} - testMode=${player.testMode}`);
       continue;
     }
 
@@ -331,30 +414,19 @@ function updateNPC(npc) {
     let closestVulnerableCreature = null;
     let hasVulnerableCreature = false;
 
-    // Check primary creature
-    const playerType = player.type || 'tadpole';
-    if (playerType !== 'cell') {
-      const dx = npc.x - player.x;
-      const dy = npc.y - player.y;
-      closestVulnerableDist = Math.sqrt(dx * dx + dy * dy);
-      closestVulnerableCreature = { x: player.x, y: player.y, type: playerType };
-      hasVulnerableCreature = true;
-    }
-
-    // Check all secondary creatures for closer vulnerable targets
-    if (player.creatures && player.creatures.length > 0) {
-      for (const creature of player.creatures) {
-        if (creature.type !== 'cell' && creature.x !== undefined && creature.y !== undefined) {
-          const dx = npc.x - creature.x;
-          const dy = npc.y - creature.y;
-          const creatureDist = Math.sqrt(dx * dx + dy * dy);
-          if (creatureDist < closestVulnerableDist) {
-            closestVulnerableDist = creatureDist;
-            closestVulnerableCreature = creature;
-          }
-          hasVulnerableCreature = true;
-        }
+    // The player's own position is the freshest, but says nothing about which creature it is
+    const family = player.creatures?.length > 1 ? player.creatures : [{ ...player.creatures?.[0], x: player.x, y: player.y, type: player.type || 'tadpole' }];
+    const spared = npc.type === 'cell' && npc.variant !== 'boss' ? withCell(family) : null;
+    for (const creature of family) {
+      if (creature.x === undefined || creature.y === undefined) continue;
+      // Even an angry cell goes for the cells, not for those who came with them
+      if (creature.type === 'cell' ? !huntsCells : spared?.has(creature.id)) continue;
+      const creatureDist = Math.hypot(npc.x - creature.x, npc.y - creature.y);
+      if (creatureDist < closestVulnerableDist) {
+        closestVulnerableDist = creatureDist;
+        closestVulnerableCreature = creature;
       }
+      hasVulnerableCreature = true;
     }
 
     // Use the closest vulnerable creature for distance checks
@@ -362,83 +434,45 @@ function updateNPC(npc) {
     const dx = closestVulnerableCreature ? npc.x - closestVulnerableCreature.x : npc.x - player.x;
     const dy = closestVulnerableCreature ? npc.y - closestVulnerableCreature.y : npc.y - player.y;
 
-    // Check if the closest vulnerable creature is protected by any protector's bubble shield FIRST
-    // If shielded, NPC cells should not chase or attack at all
     const targetX = closestVulnerableCreature ? closestVulnerableCreature.x : player.x;
     const targetY = closestVulnerableCreature ? closestVulnerableCreature.y : player.y;
-    let isProtectedByShield = false;
-
-    // Check all players for active protector shields that cover the target creature
-    for (let protectorId in players) {
-      const protector = players[protectorId];
-      if (!protector) continue;
-
-      // Check primary creature's shield
-      if (protector.hasProtector && protector.bubbleShieldActive) {
-        const cellRadius = protector.radius || 40;
-        const shieldRadius = cellRadius * 12;
-        const shieldDx = targetX - protector.x;
-        const shieldDy = targetY - protector.y;
-        const shieldDist = Math.sqrt(shieldDx * shieldDx + shieldDy * shieldDy);
-        if (shieldDist < shieldRadius) {
-          isProtectedByShield = true;
-          break;
-        }
-      }
-
-      // Also check secondary creatures for active shields
-      if (!isProtectedByShield && protector.creatures && protector.creatures.length > 0) {
-        for (const creature of protector.creatures) {
-          if (creature.hasProtector && creature.bubbleShieldActive && creature.x !== undefined) {
-            const shieldRadius = (creature.radius || 40) * 12;
-            const shieldDx = targetX - creature.x;
-            const shieldDy = targetY - creature.y;
-            const shieldDist = Math.sqrt(shieldDx * shieldDx + shieldDy * shieldDy);
-            if (shieldDist < shieldRadius) {
-              isProtectedByShield = true;
-              break;
-            }
-          }
-        }
-      }
-      if (isProtectedByShield) break;
-    }
-
-    // For NPC cells: if target is shielded, don't chase or attack - skip this player entirely
-    if (npc.type === 'cell' && isProtectedByShield && hasVulnerableCreature) {
-      continue; // Skip to next player - this target is protected
-    }
+    // Creatures sheltering in a stromatolite reef are left alone
+    if (world.isSheltered(targetX, targetY, npc)) continue;
 
     const cellCanChase = npc.type === 'cell' && !npc.isTired && hasVulnerableCreature;
     const cellCanAttack = npc.type === 'cell' && hasVulnerableCreature; // Cells can attack even when tired
     const isAggressive = npc.provoked || cellCanChase;
     const canAttackWhileTired = npc.provoked || cellCanAttack; // Allow attacking even when tired
-    const spotRange = npc.type === 'cell' ? 400 : 300;
+    const spotRange = (npc.type === 'cell' ? 400 : 300) * sightOf(npc, now);
+    const target = { x: targetX, y: targetY };
+    const inSight = dist < spotRange && Terrain.sees(npc, target);
+    if (inSight && isAggressive) lastSaw.set(npc, now);
 
-    if (isAggressive && dist < spotRange) {
+    if (isAggressive && dist < spotRange && (inSight || now - (lastSaw.get(npc) || 0) < TRAIL)) {
       isChasing = true;
 
       // Chase the player (idle players only chase when provoked)
-      if ((!isIdlePlayer || idlePlayerProvoked) && dist > ATTACK_RANGE * 0.8) {
-        const chaseAngle = Math.atan2(-dy, -dx);
+      if ((!isIdlePlayer || idlePlayerProvoked) && (dist > attackRange * 0.8 || !inSight)) {
+        const via = Terrain.headFor(npc, target, npc.radius, 500, now);
+        const chaseAngle = Math.atan2(via.y - npc.y, via.x - npc.x);
 
         let chaseSpeed;
         if (npc.type === 'cell') {
-          // Cells can sprint (2x speed) while they have energy
+          // Cells burst out faster than a tadpole swims, but only for four or five seconds
           const isSprinting = npc.chaseEnergy > 0;
-          chaseSpeed = NPC_MOVE_SPEED * (isSprinting ? 1.6 : 0.5); // Sprint or exhausted crawl
+          chaseSpeed = NPC_MOVE_SPEED * (isSprinting ? 3.0 : 0.5); // Sprint or exhausted crawl
           npc.isSprinting = isSprinting;
 
           // Deplete energy faster while sprinting
-          npc.chaseEnergy -= 1.5;
+          npc.chaseEnergy -= 0.75;
           if (npc.chaseEnergy <= 0) {
             npc.isTired = true;
             npc.tiredStartTime = now;
             npc.chaseEnergy = 0;
           }
         } else {
-          // NPC tadpoles move at same speed as player tadpoles
-          chaseSpeed = NPC_MOVE_SPEED;
+          // NPC tadpoles move at same speed as player tadpoles (swarmers a bit slower)
+          chaseSpeed = NPC_MOVE_SPEED * expansion.speedOf(npc);
         }
 
         npc.vx += Math.cos(chaseAngle) * chaseSpeed;
@@ -451,9 +485,9 @@ function updateNPC(npc) {
     // NPC cells NEVER attack player cells - only tadpoles (but will attack if player has any tadpoles)
     const canAttackTarget = !(npc.type === 'cell' && !hasVulnerableCreature);
 
-    if (canAttackWhileTired && canAttackTarget && dist < ATTACK_RANGE && now - npc.lastAttack > NPC_ATTACK_COOLDOWN && !isProtectedByShield) {
-      const baseDamage = npc.type === 'cell' ? NPC_CELL_DAMAGE : NPC_TADPOLE_DAMAGE;
-      const actualDamage = baseDamage * (playerType === 'cell' ? CELL_DAMAGE_RESISTANCE : 1);
+    if (canAttackWhileTired && canAttackTarget && inSight && dist < attackRange && now - npc.lastAttack > NPC_ATTACK_COOLDOWN) {
+      const baseDamage = expansion.npcDamage(npc, npc.type === 'cell' ? NPC_CELL_DAMAGE : NPC_TADPOLE_DAMAGE);
+      const actualDamage = baseDamage * ((closestVulnerableCreature || player).type === 'cell' ? CELL_DAMAGE_RESISTANCE : 1);
 
       npc.lastAttack = now;
       npc.attackLungeTime = now;
@@ -467,6 +501,7 @@ function updateNPC(npc) {
         if (sock) {
           sock.emit('npcAttack', {
             npcId: npc.id,
+            creatureId: closestVulnerableCreature?.id,
             damage: actualDamage,
             knockbackX: -Math.cos(npc.attackLungeAngle) * 0.5,
             knockbackY: -Math.sin(npc.attackLungeAngle) * 0.5
@@ -475,8 +510,8 @@ function updateNPC(npc) {
       }
     }
 
-    // Tadpoles clear provoked state after 8 seconds
-    if (npc.type !== 'cell' && now - npc.lastHit > 8000 && now - npc.lastAttack > 8000) {
+    // They calm down after 8 seconds
+    if (now - npc.lastHit > 8000 && now - npc.lastAttack > 8000) {
       npc.provoked = false;
       npc.provokedBy = null;
     }
@@ -490,9 +525,9 @@ function updateNPC(npc) {
 
     // Even non-aggressive NPCs should attack if player walks into attack range
     // This handles tired cells that aren't chasing but player comes to them
-    if (!isAggressive && canAttackWhileTired && canAttackTarget && dist < ATTACK_RANGE && now - npc.lastAttack > NPC_ATTACK_COOLDOWN && !isProtectedByShield) {
-      const baseDamage = npc.type === 'cell' ? NPC_CELL_DAMAGE : NPC_TADPOLE_DAMAGE;
-      const actualDamage = baseDamage * (playerType === 'cell' ? CELL_DAMAGE_RESISTANCE : 1);
+    if (!isAggressive && canAttackWhileTired && canAttackTarget && inSight && dist < attackRange && now - npc.lastAttack > NPC_ATTACK_COOLDOWN) {
+      const baseDamage = expansion.npcDamage(npc, npc.type === 'cell' ? NPC_CELL_DAMAGE : NPC_TADPOLE_DAMAGE);
+      const actualDamage = baseDamage * ((closestVulnerableCreature || player).type === 'cell' ? CELL_DAMAGE_RESISTANCE : 1);
 
       npc.lastAttack = now;
       npc.attackLungeTime = now;
@@ -508,6 +543,7 @@ function updateNPC(npc) {
         if (sock) {
           sock.emit('npcAttack', {
             npcId: npc.id,
+            creatureId: closestVulnerableCreature?.id,
             damage: actualDamage,
             knockbackX: -Math.cos(npc.attackLungeAngle) * 0.5,
             knockbackY: -Math.sin(npc.attackLungeAngle) * 0.5
@@ -542,7 +578,7 @@ function updateNPC(npc) {
       }
     }
 
-    if (nearestFood) {
+    if (nearestFood && Terrain.sees(npc, nearestFood)) {
       isSeekingFood = true;
 
       // Check if close enough to eat (with pickup buffer for easier collection)
@@ -566,8 +602,9 @@ function updateNPC(npc) {
 
   // Wander if not chasing and not seeking food (idle players don't wander)
   if (!isIdlePlayer && !isChasing && !isSeekingFood && npc.moveTarget) {
-    const dx = npc.moveTarget.x - npc.x;
-    const dy = npc.moveTarget.y - npc.y;
+    const goal = npc.variant ? Terrain.headFor(npc, npc.moveTarget, npc.radius, 500, now) : npc.moveTarget; // Swarms find their way
+    const dx = goal.x - npc.x;
+    const dy = goal.y - npc.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
 
     if (dist < ARRIVAL_THRESHOLD) {
@@ -578,6 +615,7 @@ function updateNPC(npc) {
       // Cells wander slowly, bacteria moderate, tadpoles at normal speed
       let moveSpeed = npc.type === 'cell' ? NPC_MOVE_SPEED * 0.35 :
                       npc.type === 'bacteria' ? NPC_MOVE_SPEED * 0.5 : NPC_MOVE_SPEED;
+      moveSpeed *= expansion.speedOf(npc);
       const decelerationZone = ARRIVAL_THRESHOLD * 2;
       if (dist < decelerationZone) {
         const speedMultiplier = 0.5 + 0.5 * (dist - ARRIVAL_THRESHOLD) / (decelerationZone - ARRIVAL_THRESHOLD);
@@ -597,10 +635,10 @@ function updateNPC(npc) {
       // Cells only target tadpoles, not other cells
       if (npc.type === 'cell' && other.type === 'cell') return false;
       // NPCs never attack idle player NPCs (they're protected)
-      if (other.isIdlePlayer) return false;
+      if (other.isIdlePlayer || other.variant || npc.variant) return false;
       const dx = other.x - npc.x;
       const dy = other.y - npc.y;
-      return Math.sqrt(dx * dx + dy * dy) < 200;
+      return Math.sqrt(dx * dx + dy * dy) < 200 && Terrain.sees(npc, other);
     });
     if (nearbyNPCs.length > 0) {
       npc.attackTarget = nearbyNPCs[Math.floor(Math.random() * nearbyNPCs.length)].id;
@@ -650,9 +688,6 @@ function updateNPC(npc) {
     if (otherId === npc.id) continue;
     const other = npcs[otherId];
 
-    // Skip collision if either NPC has an active bubble shield
-    if (npc.bubbleShieldActive || other.bubbleShieldActive) continue;
-
     const dx = npc.x - other.x;
     const dy = npc.y - other.y;
     const distance = Math.sqrt(dx * dx + dy * dy);
@@ -672,9 +707,6 @@ function updateNPC(npc) {
   for (let playerId in players) {
     const player = players[playerId];
     if (!player) continue;
-
-    // Skip collision/push if player is protected by any bubble shield
-    if (player.bubbleShieldActive || isEntityProtectedByShield(player.x, player.y)) continue;
 
     const dx = npc.x - player.x;
     const dy = npc.y - player.y;
@@ -699,8 +731,10 @@ function updateNPC(npc) {
   if (Math.abs(npc.vy) < 0.01) npc.vy = 0;
 
   // Update position
-  npc.x += npc.vx;
-  npc.y += npc.vy;
+  const pace = Biomes.valueAt('speed', npc.x, npc.y);
+  npc.x += npc.vx * pace;
+  npc.y += npc.vy * pace;
+  world.drift(npc);
 
   // Health regeneration
   if (now - npc.lastHit > 1000) {
@@ -715,6 +749,7 @@ function handleNPCDeath(npc) {
   const wasCell = npc.type === 'cell';
   const wasIdlePlayer = npc.isIdlePlayer;
   const idlePlayerName = npc.name;
+  items.dropLoot(npc);
 
   // If this was an idle player, emit special event and remove (don't respawn)
   if (wasIdlePlayer) {
@@ -741,27 +776,12 @@ function handleNPCDeath(npc) {
     return;
   }
 
-  // Cells drop 1 nucleotide + 1-2 plankton, Tadpoles drop random plankton (2-5)
+  // Special creatures drop their own loot and don't respawn
+  if (expansion.handleVariantDeath(npc)) return;
+
+  // Cells drop 1-2 plankton (and items, above), Tadpoles drop random plankton (2-5)
   const planktonCount = wasCell ? 1 + Math.floor(Math.random() * 2) : 2 + Math.floor(Math.random() * 4);
-  console.log(`NPC ${npc.id} (${npc.type}) died at (${deathX.toFixed(0)}, ${deathY.toFixed(0)}), dropping ${wasCell ? '1 nucleotide + ' : ''}${planktonCount} plankton`);
-
-  // Cells always drop 1 nucleotide
-  if (wasCell) {
-    const id = `food_${foodIdCounter++}`;
-    const angle = Math.random() * Math.PI * 2;
-    const dist = 15 + Math.random() * 15;
-
-    food[id] = {
-      id,
-      x: deathX + Math.cos(angle) * dist,
-      y: deathY + Math.sin(angle) * dist,
-      radius: 6,
-      type: 'nucleotide',
-      spawnTime: Date.now(),
-      ttl: 30000 // 30 seconds
-    };
-    io.emit('foodSpawned', food[id]);
-  }
+  console.log(`NPC ${npc.id} (${npc.type}) died at (${deathX.toFixed(0)}, ${deathY.toFixed(0)}), dropping ${planktonCount} plankton`);
 
   // Drop plankton (all creatures)
   for (let i = 0; i < planktonCount; i++) {
@@ -771,8 +791,7 @@ function handleNPCDeath(npc) {
 
     food[id] = {
       id,
-      x: deathX + Math.cos(angle) * dist,
-      y: deathY + Math.sin(angle) * dist,
+      ...Terrain.clearSpot(deathX + Math.cos(angle) * dist, deathY + Math.sin(angle) * dist, 8),
       radius: 4,
       type: 'plankton',
       spawnTime: Date.now(),
@@ -784,39 +803,21 @@ function handleNPCDeath(npc) {
   // Broadcast death effect
   io.emit('npcDied', { id: npc.id, x: deathX, y: deathY, radius: npc.radius });
 
-  // Respawn NPC near an active player to maintain density around players
-  const activePlayers = Object.values(players).filter(p => !p.isInactive && !p.isIdle);
+  // It is gone, and its place stays empty for a while (see the neighbourhoods below)
+  graves.push({ type: npc.type, x: deathX, y: deathY, until: Date.now() + (wasCell ? 40000 : 18000) + Math.random() * 15000 });
+  delete npcs[npc.id];
+}
 
-  if (activePlayers.length > 0) {
-    // Pick a random active player
-    const targetPlayer = activePlayers[Math.floor(Math.random() * activePlayers.length)];
-
-    // Spawn at a random distance/angle from that player
-    const angle = Math.random() * Math.PI * 2;
-    const minDist = npc.type === 'cell' ? 600 : 300; // Cells spawn further away
-    const maxDist = npc.type === 'cell' ? 1200 : 800;
-    const dist = minDist + Math.random() * (maxDist - minDist);
-
-    npc.x = targetPlayer.x + Math.cos(angle) * dist;
-    npc.y = targetPlayer.y + Math.sin(angle) * dist;
-  } else {
-    // No active players, spawn near center
-    npc.x = (Math.random() - 0.5) * 2000;
-    npc.y = (Math.random() - 0.5) * 2000;
+// What browsers need to know about a wild creature, many times a second: no internals,
+// nothing that is empty or off, and no endless decimals
+const INTERNAL = new Set(['moveTarget', 'targetChangeTime', 'attackTarget', 'provokedBy', 'lastAttack', 'lastHit', 'chaseEnergy', 'maxChaseEnergy', 'tiredStartTime', 'expiresAt']);
+function inBrief(npc) {
+  const out = { x: 0, y: 0, vx: 0, vy: 0 };
+  for (const key in npc) {
+    const value = npc[key];
+    if (value && !INTERNAL.has(key)) out[key] = typeof value === 'number' ? Math.round(value * 100) / 100 : value;
   }
-  npc.vx = 0;
-  npc.vy = 0;
-  npc.health = npc.maxHealth;
-  npc.provoked = false;
-  npc.provokedBy = null;
-  npc.attackTarget = null;
-  npc.moveTarget = null;
-  if (npc.type === 'cell') {
-    npc.isTired = false;
-    npc.chaseEnergy = npc.maxChaseEnergy;
-  }
-
-  io.emit('npcRespawned', npc);
+  return out;
 }
 
 // NPC update loop (runs at ~30fps on server)
@@ -860,10 +861,14 @@ setInterval(() => {
     }
 
     updateNPC(npc);
+    if (npcs[npcId] !== npc) continue;
+    if (npc.variant !== 'raider') colonies.block(npc);
+    // Rock stops everyone. Whoever was just strolling picks another way; sleeping bodies stay in one piece
+    if (!npc.body && Terrain.collide(npc, Math.min(npc.radius, 70)) && !npc.isIdlePlayer) npc.moveTarget = null;
   }
 
   // Broadcast NPC state to all clients
-  io.emit('npcUpdate', npcs);
+  io.emit('npcUpdate', Object.fromEntries(Object.entries(npcs).map(([id, npc]) => [id, npc.isIdlePlayer ? npc : inBrief(npc)])));
 }, NPC_UPDATE_INTERVAL);
 
 // Player state broadcast loop - authoritative server state for all players
@@ -896,11 +901,12 @@ setInterval(() => {
         angle: p.angle || 0,
         // Combat state
         lastHit: p.lastHit || 0,
-        bubbleShieldActive: p.bubbleShieldActive || false,
         // Creature properties
         hasProtector: p.hasProtector || false,
         hasSword: p.hasSword || false,
         hasCellTail: p.hasCellTail || false,
+        job: p.job || null,
+        atp: p.atp || 0,
         // All creatures (for multi-creature visibility)
         creatures: p.creatures || []
       };
@@ -909,11 +915,19 @@ setInterval(() => {
   }
 }, PLAYER_UPDATE_INTERVAL);
 
-// Spawn a single NPC near active players
-function spawnNPCNearPlayers(isCell) {
-  const center = getSpawnCenter();
+// Players whose surroundings are kept alive
+const wanderers = () => Object.values(players).filter(p => !p.isInactive && !p.isIdle);
+const nearestOf = (list, x, y) => list.reduce((best, p) => Math.min(best, Math.hypot(p.x - x, p.y - y)), Infinity);
+
+// Where wild creatures died lately. Nobody takes their place until the time is up, so an
+// emptied stretch of water stays empty and it pays to swim on
+const graves = []; // { type, x, y, until }
+
+// Spawn a single NPC around one player: out of view, unless the player has only just got here
+function spawnNPCNear(center, isCell, arriving) {
   const activePlayers = Object.values(players).filter(p => !p.isInactive && !p.isIdle);
   const id = `npc_${npcIdCounter++}`;
+  const nearest = arriving ? (isCell ? CELL_MIN_DIST_FROM_PLAYERS : 320) : OUT_OF_VIEW;
 
   let spawnX, spawnY;
   let attempts = 0;
@@ -921,26 +935,12 @@ function spawnNPCNearPlayers(isCell) {
 
   do {
     const angle = Math.random() * Math.PI * 2;
-    const dist = SPAWN_RADIUS * 0.5 + Math.random() * SPAWN_RADIUS * 0.5;
+    const dist = nearest + Math.random() * (SPAWN_RADIUS - nearest);
     spawnX = center.x + Math.cos(angle) * dist;
     spawnY = center.y + Math.sin(angle) * dist;
     attempts++;
-
-    // For cells, ensure minimum distance from all players
-    if (isCell && activePlayers.length > 0) {
-      let tooClose = false;
-      for (let player of activePlayers) {
-        const dx = spawnX - player.x;
-        const dy = spawnY - player.y;
-        if (Math.sqrt(dx * dx + dy * dy) < CELL_MIN_DIST_FROM_PLAYERS) {
-          tooClose = true;
-          break;
-        }
-      }
-      if (tooClose && attempts < maxAttempts) continue;
-    }
-    break;
-  } while (attempts < maxAttempts);
+  } while (attempts < maxAttempts && nearestOf(activePlayers.filter(p => p !== center), spawnX, spawnY) < (arriving && !isCell ? 320 : Math.min(nearest, OUT_OF_VIEW)));
+  ({ x: spawnX, y: spawnY } = Terrain.clearSpot(spawnX, spawnY, isCell ? 60 : 20));
 
   const npc = {
     id,
@@ -949,9 +949,7 @@ function spawnNPCNearPlayers(isCell) {
     vx: 0,
     vy: 0,
     color: '#505050',
-    radius: isCell ? NPC_CELL_RADIUS : NPC_TADPOLE_RADIUS,
-    health: isCell ? NPC_CELL_HEALTH : NPC_TADPOLE_HEALTH,
-    maxHealth: isCell ? NPC_CELL_HEALTH : NPC_TADPOLE_HEALTH,
+    ...wildBody(isCell, spawnX, spawnY),
     lastHit: 0,
     lastAttack: 0,
     type: isCell ? 'cell' : 'tadpole',
@@ -973,18 +971,12 @@ function spawnNPCNearPlayers(isCell) {
 }
 
 // Maintain NPC density around players - despawn far NPCs, spawn new ones nearby
-setInterval(() => {
+function tendNeighbourhoods() {
   const activePlayers = Object.values(players).filter(p => !p.isInactive && !p.isIdle);
   if (activePlayers.length === 0) return;
 
-  const center = getSpawnCenter();
-  const targetTadpoles = 6;
-  const targetCells = 3;
-
-  let currentTadpoles = 0;
-  let currentCells = 0;
-
-  // Count NPCs and remove those too far from all players
+  const wild = [];
+  // Remove NPCs too far from all players
   for (let npcId in npcs) {
     const npc = npcs[npcId];
 
@@ -1009,6 +1001,9 @@ setInterval(() => {
       continue;
     }
 
+    // Raiders go for colonies, with or without anyone there
+    if (npc.variant === 'raider') continue;
+
     // Find distance to nearest player
     let nearestDist = Infinity;
     for (let player of activePlayers) {
@@ -1026,128 +1021,142 @@ setInterval(() => {
       continue;
     }
 
-    // Count by type
-    if (npc.type === 'cell') currentCells++;
-    else currentTadpoles++;
+    // Event creatures are extra, they don't fill normal slots
+    if (!npc.variant) wild.push(npc);
+  }
+  // Every player gets a living neighbourhood of their own; players close together share one
+  const now = Date.now();
+  for (let i = graves.length - 1; i >= 0; i--) if (graves[i].until < now) graves.splice(i, 1);
+  const arriving = new Set(activePlayers.filter(p => !p.lived || Math.hypot(p.lived.x - p.x, p.lived.y - p.y) > 1500));
+  for (const type of ['tadpole', 'cell']) {
+    const near = (p) => wild.filter(n => n.type === type && Math.hypot(n.x - p.x, n.y - p.y) <= DESPAWN_RADIUS);
+    const target = (p) => Math.round(Biomes.valueAt(type === 'cell' ? 'cells' : 'tadpoles', p.x, p.y));
+    for (const p of activePlayers) {
+      const resting = graves.filter(g => g.type === type && Math.hypot(g.x - p.x, g.y - p.y) <= DESPAWN_RADIUS).length;
+      for (let missing = target(p) - near(p).length - resting; missing > 0; missing--) wild.push(spawnNPCNear(p, type === 'cell', arriving.has(p)));
+    }
+    // Where a biome holds fewer, some leave while nobody sees them
+    for (const n of wild.filter(n => n.type === type && nearestOf(activePlayers, n.x, n.y) > 1100)) {
+      const around = activePlayers.filter(p => Math.hypot(n.x - p.x, n.y - p.y) <= DESPAWN_RADIUS);
+      if (!around.every(p => near(p).length > target(p))) continue;
+      wild.splice(wild.indexOf(n), 1);
+      delete npcs[n.id];
+    }
+  }
+  for (const p of activePlayers) p.lived = { x: p.x, y: p.y };
+}
+setInterval(tendNeighbourhoods, 5000);
+
+// ---------- Plankton ----------
+// Plankton belongs to the water, not to players. The sea is a grid of patches that
+// each hold so much and no more. What is eaten grows back slowly, never in front of
+// anyone. Patches far from everybody sleep: they keep their plankton and catch up later.
+const PATCH = 600;
+const PATCH_PLANKTON = 1.25;    // Average a patch holds, times how fertile its biome is
+const PATCH_REGROW = 120000;    // One comes back in a patch per this long
+const PATCH_WAKE = 1900, PATCH_SLEEP = 2400; // Distance to the nearest player
+const GROW_CLEARANCE = 600;     // Nothing grows closer to a player than this
+const PLANKTON_ADRIFT = 500;    // Carried this far by a current, it no longer belongs to its patch
+const patches = new Map();      // "column,row" → { x, y, full, items, awake, growAt }
+
+function planktonIn(patch) {
+  const any = () => ({ x: patch.x + (Math.random() - 0.5) * PATCH, y: patch.y + (Math.random() - 0.5) * PATCH });
+  let at = any();
+  for (let i = 0; i < 12 && Terrain.distanceAt(at.x, at.y) < 16; i++) at = any(); // Not inside rock
+  return {
+    id: `food_${foodIdCounter++}`,
+    ...Terrain.clearSpot(at.x, at.y, 10),
+    radius: 4 * (0.75 + Math.random() * 0.5),
+    type: 'plankton',
+    rooted: true, // Stays until eaten
+    spawnTime: Date.now()
+  };
+}
+
+function newPatch(x, y) {
+  // Uneven on purpose: some patches are rich, some nearly empty
+  const wanted = PATCH_PLANKTON * Biomes.valueAt('food', x, y) * (0.4 + Math.random() * 1.2);
+  const patch = { x, y, full: Math.floor(wanted + Math.random()), items: [], awake: false, growAt: 0 };
+  while (patch.items.length < patch.full) patch.items.push(planktonIn(patch));
+  return patch;
+}
+
+function tendPatches() {
+  const now = Date.now();
+  const near = wanderers();
+  for (const p of near) {
+    const reach = Math.ceil(PATCH_WAKE / PATCH), col = Math.round(p.x / PATCH), row = Math.round(p.y / PATCH);
+    if (!Number.isFinite(col) || !Number.isFinite(row)) continue;
+    for (let c = col - reach; c <= col + reach; c++) {
+      for (let r = row - reach; r <= row + reach; r++) {
+        const key = `${c},${r}`;
+        if (Math.hypot(c * PATCH - p.x, r * PATCH - p.y) > PATCH_WAKE) continue;
+        if (!patches.has(key)) patches.set(key, newPatch(c * PATCH, r * PATCH));
+        const patch = patches.get(key);
+        if (patch.awake) continue;
+        patch.awake = true;
+        for (const item of patch.items) {
+          food[item.id] = item;
+          io.emit('foodSpawned', item);
+        }
+      }
+    }
   }
 
-  // Spawn new NPCs to maintain density
-  while (currentTadpoles < targetTadpoles) {
-    spawnNPCNearPlayers(false);
-    currentTadpoles++;
+  for (const [key, patch] of patches) {
+    if (patch.awake) {
+      patch.items = patch.items.filter(item => {
+        if (food[item.id] !== item) return false; // Eaten
+        if (Math.hypot(item.x - patch.x, item.y - patch.y) < PATCH / 2 + PLANKTON_ADRIFT) return true;
+        item.rooted = false;
+        item.spawnTime = now; // Swept away by a current: it fades in a while
+        item.ttl = 60000;
+        return false;
+      });
+    }
+    if (patch.items.length >= patch.full) patch.growAt = 0;
+    else if (!patch.growAt) patch.growAt = now + PATCH_REGROW;
+    while (patch.growAt && now >= patch.growAt) {
+      const item = planktonIn(patch);
+      if (nearestOf(near, item.x, item.y) < GROW_CLEARANCE) break; // Waits until nobody is around
+      patch.items.push(item);
+      patch.growAt = patch.items.length < patch.full ? patch.growAt + PATCH_REGROW : 0;
+      if (patch.awake) {
+        food[item.id] = item;
+        io.emit('foodSpawned', item);
+      }
+    }
+    if (nearestOf(near, patch.x, patch.y) <= PATCH_SLEEP) continue;
+    if (patch.awake) {
+      patch.awake = false;
+      for (const item of patch.items) {
+        delete food[item.id];
+        io.emit('foodEaten', { foodId: item.id });
+      }
+    }
+    if (!patch.growAt) patches.delete(key); // Full again and nobody there: nothing to remember
   }
-  while (currentCells < targetCells) {
-    spawnNPCNearPlayers(true);
-    currentCells++;
-  }
-}, 5000); // Check every 5 seconds
+}
+setInterval(tendPatches, 1000);
 
-// Food expiration and respawn - maintain constant food density around players
-const TARGET_FOOD_COUNT = 29; // Increased 50% from 19
-const FOOD_SPAWN_RADIUS = 1000;
-const FOOD_DESPAWN_RADIUS = 1500;
-// Spawn/decay rate reduced by 80% (5x slower) while maintaining same equilibrium density
-const FOOD_SPAWN_INTERVAL = 10000; // 10 seconds (was 2 seconds)
-const FOOD_BASE_TTL = 150000; // 2.5 minutes base TTL (was 30 seconds)
-const FOOD_TTL_VARIANCE = 300000; // +0-5 minutes variance (was 60 seconds)
-
+// Other food (dropped by the dead, vented, adrift) is gone after a while, or when everyone has left it behind
+const FOOD_LEFT_BEHIND = 2400;
 setInterval(() => {
   const now = Date.now();
-  const activePlayers = Object.values(players).filter(p => !p.isInactive && !p.isIdle);
-  const center = getSpawnCenter();
-
-  // Remove expired food or food too far from players
-  for (let foodId in food) {
-    const foodItem = food[foodId];
-
-    // Check expiration
-    if (foodItem.spawnTime && foodItem.ttl) {
-      if (now - foodItem.spawnTime > foodItem.ttl) {
-        io.emit('foodEaten', { foodId });
-        delete food[foodId];
-        continue;
-      }
-    }
-
-    // Check distance from nearest player (only if there are players)
-    if (activePlayers.length > 0) {
-      let nearestDist = Infinity;
-      for (let player of activePlayers) {
-        const dx = foodItem.x - player.x;
-        const dy = foodItem.y - player.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist < nearestDist) nearestDist = dist;
-      }
-
-      if (nearestDist > FOOD_DESPAWN_RADIUS) {
-        io.emit('foodEaten', { foodId });
-        delete food[foodId];
-      }
-    }
+  const near = wanderers();
+  for (const [id, item] of Object.entries(food)) {
+    if (item.rooted) continue; // Its patch looks after it
+    const expired = item.ttl && now - item.spawnTime > item.ttl;
+    const leftBehind = near.length && nearestOf(near, item.x, item.y) > FOOD_LEFT_BEHIND;
+    if (!expired && !leftBehind) continue;
+    delete food[id];
+    io.emit('foodEaten', { foodId: id });
   }
-
-  // Respawn food around players to maintain density (one at a time)
-  const currentCount = Object.keys(food).length;
-
-  if (currentCount < TARGET_FOOD_COUNT) {
-    const id = `food_${foodIdCounter++}`;
-    const baseRadius = 4;
-    const sizeVariation = 0.75 + Math.random() * 0.5;
-
-    // Spawn around player center
-    const angle = Math.random() * Math.PI * 2;
-    const dist = Math.random() * FOOD_SPAWN_RADIUS;
-
-    food[id] = {
-      id,
-      x: center.x + Math.cos(angle) * dist,
-      y: center.y + Math.sin(angle) * dist,
-      radius: baseRadius * sizeVariation,
-      type: 'plankton', // Natural spawning food
-      spawnTime: now,
-      ttl: FOOD_BASE_TTL + Math.random() * FOOD_TTL_VARIANCE
-    };
-    io.emit('foodSpawned', food[id]);
-  }
-}, FOOD_SPAWN_INTERVAL);
+}, 10000);
 
 // Initialize NPCs on startup
 initializeNPCs();
 
-// Generate food around spawn center
-function generateFood(count) {
-  const center = getSpawnCenter();
-
-  for (let i = 0; i < count; i++) {
-    const id = `food_${foodIdCounter++}`;
-
-    // Spawn around player center
-    const angle = Math.random() * Math.PI * 2;
-    const dist = Math.random() * FOOD_SPAWN_RADIUS;
-    const x = center.x + Math.cos(angle) * dist;
-    const y = center.y + Math.sin(angle) * dist;
-
-    // Varying size: 75-125% of base radius (4)
-    const baseRadius = 4;
-    const sizeVariation = 0.75 + Math.random() * 0.5;
-    const radius = baseRadius * sizeVariation;
-
-    food[id] = {
-      id,
-      x,
-      y,
-      radius,
-      type: 'plankton', // Natural spawning food
-      spawnTime: Date.now(),
-      ttl: 30000 + Math.random() * 60000
-    };
-  }
-}
-
-// Clear all existing food and initialize
-food = {}; // Clear all existing food
-foodIdCounter = 0; // Reset counter
-generateFood(57); // Start with reasonable amount of food (increased 50%)
 
 // User positions storage - persists across reconnections by username
 // Also stores { diedWhileInactive: true } for users who died while inactive
@@ -1266,71 +1275,31 @@ setInterval(savePlayers, 30000);
 setInterval(saveUserPositions, 5000); // Save positions more frequently
 setInterval(saveIdleNpcs, 5000); // Save idle NPCs frequently
 
-// Shield cost processing - 1 food per hour
-const SHIELD_COST_INTERVAL = 60 * 60 * 1000; // 1 hour in milliseconds
-setInterval(() => {
-  const now = Date.now();
-
-  for (let playerId in players) {
-    const player = players[playerId];
-    if (player.bubbleShieldActive && player.shieldLastCharge) {
-      // Check if an hour has passed since last charge
-      if (now - player.shieldLastCharge >= SHIELD_COST_INTERVAL) {
-        // Check if player has food
-        if ((player.food || 0) >= 1) {
-          // Deduct food
-          player.food = (player.food || 0) - 1;
-          player.shieldLastCharge = now;
-          // Notify client
-          const sock = io.sockets.sockets.get(playerId);
-          if (sock) {
-            sock.emit('foodUpdate', { food: player.food });
-            sock.emit('shieldCharged', { cost: 1, remaining: player.food });
-          }
-        } else {
-          // No food - deactivate shield
-          player.bubbleShieldActive = false;
-          player.shieldLastCharge = null;
-          // Notify client
-          const sock = io.sockets.sockets.get(playerId);
-          if (sock) {
-            sock.emit('shieldDeactivated', { reason: 'Out of food' });
-          }
-          console.log(`Shield deactivated for ${player.name} - out of food`);
-        }
-      }
-    }
-  }
-}, 60000); // Check every minute
-
-// Helper: Find safe spawn position away from cells
+// Fresh starts (new players and respawns) happen in open water: the emptiest of
+// many random spots, away from creatures, other players, landmarks and objects.
 function findSafeSpawnPosition() {
-  let spawnX, spawnY;
-  let attempts = 0;
-  const maxAttempts = 50;
-  const MIN_DIST_FROM_CELLS = 400;
+  const crowds = Object.values(npcs).map(n => ({ x: n.x, y: n.y, range: 1000, weight: n.type === 'cell' ? 4 : 1 }));
+  for (const p of Object.values(players)) {
+    if (p.isDead) continue;
+    for (const c of p.creatures?.length ? p.creatures : [p]) crowds.push({ x: c.x, y: c.y, range: 1200, weight: 4 });
+  }
 
-  do {
-    spawnX = (Math.random() - 0.5) * 3000;
-    spawnY = (Math.random() - 0.5) * 3000;
-    attempts++;
-
-    let tooClose = false;
-    for (let npcId in npcs) {
-      const npc = npcs[npcId];
-      if (npc.type === 'cell') {
-        const dx = spawnX - npc.x;
-        const dy = spawnY - npc.y;
-        if (Math.sqrt(dx * dx + dy * dy) < MIN_DIST_FROM_CELLS) {
-          tooClose = true;
-          break;
-        }
-      }
+  let best = null;
+  for (let i = 0; i < 80; i++) {
+    const x = (Math.random() - 0.5) * 4000, y = (Math.random() - 0.5) * 4000;
+    const near = (dist, range) => Math.max(0, 1 - dist / range);
+    let crowding = Biomes.idAt(x, y) === 'open' ? 0 : 8; // Start in the gentlest biome
+    if (Terrain.distanceAt(x, y) < Terrain.FAR) crowding += 12;
+    for (const c of crowds) crowding += c.weight * near(Math.hypot(c.x - x, c.y - y), c.range);
+    for (const l of Landmarks.landmarksNear(x, y, 1000)) {
+      if (l.kind === 'soup') crowding += 6 * near(Math.hypot(l.x - x, l.y - y), 1000); // Guards hunt far
+      crowding += l.kind === 'current' ? (Landmarks.currentPull(l, x, y) > 0 ? 3 : 0)
+        : 3 * near(Math.hypot(l.x - x, l.y - y) - (l.radius || 150), 600);
     }
-    if (!tooClose) break;
-  } while (attempts < maxAttempts);
-
-  return { x: spawnX, y: spawnY };
+    for (const o of Landmarks.objectsNear(x, y, 450)) crowding += 0.5 * near(Math.hypot(o.x - x, o.y - y), 450);
+    if (!best || crowding < best.crowding) best = { x, y, crowding };
+  }
+  return { x: best.x, y: best.y };
 }
 
 // Helper: Find primary player ID for a username
@@ -1345,6 +1314,10 @@ function findPlayerByUsername(username) {
 
 // Socket.IO connection handling
 io.on('connection', (socket) => {
+  expansion.register(socket);
+  items.register(socket);
+  colonies.register(socket);
+
   const session = socket.request.session;
   const sessionUsername = session?.username;
 
@@ -1390,6 +1363,7 @@ io.on('connection', (socket) => {
   // Only create a new player if this is not a secondary window
   if (!isSecondaryWindow) {
     const spawnPos = findSafeSpawnPosition();
+    setTimeout(tendNeighbourhoods, 300); // Not an empty sea for the first few seconds
 
     players[socket.id] = {
       id: socket.id,
@@ -1460,7 +1434,6 @@ io.on('connection', (socket) => {
           players[socket.id].radius = firstNpc.radius;
           players[socket.id].health = firstNpc.health;
           players[socket.id].hasProtector = firstNpc.hasProtector || false;
-          players[socket.id].bubbleShieldActive = firstNpc.bubbleShieldActive || false;
           players[socket.id].testMode = false; // Reset test mode on reconnect
 
           // Build creatures array for client
@@ -1478,6 +1451,11 @@ io.on('connection', (socket) => {
             // Tadpole upgrades
             healthLevel: npc.healthLevel || 0,
             strengthLevel: npc.strengthLevel || 0,
+            perks: npc.perks || [],
+            body: npc.body || null,
+            lines: npc.lines || [],
+            group: npc.group || null,
+            items: npc.items || {},
             capacityLevel: npc.capacityLevel || 0,
             maxHealthBonus: npc.maxHealthBonus || 0,
             strengthBonus: npc.strengthBonus || 0,
@@ -1490,9 +1468,10 @@ io.on('connection', (socket) => {
             cellStrengthBonus: npc.cellStrengthBonus || 0,
             cellMaxHealthBonus: npc.cellMaxHealthBonus || 0,
             hasProtector: npc.hasProtector || false,
-            bubbleShieldActive: npc.bubbleShieldActive || false,
             hasSword: npc.hasSword || false,
             hasCellTail: npc.hasCellTail || false,
+            job: npc.job || null,
+            atp: npc.atp || 0,
             canHibernate: npc.canHibernate || false,
             // Bacteria-specific
             isFarming: npc.isFarming || false
@@ -1527,6 +1506,11 @@ io.on('connection', (socket) => {
             // Tadpole upgrades
             p.healthLevel = savedState.healthLevel || 0;
             p.strengthLevel = savedState.strengthLevel || 0;
+            p.perks = savedState.perks || [];
+            p.body = savedState.body || null;
+            p.lines = savedState.lines || [];
+            p.group = savedState.group || null;
+            p.items = savedState.items || {};
             p.capacityLevel = savedState.capacityLevel || 0;
             p.maxHealthBonus = savedState.maxHealthBonus || 0;
             p.strengthBonus = savedState.strengthBonus || 0;
@@ -1540,7 +1524,6 @@ io.on('connection', (socket) => {
             p.cellStrengthBonus = savedState.cellStrengthBonus || 0;
             p.cellMaxHealthBonus = savedState.cellMaxHealthBonus || 0;
             p.hasProtector = savedState.hasProtector || false;
-            p.bubbleShieldActive = savedState.bubbleShieldActive || false;
             p.hasSword = savedState.hasSword || false;
             p.hasCellTail = savedState.hasCellTail || false;
             p.canHibernate = savedState.canHibernate || false;
@@ -1560,8 +1543,17 @@ io.on('connection', (socket) => {
     // Get restored creatures if any (and remove from player object)
     const restoredCreatures = players[socket.id].restoredCreatures;
     delete players[socket.id].restoredCreatures;
+    if (restoredCreatures?.length) {
+      // Know the whole colony at once: until the browser reports it, this is what
+      // gets saved (a first move used to overwrite items and upgrades with nothing)
+      const { id, ...first } = restoredCreatures[0];
+      Object.assign(players[socket.id], first, { creatures: restoredCreatures });
+      socket.data.restored = true;
+    }
 
     // Send current player their data
+    // Still where a fresh start put them, so nothing was restored
+
     socket.emit('init', {
       id: socket.id,
       player: players[socket.id],
@@ -1648,6 +1640,11 @@ io.on('connection', (socket) => {
           // Tadpole upgrades
           healthLevel: p.healthLevel || 0,
           strengthLevel: p.strengthLevel || 0,
+          perks: p.perks || [],
+          body: p.body || null,
+          lines: p.lines || [],
+          group: p.group || null,
+          items: p.items || {},
           capacityLevel: p.capacityLevel || 0,
           maxHealthBonus: p.maxHealthBonus || 0,
           strengthBonus: p.strengthBonus || 0,
@@ -1661,10 +1658,10 @@ io.on('connection', (socket) => {
           cellMaxHealthBonus: p.cellMaxHealthBonus || 0,
           // Cell abilities
           hasProtector: p.hasProtector || false,
-          bubbleShieldActive: p.bubbleShieldActive || false,
-          shieldLastCharge: p.shieldLastCharge,
           hasSword: p.hasSword || false,
           hasCellTail: p.hasCellTail || false,
+          job: p.job || null,
+          atp: p.atp || 0,
           canHibernate: p.canHibernate || false,
           isFarming: p.isFarming || false,
           // Secondary creatures
@@ -1719,16 +1716,20 @@ io.on('connection', (socket) => {
     if (data.health !== undefined) player.health = data.health;
     if (data.maxHealth !== undefined) player.maxHealth = data.maxHealth;
     if (data.food !== undefined) player.food = data.food;
-    if (data.nucleotides !== undefined) player.nucleotides = data.nucleotides;
+    player.nucleotides = 0; // Only old saves have this: the browser turned it into an item
     if (data.type !== undefined) player.type = data.type;
     if (data.radius !== undefined) player.radius = data.radius;
     if (data.hasProtector !== undefined) player.hasProtector = data.hasProtector;
     if (data.hasSword !== undefined) player.hasSword = data.hasSword;
-    if (data.bubbleShieldActive !== undefined) player.bubbleShieldActive = data.bubbleShieldActive;
 
     // Tadpole upgrades
     if (data.healthLevel !== undefined) player.healthLevel = data.healthLevel;
     if (data.strengthLevel !== undefined) player.strengthLevel = data.strengthLevel;
+    if (Array.isArray(data.perks)) player.perks = data.perks;
+    if (data.body !== undefined) player.body = data.body;
+    if (Array.isArray(data.lines)) player.lines = data.lines;
+    if (data.group !== undefined) player.group = data.group;
+    if (data.items && typeof data.items === 'object') player.items = data.items;
     if (data.capacityLevel !== undefined) player.capacityLevel = data.capacityLevel;
     if (data.maxHealthBonus !== undefined) player.maxHealthBonus = data.maxHealthBonus;
     if (data.strengthBonus !== undefined) player.strengthBonus = data.strengthBonus;
@@ -1894,6 +1895,11 @@ io.on('connection', (socket) => {
         // Tadpole upgrades
         healthLevel: npc.healthLevel || 0,
         strengthLevel: npc.strengthLevel || 0,
+        perks: npc.perks || [],
+        body: npc.body || null,
+        lines: npc.lines || [],
+        group: npc.group || null,
+        items: npc.items || {},
         capacityLevel: npc.capacityLevel || 0,
         maxHealthBonus: npc.maxHealthBonus || 0,
         strengthBonus: npc.strengthBonus || 0,
@@ -1906,9 +1912,10 @@ io.on('connection', (socket) => {
         cellStrengthBonus: npc.cellStrengthBonus || 0,
         cellMaxHealthBonus: npc.cellMaxHealthBonus || 0,
         hasProtector: npc.hasProtector || false,
-        bubbleShieldActive: npc.bubbleShieldActive || false,
         hasSword: npc.hasSword || false,
         hasCellTail: npc.hasCellTail || false,
+        job: npc.job || null,
+        atp: npc.atp || 0,
         canHibernate: npc.canHibernate || false,
         // Bacteria-specific
         isFarming: npc.isFarming || false
@@ -1923,7 +1930,6 @@ io.on('connection', (socket) => {
         players[socket.id].radius = firstNpc.radius;
         players[socket.id].name = cleanName;
         players[socket.id].hasProtector = firstNpc.hasProtector || false;
-        players[socket.id].bubbleShieldActive = firstNpc.bubbleShieldActive || false;
         players[socket.id].testMode = false; // Always reset test mode on reconnect
 
         // Send all restored creatures to client
@@ -1952,7 +1958,7 @@ io.on('connection', (socket) => {
     // Fallback: Try to restore from userPositions if no idle NPCs exist
     // This handles the case where server restarted but idle NPCs weren't saved
     const savedState = userPositions[cleanName];
-    if (savedState && !savedState.diedWhileInactive && savedState.type) {
+    if (!socket.data.restored && savedState && !savedState.diedWhileInactive && savedState.type) {
       console.log(`setName: Restoring from userPositions for ${cleanName}`);
 
       if (players[socket.id]) {
@@ -1972,6 +1978,11 @@ io.on('connection', (socket) => {
         // Tadpole upgrades
         p.healthLevel = savedState.healthLevel || 0;
         p.strengthLevel = savedState.strengthLevel || 0;
+        p.perks = savedState.perks || [];
+        p.body = savedState.body || null;
+        p.lines = savedState.lines || [];
+        p.group = savedState.group || null;
+        p.items = savedState.items || {};
         p.capacityLevel = savedState.capacityLevel || 0;
         p.maxHealthBonus = savedState.maxHealthBonus || 0;
         p.strengthBonus = savedState.strengthBonus || 0;
@@ -1987,8 +1998,6 @@ io.on('connection', (socket) => {
 
         // Cell abilities
         p.hasProtector = savedState.hasProtector || false;
-        p.bubbleShieldActive = savedState.bubbleShieldActive || false;
-        p.shieldLastCharge = savedState.shieldLastCharge;
         p.hasSword = savedState.hasSword || false;
         p.hasCellTail = savedState.hasCellTail || false;
         p.canHibernate = savedState.canHibernate || false;
@@ -2015,6 +2024,11 @@ io.on('connection', (socket) => {
           nucleotides: p.nucleotides,
           healthLevel: p.healthLevel,
           strengthLevel: p.strengthLevel,
+          perks: p.perks || [],
+          body: p.body || null,
+          lines: p.lines || [],
+          group: p.group || null,
+          items: p.items || {},
           capacityLevel: p.capacityLevel,
           maxHealthBonus: p.maxHealthBonus,
           strengthBonus: p.strengthBonus,
@@ -2026,9 +2040,10 @@ io.on('connection', (socket) => {
           cellStrengthBonus: p.cellStrengthBonus,
           cellMaxHealthBonus: p.cellMaxHealthBonus,
           hasProtector: p.hasProtector,
-          bubbleShieldActive: p.bubbleShieldActive,
           hasSword: p.hasSword,
           hasCellTail: p.hasCellTail,
+          job: p.job || null,
+          atp: p.atp || 0,
           canHibernate: p.canHibernate,
           isFarming: p.isFarming
         });
@@ -2049,6 +2064,11 @@ io.on('connection', (socket) => {
               nucleotides: c.nucleotides || 0,
               healthLevel: c.healthLevel || 0,
               strengthLevel: c.strengthLevel || 0,
+              perks: c.perks || [],
+              body: c.body || null,
+              lines: c.lines || [],
+              group: c.group || null,
+              items: c.items || {},
               capacityLevel: c.capacityLevel || 0,
               maxHealthBonus: c.maxHealthBonus || 0,
               strengthBonus: c.strengthBonus || 0,
@@ -2060,9 +2080,10 @@ io.on('connection', (socket) => {
               cellStrengthBonus: c.cellStrengthBonus || 0,
               cellMaxHealthBonus: c.cellMaxHealthBonus || 0,
               hasProtector: c.hasProtector || false,
-              bubbleShieldActive: c.bubbleShieldActive || false,
               hasSword: c.hasSword || false,
               hasCellTail: c.hasCellTail || false,
+              job: c.job || null,
+              atp: c.atp || 0,
               canHibernate: c.canHibernate || false,
               isFarming: c.isFarming || false
             });
@@ -2134,22 +2155,15 @@ io.on('connection', (socket) => {
       // Increase player score
       player.score = (player.score || 0) + 1;
 
-      // Track food/nucleotides on server (authoritative)
-      if (foodItem.type === 'nucleotide') {
-        player.nucleotides = Math.min((player.nucleotides || 0) + 1, 1); // Max 1
-      } else {
-        // Regular food - check capacity
-        const foodCapacity = player.type === 'cell' ? 20 : 5; // Basic capacity
-        player.food = Math.min((player.food || 0) + 1, foodCapacity);
-      }
+      const foodCapacity = player.type === 'cell' ? 20 : 5; // Basic capacity
+      player.food = Math.min((player.food || 0) + 1, foodCapacity);
 
       // Broadcast food removal to all clients
       io.emit('foodEaten', {
         foodId,
         playerId: socket.id,
         score: player.score,
-        food: player.food,
-        nucleotides: player.nucleotides
+        food: player.food
       });
 
       // NOTE: Do NOT spawn replacement food here - the periodic food density system handles spawning
@@ -2185,7 +2199,7 @@ io.on('connection', (socket) => {
 
   // Handle player attacking NPC
   socket.on('attackNPC', (data) => {
-    const npc = npcs[data.npcId];
+    let npc = npcs[data.npcId];
 
     // Find player - might be this socket or primary socket if this is secondary
     let player = players[socket.id];
@@ -2220,57 +2234,19 @@ io.on('connection', (socket) => {
       const dist = Math.sqrt(dx * dx + dy * dy);
 
       // Validate attack range (with some tolerance for latency)
-      if (dist < ATTACK_RANGE * 1.5) {
-        // Check if this NPC (or idle player) is protected by a bubble shield
-        let isProtected = false;
-        for (let protectorId in npcs) {
-          const protector = npcs[protectorId];
-          if (protector.isIdlePlayer && protector.hasProtector && protector.bubbleShieldActive) {
-            const shieldRadius = (protector.radius || 20) * 12;
-            const shieldDx = npc.x - protector.x;
-            const shieldDy = npc.y - protector.y;
-            const shieldDist = Math.sqrt(shieldDx * shieldDx + shieldDy * shieldDy);
-            if (shieldDist < shieldRadius) {
-              isProtected = true;
-              console.log(`NPC ${npc.name || npc.id} is protected by ${protector.name}'s bubble shield`);
-              break;
-            }
-          }
+      if (dist < expansion.reach(npc) * 1.5) {
+        // A sleeping Protector takes the hits meant for creatures behind it
+        if (npc.isIdlePlayer) {
+          const family = Object.values(npcs).filter(n => n.isIdlePlayer && n.name === npc.name);
+          npc = Structures.guardOf(npc, { x: attackerX, y: attackerY }, family) || npc;
         }
 
-        if (isProtected) {
-          // Attack is blocked by shield - just broadcast shield hit effect
-          io.emit('shieldBlocked', { x: npc.x, y: npc.y });
-          return;
-        }
-
-        const damage = data.damage || ATTACK_DAMAGE;
+        const damage = (data.damage || ATTACK_DAMAGE) * (npc.isIdlePlayer && npc.hasProtector ? Structures.ARMOUR : 1);
         npc.health = Math.max(0, npc.health - damage);
         npc.lastHit = Date.now();
 
-        // Don't provoke idle creatures that are within any shield radius
-        // Check if this NPC is protected by any bubble shield (even if damage got through somehow)
-        let isWithinAnyShield = false;
-        if (npc.isIdlePlayer) {
-          for (let protectorId in npcs) {
-            const protector = npcs[protectorId];
-            if (protector.isIdlePlayer && protector.hasProtector && protector.bubbleShieldActive) {
-              const shieldRadius = (protector.radius || 20) * 12;
-              const shieldDx = npc.x - protector.x;
-              const shieldDy = npc.y - protector.y;
-              const shieldDist = Math.sqrt(shieldDx * shieldDx + shieldDy * shieldDy);
-              if (shieldDist < shieldRadius) {
-                isWithinAnyShield = true;
-                break;
-              }
-            }
-          }
-        }
-
-        if (!isWithinAnyShield) {
-          npc.provoked = true;
-          npc.provokedBy = primarySocketId;
-        }
+        npc.provoked = true;
+        npc.provokedBy = primarySocketId;
 
         // Knockback
         const angle = Math.atan2(dy, dx);
@@ -2282,6 +2258,7 @@ io.on('connection', (socket) => {
           npcId: npc.id,
           health: npc.health,
           damage: damage,
+          crit: !!data.crit,
           x: npc.x,
           y: npc.y
         });
@@ -2294,9 +2271,11 @@ io.on('connection', (socket) => {
           }
         }
 
+        expansion.onAttack(npc, primarySocketId, data);
+
         // Check if NPC died
         if (npc.health <= 0) {
-          handleNPCDeath(npc);
+          expansion.kill(npc, data.attackerId);
         }
       } else {
         console.log(`Attack out of range: dist=${dist}, maxRange=${ATTACK_RANGE * 1.5}`);
@@ -2352,6 +2331,8 @@ io.on('connection', (socket) => {
       targetSocket.emit('playerAttacked', {
         attackerId: socket.id,
         damage: damage,
+        x: data.x,
+        y: data.y,
         knockbackX: data.knockbackX,
         knockbackY: data.knockbackY
       });
@@ -2477,13 +2458,18 @@ io.on('connection', (socket) => {
         player.health = primary.health;
         player.maxHealth = primary.maxHealth;
         player.food = primary.food;
-        player.nucleotides = primary.nucleotides;
+        player.nucleotides = 0;
         player.radius = primary.radius;
         player.x = primary.x;
         player.y = primary.y;
         // Tadpole upgrades
         player.healthLevel = primary.healthLevel || 0;
         player.strengthLevel = primary.strengthLevel || 0;
+        player.perks = primary.perks || [];
+        player.body = primary.body || null;
+        player.lines = primary.lines || [];
+        player.group = primary.group || null;
+        player.items = primary.items || {};
         player.capacityLevel = primary.capacityLevel || 0;
         player.maxHealthBonus = primary.maxHealthBonus || 0;
         player.strengthBonus = primary.strengthBonus || 0;
@@ -2497,7 +2483,6 @@ io.on('connection', (socket) => {
         player.cellMaxHealthBonus = primary.cellMaxHealthBonus || 0;
         // Cell abilities
         player.hasProtector = primary.hasProtector || false;
-        player.bubbleShieldActive = primary.bubbleShieldActive || false;
         player.hasSword = primary.hasSword || false;
         player.hasCellTail = primary.hasCellTail || false;
         player.canHibernate = primary.canHibernate || false;
@@ -2518,6 +2503,11 @@ io.on('connection', (socket) => {
           nucleotides: player.nucleotides || 0,
           healthLevel: player.healthLevel || 0,
           strengthLevel: player.strengthLevel || 0,
+          perks: player.perks || [],
+          body: player.body || null,
+          lines: player.lines || [],
+          group: player.group || null,
+          items: player.items || {},
           capacityLevel: player.capacityLevel || 0,
           maxHealthBonus: player.maxHealthBonus || 0,
           strengthBonus: player.strengthBonus || 0,
@@ -2529,9 +2519,10 @@ io.on('connection', (socket) => {
           cellStrengthBonus: player.cellStrengthBonus || 0,
           cellMaxHealthBonus: player.cellMaxHealthBonus || 0,
           hasProtector: player.hasProtector || false,
-          bubbleShieldActive: player.bubbleShieldActive || false,
           hasSword: player.hasSword || false,
           hasCellTail: player.hasCellTail || false,
+          job: player.job || null,
+          atp: player.atp || 0,
           canHibernate: player.canHibernate || false,
           isFarming: player.isFarming || false,
           creatures: data.creatures.map(c => ({
@@ -2545,6 +2536,11 @@ io.on('connection', (socket) => {
             nucleotides: c.nucleotides || 0,
             healthLevel: c.healthLevel || 0,
             strengthLevel: c.strengthLevel || 0,
+            perks: c.perks || [],
+            body: c.body || null,
+            lines: c.lines || [],
+            group: c.group || null,
+            items: c.items || {},
             capacityLevel: c.capacityLevel || 0,
             maxHealthBonus: c.maxHealthBonus || 0,
             strengthBonus: c.strengthBonus || 0,
@@ -2556,9 +2552,10 @@ io.on('connection', (socket) => {
             cellStrengthBonus: c.cellStrengthBonus || 0,
             cellMaxHealthBonus: c.cellMaxHealthBonus || 0,
             hasProtector: c.hasProtector || false,
-            bubbleShieldActive: c.bubbleShieldActive || false,
             hasSword: c.hasSword || false,
             hasCellTail: c.hasCellTail || false,
+            job: c.job || null,
+            atp: c.atp || 0,
             canHibernate: c.canHibernate || false,
             isFarming: c.isFarming || false
           }))
@@ -2629,6 +2626,11 @@ io.on('connection', (socket) => {
           angle: npc.angle,
           healthLevel: npc.healthLevel || 0,
           strengthLevel: npc.strengthLevel || 0,
+          perks: npc.perks || [],
+          body: npc.body || null,
+          lines: npc.lines || [],
+          group: npc.group || null,
+          items: npc.items || {},
           capacityLevel: npc.capacityLevel || 0,
           maxHealthBonus: npc.maxHealthBonus || 0,
           strengthBonus: npc.strengthBonus || 0,
@@ -2639,9 +2641,10 @@ io.on('connection', (socket) => {
           cellSpeedBonus: npc.cellSpeedBonus || 0,
           cellStrengthBonus: npc.cellStrengthBonus || 0,
           hasProtector: npc.hasProtector || false,
-          bubbleShieldActive: npc.bubbleShieldActive || false,
           hasSword: npc.hasSword || false,
           hasCellTail: npc.hasCellTail || false,
+          job: npc.job || null,
+          atp: npc.atp || 0,
           canHibernate: npc.canHibernate || false
         }));
 
@@ -2701,36 +2704,6 @@ io.on('connection', (socket) => {
     }
   });
 
-  // Handle bubble shield state for Protector cells
-  socket.on('bubbleShield', (data) => {
-    const player = players[socket.id];
-    if (player) {
-      // When activating shield, check if player has food and charge immediately
-      if (data.active && !player.bubbleShieldActive) {
-        // Need at least 1 food to activate shield
-        if ((player.food || 0) < 1) {
-          // Not enough food - deny activation
-          socket.emit('shieldDenied', { reason: 'Not enough food' });
-          return;
-        }
-        // Deduct 1 food immediately (first hour)
-        player.food = (player.food || 0) - 1;
-        player.shieldLastCharge = Date.now();
-        // Notify client of food change
-        socket.emit('foodUpdate', { food: player.food });
-      }
-
-      player.bubbleShieldActive = data.active;
-      // Also track per-creature shield state for disconnect handling
-      if (!player.creatureShields) {
-        player.creatureShields = {};
-      }
-      if (data.oderId) {
-        player.creatureShields[data.oderId] = data.active;
-      }
-    }
-  });
-
   // Handle protector upgrade state
   socket.on('hasProtector', (data) => {
     const player = players[socket.id];
@@ -2761,8 +2734,8 @@ io.on('connection', (socket) => {
 
     // Regenerate food
     food = {};
-    foodIdCounter = 0;
-    generateFood(23); // Start with some food (increased 50%)
+    patches.clear();
+    tendPatches();
 
     // Reinitialize NPCs using server's NPC system
     initializeNPCs();
@@ -2895,6 +2868,11 @@ function convertAllPlayersToIdleNpcs() {
       // Tadpole upgrades
       healthLevel: player.healthLevel || 0,
       strengthLevel: player.strengthLevel || 0,
+      perks: player.perks || [],
+      body: player.body || null,
+      lines: player.lines || [],
+      group: player.group || null,
+      items: player.items || {},
       capacityLevel: player.capacityLevel || 0,
       maxHealthBonus: player.maxHealthBonus || 0,
       strengthBonus: player.strengthBonus || 0,
@@ -2908,8 +2886,9 @@ function convertAllPlayersToIdleNpcs() {
       hasProtector: player.hasProtector || false,
       hasSword: player.hasSword || false,
       hasCellTail: player.hasCellTail || false,
+      job: player.job || null,
+      atp: player.atp || 0,
       canHibernate: player.canHibernate || false,
-      bubbleShieldActive: player.bubbleShieldActive || false,
       lastMoveTime: Date.now()
     };
 
@@ -2930,6 +2909,11 @@ function convertAllPlayersToIdleNpcs() {
         // Tadpole upgrades
         healthLevel: player.healthLevel || 0,
         strengthLevel: player.strengthLevel || 0,
+        perks: player.perks || [],
+        body: player.body || null,
+        lines: player.lines || [],
+        group: player.group || null,
+        items: player.items || {},
         capacityLevel: player.capacityLevel || 0,
         maxHealthBonus: player.maxHealthBonus || 0,
         strengthBonus: player.strengthBonus || 0,
@@ -2943,10 +2927,10 @@ function convertAllPlayersToIdleNpcs() {
         cellMaxHealthBonus: player.cellMaxHealthBonus || 0,
         // Cell abilities
         hasProtector: player.hasProtector || false,
-        bubbleShieldActive: player.bubbleShieldActive || false,
-        shieldLastCharge: player.shieldLastCharge,
         hasSword: player.hasSword || false,
         hasCellTail: player.hasCellTail || false,
+        job: player.job || null,
+        atp: player.atp || 0,
         canHibernate: player.canHibernate || false,
         isFarming: player.isFarming || false,
         // Secondary creatures
@@ -3128,6 +3112,11 @@ function convertPlayerToNPC(playerId, player, reason) {
         // Tadpole upgrades
         healthLevel: creature.healthLevel || 0,
         strengthLevel: creature.strengthLevel || 0,
+        perks: creature.perks || [],
+        body: creature.body || null,
+        lines: creature.lines || [],
+        group: creature.group || null,
+        items: creature.items || {},
         capacityLevel: creature.capacityLevel || 0,
         maxHealthBonus: creature.maxHealthBonus || 0,
         strengthBonus: creature.strengthBonus || 0,
@@ -3139,9 +3128,10 @@ function convertPlayerToNPC(playerId, player, reason) {
         cellSpeedBonus: creature.cellSpeedBonus || 0,
         cellStrengthBonus: creature.cellStrengthBonus || 0,
         hasProtector: creature.hasProtector || false,
-        bubbleShieldActive: creature.bubbleShieldActive || false,
         hasSword: creature.hasSword || false,
         hasCellTail: creature.hasCellTail || false,
+        job: creature.job || null,
+        atp: creature.atp || 0,
         canHibernate: creature.canHibernate || false,
         // Bacteria-specific
         isFarming: creature.isFarming || false,
@@ -3200,6 +3190,11 @@ function convertPlayerToNPC(playerId, player, reason) {
       // Tadpole upgrades
       healthLevel: player.healthLevel || 0,
       strengthLevel: player.strengthLevel || 0,
+      perks: player.perks || [],
+      body: player.body || null,
+      lines: player.lines || [],
+      group: player.group || null,
+      items: player.items || {},
       capacityLevel: player.capacityLevel || 0,
       maxHealthBonus: player.maxHealthBonus || 0,
       strengthBonus: player.strengthBonus || 0,
@@ -3214,8 +3209,9 @@ function convertPlayerToNPC(playerId, player, reason) {
       hasProtector: player.hasProtector || false,
       hasSword: player.hasSword || false,
       hasCellTail: player.hasCellTail || false,
+      job: player.job || null,
+      atp: player.atp || 0,
       canHibernate: player.canHibernate || false,
-      bubbleShieldActive: player.bubbleShieldActive || false,
       isFarming: player.isFarming || false
     };
 
@@ -3239,6 +3235,11 @@ function convertPlayerToNPC(playerId, player, reason) {
       // Tadpole upgrades
       healthLevel: firstNpc.healthLevel || 0,
       strengthLevel: firstNpc.strengthLevel || 0,
+      perks: firstNpc.perks || [],
+      body: firstNpc.body || null,
+      lines: firstNpc.lines || [],
+      group: firstNpc.group || null,
+      items: firstNpc.items || {},
       capacityLevel: firstNpc.capacityLevel || 0,
       maxHealthBonus: firstNpc.maxHealthBonus || 0,
       strengthBonus: firstNpc.strengthBonus || 0,
@@ -3252,10 +3253,10 @@ function convertPlayerToNPC(playerId, player, reason) {
       cellMaxHealthBonus: firstNpc.cellMaxHealthBonus || 0,
       // Cell abilities
       hasProtector: firstNpc.hasProtector || false,
-      bubbleShieldActive: firstNpc.bubbleShieldActive || false,
-      shieldLastCharge: player.shieldLastCharge,
       hasSword: firstNpc.hasSword || false,
       hasCellTail: firstNpc.hasCellTail || false,
+      job: firstNpc.job || null,
+      atp: firstNpc.atp || 0,
       canHibernate: firstNpc.canHibernate || false,
       isFarming: firstNpc.isFarming || false,
       // All creatures for this player
@@ -3270,6 +3271,11 @@ function convertPlayerToNPC(playerId, player, reason) {
         nucleotides: npc.nucleotides || 0,
         healthLevel: npc.healthLevel || 0,
         strengthLevel: npc.strengthLevel || 0,
+        perks: npc.perks || [],
+        body: npc.body || null,
+        lines: npc.lines || [],
+        group: npc.group || null,
+        items: npc.items || {},
         capacityLevel: npc.capacityLevel || 0,
         maxHealthBonus: npc.maxHealthBonus || 0,
         strengthBonus: npc.strengthBonus || 0,
@@ -3281,9 +3287,10 @@ function convertPlayerToNPC(playerId, player, reason) {
         cellStrengthBonus: npc.cellStrengthBonus || 0,
         cellMaxHealthBonus: npc.cellMaxHealthBonus || 0,
         hasProtector: npc.hasProtector || false,
-        bubbleShieldActive: npc.bubbleShieldActive || false,
         hasSword: npc.hasSword || false,
         hasCellTail: npc.hasCellTail || false,
+        job: npc.job || null,
+        atp: npc.atp || 0,
         canHibernate: npc.canHibernate || false,
         isFarming: npc.isFarming || false
       }))
@@ -3320,6 +3327,7 @@ setInterval(() => {
 
 // Start server
 Promise.all([loadPlayers(), loadUserPositions(), loadIdleNpcs()]).then(() => {
+  colonies.catchUp();
   server.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
 

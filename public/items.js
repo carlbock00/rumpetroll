@@ -1,0 +1,901 @@
+// Inventory in the browser: breaking objects, picking up items, the creature list
+// at the top right (select, items), and handing items between creatures.
+// Kinds and places come from landmarks.js. Loaded before game.js, sharing its scope.
+const ITEM_CAPACITY = { tadpole: 6, cell: 12, bacteria: 8 };
+const GIVE_TIME = 450;     // How long handing over one item takes
+const PULL_RANGE = 130;    // Loose items this close drift to a creature with room
+const FADE_TIME = 10000;   // Loose items blink this long before they dissolve
+const FETCH_TIME = 20000;  // How long an item waits for the creature you sent for it
+
+let looseItems = {};       // id → { kind, n, x, y, owner }
+let objectStates = {};     // object id → { hp, broken } (only damaged or broken ones)
+let objectShakes = {};     // object id → time of the last hit
+const objectTargets = {};  // object id → what creatures attack (one per object)
+let mouseWorld = null;     // Where the mouse is over the canvas, in screen pixels
+let draggedItem = null;    // { from, kind }
+let handovers = [];        // { from, to, kind, startedAt }: under way, or waiting for an earlier one
+
+// Plankton is kept in tad.food and the rest in tad.items, but only these few functions care
+const itemCount = (tad) => Object.values(tad.items || {}).reduce((sum, n) => sum + n, 0); // Without plankton
+const itemCap = (tad) => (tad.job === 'storage' ? Structures.STORAGE.items : ITEM_CAPACITY[tad.type]);
+const heldOf = (tad, kind) => (kind === 'plankton' ? Math.floor(tad.food || 0) : tad.items?.[kind] || 0);
+const carriedBy = (tad) => ({ plankton: heldOf(tad, 'plankton'), ...tad.items });
+const kindLimit = (tad, kind) => (kind === 'plankton' ? getFoodCapacity(tad) : Landmarks.ITEMS[kind].max ?? Infinity);
+// How many more of a kind a creature can take. Plankton doesn't use up the room for other items
+function roomFor(tad, kind) {
+  const left = kindLimit(tad, kind) - heldOf(tad, kind);
+  return Math.max(0, kind === 'plankton' ? left : Math.min(left, itemCap(tad) - itemCount(tad)));
+}
+function whyNoRoom(tad, kind) {
+  const limit = kindLimit(tad, kind);
+  return heldOf(tad, kind) < limit ? 'Inventory full' : `Can only carry ${limit === 1 ? 'one' : limit}`;
+}
+const inStacks = (kind) => !!Landmarks.ITEMS[kind].stacks;
+const countText = (kind, n) => `${n} ${Landmarks.ITEMS[kind].name}`;
+
+// Prices are lists of items: { plankton: 12, lipid: 1 }
+let freeItems = false; // Cheat: nothing costs anything
+const itemCost = (price) => (freeItems ? [] : Object.entries(price));
+const hasItems = (tad, price) => itemCost(price).every(([kind, n]) => heldOf(tad, kind) >= n);
+
+function changeItem(tad, kind, by) {
+  const had = kind === 'plankton' ? tad.food || 0 : tad.items?.[kind] || 0;
+  // Stops at the limit, but never takes away what was there already
+  const n = Math.max(0, Math.min(had + by, Math.max(had, kindLimit(tad, kind))));
+  if (kind === 'plankton') {
+    tad.food = n;
+    return;
+  }
+  const items = { ...(tad.items || {}), [kind]: n };
+  if (!n) delete items[kind];
+  tad.items = items;
+}
+// Items of a loaded creature. Old saves count nucleotides apart from the items
+const savedItems = (saved) => ({ ...(saved.items || {}), ...(saved.nucleotides > 0 ? { nucleotide: 1 } : {}) });
+function spendItems(tad, price) {
+  for (const [kind, n] of itemCost(price)) changeItem(tad, kind, -n);
+}
+
+const isBroken = (id) => !!objectStates[id]?.broken;
+const reefStands = (reef) => reef.domes.some((_, i) => !isBroken(`${reef.id}:d${i}`));
+
+function setObjectState({ id, hp, broken }) {
+  if (hp !== null && hp < (objectStates[id]?.hp ?? Infinity)) objectShakes[id] = Date.now();
+  const was = objectStates[id], object = hp !== null && !was?.broken && hp < (was?.hp ?? Infinity) && Landmarks.objectById(id);
+  if (object) broken ? Dust.crumble(object) : Dust.chip(object);
+  if (hp === null) delete objectStates[id];
+  else objectStates[id] = { hp, broken };
+  const target = objectTargets[id];
+  if (!target) return;
+  target.health = hp ?? target.fullHealth;
+  if (!broken) return;
+  // Nobody should start again by themselves once it grows back
+  if (attackTarget === target) attackTarget = null;
+  for (const tad of myTadpoles) if (tad.attackTarget === target) tad.attackTarget = null;
+  delete objectTargets[id];
+}
+
+// Vents that open for a while (blooms)
+function addTemporary(o) {
+  Landmarks.addObject({ ...o, bornAt: Date.now(), goneAt: Date.now() + o.left });
+}
+
+function initItems() {
+  socket.on('objectAdded', addTemporary);
+  socket.on('objectRemoved', (id) => {
+    const vent = Landmarks.objectById(id);
+    if (vent && !isBroken(id)) Dust.settle(vent.x, vent.y, vent.radius);
+    objectStates[id] = { hp: 0, broken: true };
+    setObjectState({ id, hp: 0, broken: true }); // Calls off anyone attacking it
+    delete objectStates[id];
+    Landmarks.removeObject(id);
+  });
+  const load = () => socket.emit('getItems', (state) => {
+    looseItems = Object.fromEntries(state.loose.map(i => [i.id, { ...i, goneAt: Date.now() + i.left }]));
+    for (const id of [...Landmarks.temporary.keys()]) Landmarks.removeObject(id);
+    state.temporary.forEach(addTemporary);
+    objectStates = Object.fromEntries(state.objects.map(o => [o.id, { hp: o.hp, broken: o.broken }]));
+  });
+  socket.on('connect', load);
+  if (socket.connected) load();
+  socket.on('itemSpawned', (item) => { looseItems[item.id] = { ...item, bornAt: Date.now(), goneAt: Date.now() + item.left }; });
+  socket.on('itemUnsealed', (id) => { if (looseItems[id]) looseItems[id].sealed = false; });
+  socket.on('itemGone', (id) => {
+    const item = looseItems[id];
+    if (item && Date.now() > item.goneAt - 300) Dust.decay(item); // Its time was up. Otherwise someone took it
+    delete looseItems[id];
+  });
+  // Someone took part of a stack
+  socket.on('itemLeft', ({ id, n }) => { if (looseItems[id]) Object.assign(looseItems[id], { n, asked: false }); });
+  socket.on('itemDrift', (moved) => {
+    for (const [id, x, y] of moved) {
+      const item = looseItems[id];
+      if (item) Object.assign(item, { fixX: x - item.x, fixY: y - item.y });
+    }
+  });
+  socket.on('objectState', setObjectState);
+
+  canvas.addEventListener('mousemove', (e) => { mouseWorld = { x: e.clientX, y: e.clientY }; });
+  canvas.addEventListener('mouseleave', () => { mouseWorld = null; });
+  addEventListener('dragend', () => { draggedItem = null; });
+  // Dragging an item out into the water drops it (plankton: all of it)
+  canvas.addEventListener('dragover', (e) => { if (draggedItem) e.preventDefault(); });
+  canvas.addEventListener('drop', (e) => {
+    e.preventDefault();
+    if (draggedItem) throwItem(draggedItem.from, draggedItem.kind, inStacks(draggedItem.kind) ? Infinity : 1);
+    draggedItem = null;
+  });
+
+  // Anything with data-item gets the tooltip
+  document.addEventListener('mouseover', (e) => showItemTip(e.target.closest?.('[data-item]')));
+  document.addEventListener('mouseleave', () => showItemTip(null));
+  addEventListener('dragstart', () => showItemTip(null));
+}
+
+// ---------- Breaking objects ----------
+// The standing object at a point in the world, as something creatures can attack
+function objectAt(x, y) {
+  const found = Landmarks.objectsNear(x, y, 100)
+    .filter(o => !isBroken(o.id) && Math.hypot(o.x - x, o.y - y) < o.radius + 8)
+    .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+  if (!found) return null;
+  return objectTargets[found.id] ||= {
+    ...found, isObject: true, fullHealth: found.hp, health: objectStates[found.id]?.hp ?? found.hp
+  };
+}
+
+function hitObject(tad, target, damage) {
+  const guarded = target.kind === 'spawner' && Object.values(npcs).some(n => n.pool === target.id.split(':')[0]);
+  if (guarded) {
+    spawnDamageText(target.x, target.y - 10, 0, 'Guarded: kill the guards first');
+    return;
+  }
+  socket.emit('hitObject', { id: target.id, damage, x: tad.x, y: tad.y });
+  spawnDamageText(target.x, target.y, damage);
+}
+
+// ---------- Picking up ----------
+function updateItems(now) {
+  for (const item of Object.values(looseItems)) {
+    item.puller = null; // glideAll moves it
+    if (item.asked || item.sealed || myTadpoles.length === 0) continue;
+    if (!canPickUp(item.kind)) {
+      const touched = myTadpoles.some(t => Math.hypot(t.x - item.x, t.y - item.y) < t.radius + 14);
+      if (touched && !item.touched) sayCannotPickUp(item);
+      item.touched = touched;
+      continue;
+    }
+
+    // The creature you sent for it gets it, even if another of yours is closer
+    const sent = now < (item.sentUntil || 0) && myTadpoles.find(t => t.id === item.wantedBy && roomFor(t, item.kind));
+    let taker = null, best = PULL_RANGE;
+    let near = false;
+    for (const tad of myTadpoles) {
+      const dist = Math.hypot(tad.x - item.x, tad.y - item.y);
+      if (dist < PULL_RANGE + 40) near = true;
+      if (dist < best && !tad.isHibernating && (!sent || sent === tad) && roomFor(tad, item.kind)) { best = dist; taker = tad; }
+    }
+    // What you threw away stays put until you click it or have moved off
+    if (item.owner === socket.id) {
+      if (!near) {
+        item.owner = null;
+        item.isUnwanted = true; // Whoever comes close takes it, but nobody goes and fetches it
+      }
+      continue;
+    }
+    if (!taker || now - (item.bornAt || 0) < 350) continue;
+    if (best < taker.radius + 14) {
+      item.asked = true;
+      takeItem(taker, item);
+    } else {
+      item.puller = taker;
+    }
+  }
+  updateHandovers(now);
+}
+
+const sayCannotPickUp = (item) => spawnDamageText(item.x, item.y - 10, 0, `Needs ${COLONY_TREE.endocytosis.name}`);
+const looseItemAt = (x, y) => Object.values(looseItems).find(i => Math.hypot(i.x - x, i.y - y) < 18);
+
+// Also how you take back something you dropped
+function fetchItemAt(x, y) {
+  const item = looseItemAt(x, y);
+  const tad = item && activeCreature();
+  if (!tad) return false;
+  if (item.sealed) {
+    spawnDamageText(item.x, item.y - 10, 0, 'Guarded: kill the guards first');
+    return true;
+  }
+  if (!canPickUp(item.kind)) {
+    sayCannotPickUp(item);
+    return true;
+  }
+  if (!roomFor(tad, item.kind)) {
+    spawnDamageText(tad.x, tad.y - 10, 0, whyNoRoom(tad, item.kind));
+    return true;
+  }
+  item.owner = null;
+  item.isUnwanted = false;
+  item.wantedBy = tad.id;
+  item.sentUntil = Date.now() + FETCH_TIME;
+  if (Math.hypot(tad.x - item.x, tad.y - item.y) > PULL_RANGE * 0.8 && !tad.isFarming) {
+    tad.moveTarget = moveTarget = { x: item.x, y: item.y };
+    tad.attackTarget = attackTarget = null;
+    tad.collectFoodAt = null;
+  }
+  return true;
+}
+
+function takeItem(tad, item) {
+  const { x, y } = tad;
+  socket.emit('takeItem', item.id, roomFor(tad, item.kind), (kind, n) => {
+    if (!kind) return; // Someone else was faster
+    // It may have died or filled up while waiting: put back what no longer fits
+    const fits = myTadpoles.includes(tad) ? Math.min(n, roomFor(tad, kind)) : 0;
+    if (fits < n) socket.emit('dropItems', { x, y, items: { [kind]: n - fits } });
+    if (!fits) return;
+    changeItem(tad, kind, fits);
+    spawnDamageText(tad.x, tad.y - 10, 0, `+${countText(kind, fits)}`);
+    syncCreaturesToServer();
+  });
+}
+
+function dropAllItems(tad) {
+  const items = carriedBy(tad);
+  if (Object.values(items).some(n => n > 0)) socket.emit('dropItems', { x: tad.x, y: tad.y, items });
+  tad.items = {};
+  tad.food = 0;
+}
+
+function throwItem(tad, kind, most = 1) {
+  const n = Math.min(most, heldOf(tad, kind));
+  if (!n) return;
+  changeItem(tad, kind, -n);
+  // Clear of all your creatures, so it is easy to see and click
+  const dist = tad.radius + 55, turn = Math.random() * Math.PI * 2;
+  const spots = Array.from({ length: 12 }, (_, i) => ({ x: tad.x + Math.cos(turn + i * Math.PI / 6) * dist, y: tad.y + Math.sin(turn + i * Math.PI / 6) * dist }));
+  const room = (spot) => Math.min(...myTadpoles.map(t => Math.hypot(t.x - spot.x, t.y - spot.y) - t.radius));
+  const { x, y } = spots.reduce((best, spot) => (room(spot) > room(best) + 1 ? spot : best));
+  socket.emit('dropItems', { x, y, items: { [kind]: n }, thrown: true });
+  syncCreaturesToServer();
+}
+
+// ---------- Handing items over ----------
+// Items pass between creatures joined into one body, or linked by a nanotube
+// (see bodies.js), also through others in between. One at a time; plankton all at once
+function giveItem(from, to, kind) {
+  if (!from || !to || !isConnected(from, to)) return false;
+  const queued = handovers.filter(h => h.from === from && h.kind === kind).length;
+  if (heldOf(from, kind) <= (queued && inStacks(kind) ? Infinity : queued)) return true; // Already on its way
+  if (!roomFor(to, kind)) return false;
+  handovers.push({ from, to, kind, startedAt: 0 });
+  return true;
+}
+
+function updateHandovers(now) {
+  const occupied = new Set(); // A creature does one handover at a time
+  for (const h of [...handovers]) {
+    const { from, to, kind } = h;
+    const gone = !myTadpoles.includes(from) || !myTadpoles.includes(to) || !heldOf(from, kind);
+    const problem = gone ? '' : !isConnected(from, to) ? 'Not connected' : roomFor(to, kind) ? '' : whyNoRoom(to, kind);
+    if (gone || problem) {
+      handovers.splice(handovers.indexOf(h), 1);
+      if (problem) spawnDamageText(to.x, to.y - 14, 0, problem);
+      continue;
+    }
+    const waiting = occupied.has(from) || occupied.has(to);
+    if (!waiting && !h.startedAt) h.startedAt = now;
+    occupied.add(from).add(to);
+    if (waiting || now - h.startedAt < GIVE_TIME) continue;
+    handovers.splice(handovers.indexOf(h), 1);
+    const n = inStacks(kind) ? Math.min(heldOf(from, kind), roomFor(to, kind)) : 1;
+    changeItem(from, kind, -n);
+    changeItem(to, kind, n);
+    spawnDamageText(to.x, to.y - 10, 0, `+${countText(kind, n)}`);
+    syncCreaturesToServer();
+  }
+}
+
+// The item crossing from one to the other
+function drawHandovers() {
+  const now = Date.now();
+  for (const { from, to, kind, startedAt } of handovers) {
+    if (!startedAt) continue;
+    const done = Math.min(1, (now - startedAt) / GIVE_TIME);
+    const x = from.x + (to.x - from.x) * done, y = from.y + (to.y - from.y) * done;
+    ctx.fillStyle = 'rgba(8, 12, 24, 0.75)';
+    ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill();
+    drawItemShape(ctx, kind, x, y, 7.5);
+  }
+}
+
+// ---------- Tooltip: what an item is, where it comes from, what it is for ----------
+function showItemTip(el) {
+  const tip = document.getElementById('itemTip');
+  tip.classList.toggle('hidden', !el);
+  if (!el) return;
+  const kind = el.dataset.item, info = Landmarks.ITEMS[kind];
+  // Plankton pays for everything, so its own list says enough
+  const levels = inStacks(kind) ? [] : ['tadpole', 'cell'].flatMap(type => creatureTracks({ type })
+    .filter(track => track.costs.some(cost => cost[kind])).map(track => `higher ${type} ${track.name} levels`));
+  const abilities = inStacks(kind) ? [] : allAbilities().filter(a => a.cost[kind]).map(a => a.name);
+  const uses = [...(info.uses || []), ...levels, ...(abilities.length && !abilitiesKnown() ? ['abilities'] : abilities)].join(', ');
+  tip.innerHTML = `<strong><img src="${itemIcon(kind)}" alt="">${info.name}</strong><p>${info.about}</p>
+    <p><b>Found:</b> ${info.from}</p><p><b>Used for:</b> ${uses}</p>${el.dataset.hint ? `<p class="tip-hint">${el.dataset.hint}</p>` : ''}`;
+  // Above the item, kept on screen
+  const r = el.getBoundingClientRect(), t = tip.getBoundingClientRect();
+  tip.style.left = `${Math.max(8, Math.min(innerWidth - t.width - 8, r.x + r.width / 2 - t.width / 2))}px`;
+  tip.style.top = `${r.y - t.height - 8 > 8 ? r.y - t.height - 8 : r.bottom + 8}px`;
+  // Beside the creature list, so the other rows stay in reach
+  const list = el.closest('#creatureList')?.getBoundingClientRect();
+  if (list) {
+    tip.style.left = `${list.x - t.width - 8}px`;
+    tip.style.top = `${Math.max(8, Math.min(innerHeight - t.height - 8, r.y))}px`;
+  }
+}
+
+// ---------- The creature list: one row per creature, with its items ----------
+const activeCreature = () => myTadpoles.find(t => selectedTadpoles.has(t.id)) || (myTadpoles.length === 1 ? myTadpoles[0] : null);
+
+// What choosing who joins a group makes of each row
+function pickState(tad) {
+  if (waitingForSupportTarget) return tad.id === supportSourceId ? 'source' : 'target';
+  return '';
+}
+
+// Plankton comes and goes all the time. Only its numbers are rewritten then, so that
+// nothing under the mouse is replaced
+let liveNumbers = []; // { el, read }
+
+let pressedInList = false; // Rebuilding would break a click in progress
+document.addEventListener('mousedown', (e) => { pressedInList = !!e.target.closest?.('#creatureList'); }, true);
+document.addEventListener('mouseup', () => setTimeout(() => { pressedInList = false; }), true);
+
+function renderCreatureList() {
+  if (draggedItem || pressedInList) return;
+  rebuildCreatureList();
+  for (const { el, read } of liveNumbers) {
+    const text = read();
+    if (el.textContent !== text) el.textContent = text;
+  }
+}
+
+function rebuildCreatureList() {
+  const list = document.getElementById('creatureList');
+  const main = activeCreature();
+  // A lone creature needs no selector, so its row waits for something to carry
+  const itemsOf = (tad) => (isSecondaryWindow ? { plankton: heldOf(tad, 'plankton') } : carriedBy(tad)); // Others aren't sent to a second window
+  const shown = myTadpoles.length > 1 || (myTadpoles.length && Object.values(itemsOf(myTadpoles[0])).some(n => n > 0)) ? myTadpoles : [];
+  const groups = groupNumbers();
+  const rows = shown.map((tad, i) => ({
+    tad, number: i + 1, isMain: tad === main, near: !!main && isConnected(tad, main),
+    selected: shown.length > 1 && selectedTadpoles.has(tad.id), pick: pickState(tad),
+    group: groups.get(tad),
+    items: itemsOf(tad),
+    giving: handovers.filter(h => h.from === tad).map(h => [h.kind, h.startedAt])
+  }));
+  // Those that act together stand together, held by a chain
+  const firstOf = (r) => (r.group ? rows.findIndex(o => o.group === r.group) : r.number - 1);
+  const order = new Map(rows.map(r => [r, firstOf(r)]));
+  rows.sort((a, b) => order.get(a) - order.get(b) || a.number - b.number);
+  rows.forEach((r, i) => {
+    const up = !!r.group && rows[i - 1]?.group === r.group, down = !!r.group && rows[i + 1]?.group === r.group;
+    r.chain = up && down ? 'mid' : up ? 'end' : down ? 'start' : '';
+  });
+  const key = JSON.stringify(rows.map(r => ({ ...r, tad: [r.tad.id, r.tad.type, r.tad.job, r.tad.atp], items: { ...r.items, plankton: r.items.plankton > 0 } })));
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  if (list.querySelector('.inv-slot:hover')) showItemTip(null); // Its slot is about to be replaced
+  const scrolled = list.scrollTop;
+  liveNumbers = [];
+  const parts = rows.map(creatureRow);
+  if (rows.length > 1) {
+    const header = document.createElement('div');
+    header.className = 'creature-list-header';
+    header.innerHTML = `<span>Selected: ${selectedTadpoles.size}</span><span></span>`;
+    liveNumbers.push({ el: header.lastChild, read: () => `Total plankton: ${myTadpoles.reduce((sum, t) => sum + heldOf(t, 'plankton'), 0)}` });
+    parts.unshift(header);
+  }
+  list.replaceChildren(...parts);
+  list.scrollTop = scrolled;
+}
+
+// Clicks on the row itself (select, group) are handled in game.js
+function creatureRow({ tad, number, isMain, near, selected, pick, chain, items, giving }) {
+  const row = document.createElement('div');
+  row.className = ['creature-item', selected && 'selected', chain && `chained chain-${chain}`, pick && `pick-${pick}`, (isMain || near) && 'in-reach'].filter(Boolean).join(' ');
+  row.dataset.creatureId = tad.id;
+  row.dataset.creatureIndex = number - 1;
+  const job = Structures.jobOf(tad), kind = job ? `${job.icon} ${job.name}` : { tadpole: '○ Tadpole', cell: '⬡ Cell', bacteria: '◎ Bacteria' }[tad.type];
+  // Plankton says how full it is on its own slot; the others share one limit
+  const others = Object.entries(items).reduce((sum, [kind, n]) => sum + (kind === 'plankton' ? 0 : n), 0);
+  const room = others ? `${others}/${itemCap(tad)}` : '';
+  const atp = Structures.ATP_HELD[tad.job] ? `ATP ${tad.atp || 0}/${Structures.ATP_HELD[tad.job]}` : '';
+  // A lone creature is simply "you", so only its items are listed
+  const alone = myTadpoles.length === 1;
+  if (alone) row.classList.add('alone');
+  const line = (title, notes) => `<div class="creature-line"><span>${title}</span><span class="creature-notes">${notes}</span></div>`;
+  row.innerHTML = !alone ? line(`${kind} #${number}`, [atp, room && `Items ${room}`].filter(Boolean).join(' · ')) : room ? line('Items', room) : '';
+  if (others || items.plankton) {
+    const slots = document.createElement('div');
+    slots.className = 'inv-slots';
+    for (const id of Object.keys(Landmarks.ITEMS)) if (items[id]) {
+      const slot = itemSlot(tad, id, items[id], isMain, near);
+      const active = giving.find(([kind, startedAt]) => kind === id && startedAt);
+      if (active) {
+        const bar = document.createElement('i');
+        bar.className = 'giving';
+        bar.style.animation = `giving ${GIVE_TIME}ms linear ${active[1] - Date.now()}ms both`;
+        slot.append(bar);
+      }
+      slots.append(slot);
+    }
+    row.append(slots);
+  }
+  row.addEventListener('dragover', (e) => {
+    if (!draggedItem || !isConnected(draggedItem.from, tad) || !roomFor(tad, draggedItem.kind)) return;
+    e.preventDefault();
+    row.classList.add('over');
+  });
+  row.addEventListener('dragleave', () => row.classList.remove('over'));
+  row.addEventListener('drop', (e) => {
+    e.preventDefault();
+    row.classList.remove('over');
+    if (draggedItem) giveItem(draggedItem.from, tad, draggedItem.kind);
+    draggedItem = null;
+  });
+  return row;
+}
+
+function itemSlot(tad, id, count, isMain, near) {
+  const { name } = Landmarks.ITEMS[id], stack = inStacks(id);
+  const slot = document.createElement('div');
+  slot.className = stack ? 'inv-slot stack' : 'inv-slot';
+  slot.draggable = true;
+  slot.dataset.item = id;
+  const click = isMain ? (myTadpoles.length > 1 ? `Click to give ${stack ? 'all that fits ' : ''}to a connected creature, or drag onto it. ` : '')
+    : near ? `Click to take ${stack ? 'all that fits' : 'one'}. ` : 'Join the two to take it. ';
+  slot.dataset.hint = `${click}× drops one${stack ? ', dragging it into the water drops all' : ''} (click it there to take it back)`;
+  slot.innerHTML = `<img src="${itemIcon(id)}" alt="${name}" draggable="false"><b>${count}</b><button class="inv-drop" tabindex="-1" aria-label="Drop one ${name}">×</button>`;
+  if (stack) liveNumbers.push({ el: slot.querySelector('b'), read: () => `${heldOf(tad, id)}/${kindLimit(tad, id)}` });
+  if (isSecondaryWindow) return slot; // Only to look at
+  slot.querySelector('.inv-drop').addEventListener('click', (e) => { e.stopPropagation(); throwItem(tad, id); });
+  slot.addEventListener('click', (e) => {
+    const main = activeCreature();
+    // While picking a creature, or on one out of reach, the click counts for the row
+    if (pickState(tad) || e.shiftKey || !main || (tad !== main && !isConnected(tad, main))) return;
+    e.stopPropagation();
+    const dist = (t) => Math.hypot(t.x - tad.x, t.y - tad.y);
+    const takers = tad === main ? myTadpoles.filter(t => isConnected(t, tad)).sort((a, b) => dist(a) - dist(b)) : [main];
+    if (!takers.length) spawnDamageText(tad.x, tad.y - 10, 0, hasTech('adhesion') ? 'Not connected to anyone' : 'Research Cell Adhesion first');
+    else if (!takers.some(t => giveItem(tad, t, id))) spawnDamageText(takers[0].x, takers[0].y - 10, 0, whyNoRoom(takers[0], id));
+  });
+  slot.addEventListener('contextmenu', (e) => { e.preventDefault(); throwItem(tad, id); });
+  slot.addEventListener('dragstart', (e) => {
+    draggedItem = { from: tad, kind: id };
+    pressedInList = false; // A drag ends without a mouseup
+    e.dataTransfer.setData('text/plain', id);
+  });
+  return slot;
+}
+
+const iconCache = {};
+function itemIcon(kind) {
+  if (!iconCache[kind]) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 48;
+    drawItemShape(c.getContext('2d'), kind, 24, 24, 17);
+    iconCache[kind] = c.toDataURL();
+  }
+  return iconCache[kind];
+}
+// "12 [icon] Plankton + 2 [icon] Lipid" for upgrade buttons; what the creature lacks is marked
+function costHtml(tad, price) {
+  return itemCost(price).map(([kind, n], i) =>
+    `<span${heldOf(tad, kind) < n ? ' class="lack"' : ''} data-item="${kind}">${i ? '+ ' : ''}${n} <img class="cost-icon" src="${itemIcon(kind)}" alt="">${Landmarks.ITEMS[kind].name}</span>`).join(' ') || 'Free';
+}
+
+// ---------- Drawing ----------
+function polygon(g, points) {
+  g.beginPath();
+  points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+  g.closePath();
+}
+
+function drawItemShape(g, kind, x, y, r) {
+  const at = (pts) => pts.map(([px, py]) => [x + px * r, y + py * r]);
+  const face = (pts, color) => { polygon(g, at(pts)); g.fillStyle = color; g.fill(); };
+  g.lineJoin = 'round';
+  if (kind === 'plankton') {
+    // A few specks, as they drift in the water
+    for (const [px, py, size, color] of [[0.42, -0.42, 0.36, 3], [0.55, 0.5, 0.25, 1], [-0.3, 0.12, 0.55, 0]]) paintSpeck(g, x + px * r, y + py * r, size * r, PLANKTON_COLORS[color], 1.8);
+  } else if (kind === 'lipid') {
+    const fat = g.createRadialGradient(x - r * 0.3, y - r * 0.35, 0, x, y, r);
+    fat.addColorStop(0, '#fff3c4');
+    fat.addColorStop(0.6, '#f2b84b');
+    fat.addColorStop(1, '#b8742a');
+    g.fillStyle = fat;
+    g.beginPath(); g.arc(x, y, r * 0.85, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(255, 235, 180, 0.8)';
+    g.lineWidth = r * 0.12;
+    g.beginPath(); g.arc(x, y, r * 0.6, 0, Math.PI * 2); g.stroke();
+  } else if (kind === 'silica') {
+    face([[0, -1], [0.75, -0.3], [0.45, 0.9], [-0.5, 0.8], [-0.75, -0.25]], '#8fd0ee');
+    face([[0, -1], [0.1, 0], [-0.5, 0.8], [-0.75, -0.25]], '#d8f3ff');
+    face([[0.1, 0], [0.45, 0.9], [-0.5, 0.8]], '#5ea6cc');
+  } else if (kind === 'pyrite') {
+    face([[-0.8, -0.35], [0, -0.8], [0.8, -0.35], [0, 0.1]], '#ffe9a0');
+    face([[-0.8, -0.35], [0, 0.1], [0, 0.95], [-0.8, 0.45]], '#c89a3c');
+    face([[0.8, -0.35], [0, 0.1], [0, 0.95], [0.8, 0.45]], '#8f6a24');
+  } else if (kind === 'sulfur') {
+    face([[-0.15, -1], [0.3, -0.4], [0.2, 0.85], [-0.45, 0.85], [-0.5, -0.3]], '#ffe93b');
+    face([[-0.15, -1], [-0.05, -0.2], [-0.1, 0.85], [-0.45, 0.85], [-0.5, -0.3]], '#fff7a8');
+    face([[0.55, -0.35], [0.9, 0.1], [0.75, 0.85], [0.2, 0.85], [0.3, 0.05]], '#d6b51c');
+    face([[-0.7, 0.1], [-0.45, 0.4], [-0.4, 0.85], [-0.9, 0.85]], '#e0c52a');
+  } else if (kind === 'lime') {
+    face([[-0.9, 0.35], [-0.65, -0.45], [0, -0.8], [0.7, -0.4], [0.9, 0.4], [0.3, 0.8], [-0.5, 0.75]], '#cfc6a8');
+    g.strokeStyle = '#8d8a6a';
+    g.lineWidth = r * 0.11;
+    for (const k of [0.05, 0.4]) {
+      g.beginPath(); g.arc(x, y + r * (k + 0.75), r * 0.95, Math.PI * 1.22, Math.PI * 1.78); g.stroke();
+    }
+    g.fillStyle = 'rgba(110, 220, 150, 0.8)';
+    g.beginPath(); g.ellipse(x - r * 0.1, y - r * 0.58, r * 0.4, r * 0.16, -0.2, 0, Math.PI * 2); g.fill();
+  } else if (kind === 'nucleotide') {
+    // Phosphate, sugar ring and base
+    const ring = (cx, cy, size, sides, turn) => Array.from({ length: sides }, (_, i) => {
+      const a = turn + i / sides * Math.PI * 2;
+      return [cx + Math.cos(a) * size, cy + Math.sin(a) * size];
+    });
+    g.strokeStyle = '#d8f6ff';
+    g.lineWidth = r * 0.16;
+    g.beginPath(); g.moveTo(x - r * 0.65, y - r * 0.5); g.lineTo(x - r * 0.15, y + r * 0.3); g.lineTo(x + r * 0.5, y - r * 0.3); g.stroke();
+    face(ring(0.48, -0.32, 0.5, 6, 0), '#1e90ff');
+    face(ring(0.48, -0.32, 0.27, 6, 0), '#a8e4ff');
+    face(ring(-0.15, 0.42, 0.45, 5, -Math.PI / 2), '#00bfff');
+    g.fillStyle = '#e0ffff';
+    g.beginPath(); g.arc(x - r * 0.65, y - r * 0.52, r * 0.3, 0, Math.PI * 2); g.fill();
+  } else if (kind === 'ribozyme') {
+    // A strand folded back on itself, with rungs where it pairs up
+    const strand = (side) => Array.from({ length: 13 }, (_, i) => {
+      const k = i / 12;
+      return [x + Math.sin(k * Math.PI * 2.2) * r * 0.5 * side, y + (k * 2 - 1) * r * 0.95];
+    });
+    const left = strand(-1), right = strand(1);
+    g.lineCap = 'round';
+    g.strokeStyle = '#fff0b8';
+    g.lineWidth = r * 0.12;
+    for (let i = 1; i < 12; i += 2) { g.beginPath(); g.moveTo(...left[i]); g.lineTo(...right[i]); g.stroke(); }
+    g.lineWidth = r * 0.24;
+    for (const [points, color] of [[left, '#b07bff'], [right, '#e6c8ff']]) {
+      g.strokeStyle = color;
+      g.beginPath();
+      points.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p)));
+      g.stroke();
+    }
+  } else if (kind === 'flavin') {
+    // Three fused rings, glowing gold, with a short tail
+    const hexagon = (cx, size) => Array.from({ length: 6 }, (_, i) => {
+      const a = Math.PI / 6 + i * Math.PI / 3;
+      return [cx + Math.cos(a) * size, -0.2 + Math.sin(a) * size];
+    });
+    g.strokeStyle = '#ffb52e';
+    g.lineWidth = r * 0.15;
+    g.beginPath(); g.moveTo(x, y + r * 0.15); g.lineTo(x + r * 0.22, y + r * 0.5); g.lineTo(x - r * 0.1, y + r * 0.85); g.stroke();
+    for (const cx of [-0.62, 0.62, 0]) {
+      face(hexagon(cx, 0.42), cx ? '#f0a51c' : '#ffd84a');
+      face(hexagon(cx, 0.22), cx ? '#ffe08a' : '#fffbe0');
+    }
+  } else {
+    // Enzyme: a folded blob with an active site
+    g.fillStyle = '#e86fa8';
+    g.beginPath();
+    g.moveTo(x, y);
+    g.arc(x, y, r * 0.85, 0.15, Math.PI * 2 - 0.75);
+    g.closePath();
+    g.fill();
+    g.fillStyle = '#ffb3d3';
+    g.beginPath(); g.arc(x - r * 0.3, y - r * 0.3, r * 0.28, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#b04a80';
+    g.beginPath(); g.arc(x - r * 0.15, y + r * 0.42, r * 0.2, 0, Math.PI * 2); g.fill();
+  }
+}
+
+// Dropped plankton drifts as a little cloud, the more the bigger
+function drawPlanktonCloud(item, y, t, born) {
+  for (let i = 0; i < Math.min(18, item.n); i++) {
+    const a = i * 2.4 + t * 0.25 + Math.sin(t * 0.9 + i * 1.7) * 0.2, d = item.n > 1 ? 5 * Math.sqrt(i + 0.5) * born : 0;
+    drawPlankton({ id: i }, item.x + Math.cos(a) * d, y + Math.sin(a) * d, 2.3 + (i * 7 % 4) * 0.45);
+  }
+}
+
+// How far an object jolts just after a hit
+function shakeOf(id) {
+  const age = Date.now() - (objectShakes[id] || 0);
+  return age < 220 ? Math.sin(age / 12) * 4 * (1 - age / 220) : 0;
+}
+
+function drawRubble(x, y, radius, seed, color) {
+  for (let i = 0; i < 5; i++) {
+    const a = seed + i * 2.4, d = radius * (0.2 + (i % 3) * 0.25);
+    rockPath(x + Math.cos(a) * d, y + Math.sin(a) * d, Math.max(2.5, radius * 0.16), seed + i, 6);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+}
+
+const RUBBLE = {
+  pumice: 'rgba(150, 150, 155, 0.3)', pyrite: 'rgba(150, 120, 60, 0.35)', meteorite: 'rgba(120, 100, 110, 0.4)',
+  ice: 'rgba(190, 225, 245, 0.3)', geode: 'rgba(160, 150, 170, 0.35)', spawner: 'rgba(120, 70, 90, 0.45)', bloomVent: 'rgba(200, 215, 200, 0.4)', sulfur: 'rgba(200, 180, 50, 0.3)', vesicles: 'rgba(240, 190, 90, 0.15)'
+};
+
+function drawObjects(t) {
+  const range = Math.max(view.width, view.height) / 2 + 100;
+  const objects = Landmarks.objectsNear(camera.x, camera.y, range);
+  ctx.save();
+  for (const o of objects) {
+    if (Minerals.draws(o.kind)) { // Stands in the sea already (see minerals.js)
+      if (!isBroken(o.id)) drawAir(o, t);
+    } else if (o.kind !== 'dome') { // drawReef draws the domes
+      if (isBroken(o.id)) drawRubble(o.x, o.y, o.radius, o.seed, RUBBLE[o.kind]);
+      else drawObject(o, o.x + shakeOf(o.id), o.y, t);
+    }
+    drawObjectHealth(o);
+  }
+  for (const item of Object.values(looseItems)) {
+    if (Math.abs(item.x - camera.x) > range || Math.abs(item.y - camera.y) > range) continue;
+    const born = Math.min(1, (Date.now() - (item.bornAt || 0)) / 250);
+    const y = item.y + Math.sin(t * 2.2 + item.x) * 2;
+    // Blinks and fades over its last 10 seconds
+    const left = Math.max(0, (item.goneAt - Date.now()) / FADE_TIME);
+    ctx.globalAlpha = left >= 1 ? 1 : (0.25 + 0.75 * left) * (0.65 + 0.35 * Math.cos(t * 9));
+    glow(item.x, y, 20, Landmarks.ITEMS[item.kind].color, 0.35);
+    if (inStacks(item.kind)) drawPlanktonCloud(item, y, t, born);
+    else drawItemShape(ctx, item.kind, item.x, y, 9 * born);
+    if (item.sealed) { // Under a skin until its guards are dead
+      ctx.beginPath();
+      ctx.arc(item.x, y, 16 + Math.sin(t * 2), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(190, 130, 255, 0.18)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(225, 195, 255, 0.8)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  drawHover(objects);
+  ctx.restore();
+}
+
+// What rises from an object or glints on it, over the solid thing itself
+function drawAir(o, t) {
+  const R = o.radius;
+  if (o.kind === 'pumice') {
+    for (let i = 0; i < 4; i++) {
+      const phase = (t * 0.22 + i / 4 + o.seed * 0.01) % 1;
+      drawBubble(o.x + Math.sin(i * 5 + o.seed + t * 0.9) * R * 0.45, o.y - R * 0.3 - phase * 52, 1.4 + (i % 3) * 0.7 + phase, 0.8 * (1 - phase) * Math.min(1, phase * 6));
+    }
+  } else if (['pyrite', 'geode', 'ice', 'sulfur'].includes(o.kind)) {
+    const beat = t * 0.55 + o.seed, glint = Math.max(0, Math.sin(beat * 2)) ** 24, at = Math.floor(beat * 2 / (Math.PI * 2)) * 2.4;
+    if (glint > 0.05) drawGlint(o.x + Math.cos(at) * R * 0.38, o.y - R * 0.12 + Math.sin(at) * R * 0.3, R * 0.42 * glint, glint);
+  }
+}
+
+function drawBubble(x, y, r, alpha) {
+  ctx.strokeStyle = `rgba(215, 240, 255, ${alpha * 0.75})`;
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+  ctx.beginPath();
+  ctx.arc(x - r * 0.35, y - r * 0.4, r * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// A short sparkle with four thin rays
+function drawGlint(x, y, r, alpha) {
+  drawGlow(x, y, r * 1.3, '255, 250, 230', alpha * 0.6);
+  ctx.fillStyle = `rgba(255, 255, 250, ${alpha})`;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4 + 0.2, far = i % 2 ? r * 0.10 : r;
+    ctx.lineTo(x + Math.cos(a) * far, y + Math.sin(a) * far);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawObjectHealth(o) {
+  const state = objectStates[o.id];
+  if (!state || state.broken) return;
+  const w = 36, y = o.y - o.radius - 12;
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+  ctx.fillRect(o.x - w / 2, y, w, 4);
+  ctx.fillStyle = '#e8d9a8';
+  ctx.fillRect(o.x - w / 2, y, w * state.hp / o.hp, 4);
+}
+
+// Pointing at an object names it and what it holds
+function drawHover(objects) {
+  let hovered = null, overItem = false;
+  if (mouseWorld) {
+    const x = mouseWorld.x - view.width / 2 + camera.x, y = mouseWorld.y - view.height / 2 + camera.y;
+    const item = looseItemAt(x, y);
+    overItem = !!item;
+    if (item) {
+      ctx.font = '12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'white';
+      ctx.fillText(item.n > 1 ? countText(item.kind, item.n) : Landmarks.ITEMS[item.kind].name, item.x, item.y + 30);
+    }
+    hovered = objects.find(o => !isBroken(o.id) && Math.hypot(o.x - x, o.y - y) < o.radius + 8);
+  }
+  canvas.style.cursor = hovered || overItem ? 'pointer' : '';
+  if (!hovered) return;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(hovered.x, hovered.y, hovered.radius + 7, 0, Math.PI * 2);
+  ctx.stroke();
+  const kinds = Object.keys(hovered.drops);
+  const y = hovered.y + hovered.radius + 24;
+  ctx.font = '12px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'white';
+  const name = Landmarks.OBJECTS[hovered.kind].name;
+  ctx.fillText(name, hovered.x, y);
+  const left = hovered.x + ctx.measureText(name).width / 2 + 14;
+  kinds.forEach((kind, i) => drawItemShape(ctx, kind, left + i * 18, y, 7));
+}
+
+function drawObject(o, x, y, t) {
+  const R = o.radius;
+  if (o.kind === 'geode') {
+    drawGeode(o, x, y, t);
+  } else if (o.kind === 'pumice') {
+    // A pale, holey stone that bobs, with gas leaking out
+    y += Math.sin(t * 0.9 + o.seed) * 3;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    rockPath(x + 5, y + 7, R, o.seed, 12); ctx.fill();
+    rockPath(x, y, R, o.seed, 12);
+    ctx.fillStyle = '#8f939c'; ctx.fill();
+    rockPath(x - R * 0.1, y - R * 0.12, R * 0.78, o.seed + 1, 12);
+    ctx.fillStyle = '#b3b7bf'; ctx.fill();
+    for (let i = 0; i < 11; i++) {
+      const a = o.seed + i * 2.399, d = R * 0.72 * Math.sqrt(i / 11);
+      ctx.fillStyle = 'rgba(60, 64, 76, 0.75)';
+      ctx.beginPath();
+      ctx.ellipse(x + Math.cos(a) * d, y + Math.sin(a) * d, 1.6 + (i % 3), 1.2 + (i % 2), a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let i = 0; i < 3; i++) {
+      const phase = (t * 0.25 + i / 3) % 1;
+      ctx.strokeStyle = `rgba(220, 235, 255, ${0.5 * (1 - phase)})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(x + Math.sin(i * 5 + t) * R * 0.4, y - R * 0.6 - phase * 45, 1.5 + i * 0.6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (o.kind === 'pyrite') {
+    // Brassy cubes grown out of dark rock
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    rockPath(x + 4, y + 6, R, o.seed); ctx.fill();
+    rockPath(x, y, R, o.seed);
+    ctx.fillStyle = '#34323c'; ctx.fill();
+    ctx.strokeStyle = 'rgba(120, 110, 120, 0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
+    [[-0.35, 0.15, 0.42], [0.35, 0.25, 0.34], [0.05, -0.32, 0.5]].forEach(([dx, dy, s]) => drawItemShape(ctx, 'pyrite', x + dx * R, y + dy * R, s * R));
+    const glint = Math.max(0, Math.sin(t * 1.3 + o.seed)) ** 12;
+    if (glint > 0.05) glow(x + R * 0.1, y - R * 0.45, 12, '255, 245, 200', glint);
+  } else if (o.kind === 'meteorite') {
+    // A cratered visitor from space, still faintly glowing in its cracks
+    glow(x, y, R * 2.1, '150, 110, 255', 0.13 + Math.sin(t * 1.1 + o.seed) * 0.03);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    rockPath(x + 6, y + 8, R, o.seed, 13); ctx.fill();
+    rockPath(x, y, R, o.seed, 13);
+    ctx.fillStyle = '#2c2630'; ctx.fill();
+    ctx.strokeStyle = '#6d5b70'; ctx.lineWidth = 2; ctx.stroke();
+    for (let i = 0; i < 5; i++) {
+      const a = o.seed + i * 2.399, d = R * 0.55 * Math.sqrt(i / 5);
+      const cx = x + Math.cos(a) * d, cy = y + Math.sin(a) * d, s = R * (0.12 + (i % 3) * 0.05);
+      ctx.fillStyle = '#4a3f4f';
+      ctx.beginPath(); ctx.arc(cx, cy, s, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1c181f';
+      ctx.beginPath(); ctx.arc(cx + s * 0.15, cy + s * 0.18, s * 0.75, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = `rgba(190, 150, 255, ${0.55 + Math.sin(t * 2 + o.seed) * 0.25})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x - R * 0.55, y + R * 0.1);
+    ctx.lineTo(x - R * 0.15, y + R * 0.3); ctx.lineTo(x + R * 0.1, y + R * 0.05); ctx.lineTo(x + R * 0.5, y + R * 0.35);
+    ctx.stroke();
+  } else if (o.kind === 'sulfur') {
+    // A fan of yellow crystals
+    glow(x, y, R * 1.8, '255, 230, 70', 0.14);
+    rockPath(x, y + R * 0.35, R * 0.8, o.seed, 8);
+    ctx.fillStyle = '#5a4c26'; ctx.fill();
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI / 2 + (i - 2.5) * 0.42;
+      const len = R * (0.75 + 0.45 * Math.abs(Math.sin(o.seed + i * 1.7))), w = R * 0.17;
+      const bx = x + (i - 2.5) * R * 0.12, by = y + R * 0.4;
+      const tx = bx + Math.cos(a) * len, ty = by + Math.sin(a) * len;
+      const nx = -Math.sin(a) * w, ny = Math.cos(a) * w;
+      polygon(ctx, [[bx - nx, by - ny], [bx - nx + Math.cos(a) * len * 0.75, by - ny + Math.sin(a) * len * 0.75], [tx, ty], [bx + nx + Math.cos(a) * len * 0.75, by + ny + Math.sin(a) * len * 0.75], [bx + nx, by + ny]]);
+      ctx.fillStyle = i % 2 ? '#e9cf2e' : '#fff06a';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(140, 110, 10, 0.6)'; ctx.lineWidth = 1; ctx.stroke();
+    }
+  } else if (o.kind === 'bloomVent') {
+    // Pale mineral towers breathing out a green, plankton-rich plume. Grows in, sinks away when dry
+    const size = Math.min(1, (Date.now() - o.bornAt) / 600, Math.max(0, (o.goneAt - Date.now()) / 4000));
+    const S = R * size;
+    if (S < 1) return;
+    glow(x, y, S * 4.5, '110, 255, 170', 0.13 + Math.sin(t * 1.4 + o.seed) * 0.03);
+    [[-0.55, 0.3, 0.5], [0.6, 0.2, 0.46], [0.1, 0.65, 0.4], [0, -0.1, 0.78]].forEach(([dx, dy, s], i) => {
+      const tx = x + dx * S, ty = y + dy * S, r = s * S;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      rockPath(tx + 3, ty + 4, r, o.seed + i); ctx.fill();
+      rockPath(tx, ty, r, o.seed + i);
+      ctx.fillStyle = '#9fae9f'; ctx.fill();
+      rockPath(tx - r * 0.08, ty - r * 0.1, r * 0.74, o.seed + i + 2);
+      ctx.fillStyle = '#dfe8d8'; ctx.fill();
+      ctx.fillStyle = `rgba(40, 110, 80, ${0.8 + Math.sin(t * 2 + i) * 0.15})`;
+      ctx.beginPath(); ctx.arc(tx, ty, r * 0.34, 0, Math.PI * 2); ctx.fill();
+    });
+    for (let i = 0; i < 9; i++) {
+      const phase = (t * 0.2 + i / 9) % 1, a = o.seed + i * 2.399 + Math.sin(t * 0.5 + i) * 0.3;
+      ctx.fillStyle = `rgba(130, 255, 180, ${0.2 * (1 - phase) * size})`;
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * phase * S * 2.6, y + Math.sin(a) * phase * S * 2.6, 4 + phase * 14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (o.kind === 'ice') {
+    // A cluster of clear ice blades
+    glow(x, y, R * 1.8, '190, 230, 255', 0.12);
+    for (let i = 0; i < 6; i++) {
+      const a = o.seed + i * Math.PI / 3, len = R * (0.75 + ((o.seed + i * 7) % 5) * 0.09), wide = R * 0.26;
+      const at = (along, across) => [x + Math.cos(a) * along - Math.sin(a) * across, y + Math.sin(a) * along + Math.cos(a) * across];
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(...at(len * 0.6, wide)); ctx.lineTo(...at(len, 0)); ctx.closePath();
+      ctx.fillStyle = 'rgba(225, 245, 255, 0.85)'; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(...at(len * 0.6, -wide)); ctx.lineTo(...at(len, 0)); ctx.closePath();
+      ctx.fillStyle = 'rgba(130, 185, 225, 0.85)'; ctx.fill();
+    }
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.5 + Math.sin(t * 2 + o.seed) * 0.3})`;
+    ctx.beginPath(); ctx.arc(x - R * 0.2, y - R * 0.25, R * 0.09, 0, Math.PI * 2); ctx.fill();
+  } else if (o.kind === 'spawner') {
+    // A throbbing nest: flesh with egg sacs, a small phage curled up in each
+    const throb = 1 + Math.sin(t * 2.2 + o.seed) * 0.05;
+    glow(x, y, R * 2.6, '255, 90, 110', 0.16 + Math.sin(t * 2.2 + o.seed) * 0.05);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    rockPath(x + 3, y + 5, R * throb, o.seed, 12); ctx.fill();
+    rockPath(x, y, R * throb, o.seed, 12);
+    ctx.fillStyle = '#5a2038'; ctx.fill();
+    ctx.strokeStyle = '#b04a68'; ctx.lineWidth = 2; ctx.stroke();
+    for (let i = 0; i < 6; i++) {
+      const a = o.seed + i * Math.PI * 2 / 5, d = i === 5 ? 0 : R * 0.58;
+      const ex = x + Math.cos(a) * d, ey = y + Math.sin(a) * d, r = R * 0.29 * (1 + Math.sin(t * 3 + i * 1.4) * 0.08);
+      ctx.fillStyle = '#e58a7a';
+      ctx.beginPath(); ctx.arc(ex, ey, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255, 225, 190, 0.5)';
+      ctx.beginPath(); ctx.arc(ex - r * 0.3, ey - r * 0.35, r * 0.35, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#4d7a2c';
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) ctx.lineTo(ex + Math.cos(k / 6 * Math.PI * 2 + t + i) * r * 0.45, ey + Math.sin(k / 6 * Math.PI * 2 + t + i) * r * 0.45);
+      ctx.fill();
+    }
+  } else if (o.kind === 'vesicles') {
+    // A froth of fatty bubbles, the first membranes
+    for (let i = 0; i < 7; i++) {
+      const a = o.seed + i * 2.399, d = R * 0.68 * Math.sqrt(i / 7);
+      const r = R * (0.3 + 0.12 * Math.sin(i * 3.1)) * (1 + 0.05 * Math.sin(t * 2 + i));
+      const bx = x + Math.cos(a) * d + Math.sin(t * 0.8 + i) * 1.5, by = y + Math.sin(a) * d;
+      ctx.fillStyle = 'rgba(250, 200, 100, 0.22)';
+      ctx.strokeStyle = 'rgba(255, 220, 140, 0.8)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+      ctx.beginPath(); ctx.arc(bx - r * 0.35, by - r * 0.35, r * 0.16, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
