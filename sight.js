@@ -12,7 +12,6 @@ const NPC = 0, PLAYER = 1, CREATURE = 2;
 const LIVELY = ['health', 'provoked', 'isTired', 'isSprinting', 'venomed', 'angle', 'act'];
 // Nobody else's business
 const INTERNAL = new Set(['x', 'y', 'vx', 'vy', 'moveTarget', 'targetChangeTime', 'attackTarget', 'provokedBy', 'lastAttack', 'lastHit', 'lastMoveTime', 'chaseEnergy', 'maxChaseEnergy', 'tiredStartTime', 'expiresAt', 'asleepSince', 'originalCreatureId', 'spikedAt', 'group', 'jobWork', 'jobBusy', 'canHibernate', 'cellCapacityLevel', 'capacityLevel']);
-const ABOUT_PLAYER = ['id', 'name'];
 
 const isSame = (a, b) => a === b || (typeof a === 'object' && typeof b === 'object' && a && b && JSON.stringify(a) === JSON.stringify(b));
 const short = (v, key) => (typeof v !== 'number' ? v : key === 'health' ? Math.ceil(v) : Math.round(v * 100) / 100);
@@ -53,7 +52,9 @@ module.exports = function createSight({ io, players, npcs, food, playerOf }) {
       if (x !== t.x || y !== t.y || a !== t.a || b !== t.b) { t.x = x; t.y = y; t.a = a; t.b = b; t.moved = tick; }
     }
     if (t.kind === PLAYER) {
-      if (all) for (const key of ABOUT_PLAYER) set(t, key, s[key]);
+      if (!all) return;
+      set(t, 'id', t.key.slice(0, -1)); // Not s.id: someone who goes on in another window has got a new one by then
+      set(t, 'name', s.name);
       return;
     }
     if (all || t.kind === CREATURE) {
