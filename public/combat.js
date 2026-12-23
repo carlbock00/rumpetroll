@@ -76,7 +76,8 @@ const Combat = (() => {
     if (!who || (own(data.id) && !isSecondaryWindow)) return;
     const target = own(data.to), style = styleOf(who), reach = (data.reach || 0) * LEEWAY + 60;
     // A sweeping one is dangerous for everyone near, whoever it is aimed at
-    const s = start({ ...data, style, isAtUs: !!target || (!!style.sweep && myTadpoles.some(c => distanceBetween(c, who) < reach)) });
+    const isSwift = !npcs[who.id] && isOpen({ id: data.to }); // As in strike()
+    const s = start({ ...data, style, isSwift, isAtUs: !!target || (!!style.sweep && myTadpoles.some(c => distanceBetween(c, who) < reach)) });
     if (!s.isAtUs || isSecondaryWindow) return;
     if (target && npcs[who.id]) raiseAlarm(target, who);
     s.timer = setTimeout(() => advance(s), s.impact + 40); // The game stands still in a hidden tab
@@ -141,9 +142,11 @@ const Combat = (() => {
     const target = own(s.to), reach = (s.reach || reachTo(prey || {})) * LEEWAY + 6;
     const isHit = (c) => c.health > 0 && crewOf(who).some(t => Strikes.isInWay(t, s.angle, reach, s.style, c, isSlipping(c)) && Terrain.sees(t, c));
     if (!s.isAtUs || isSecondaryWindow || s.damage === undefined) { // Between others, or from another player: see hitByPlayer
-      s.isHit = !!prey && !s.isDodged && isHit(prey);
+      const isDodged = s.isDodged || (!!target && (fighters.get(anchorOf(target).id)?.slip?.at || 0) >= s.at);
+      s.isHit = !!prey && !isDodged && isHit(prey);
       if (target && !isSecondaryWindow) fighterOf(s.id).seen = { isHit: s.isHit, at: now };
       else if (s.isHit) show(prey, s.angle, 0.3);
+      if (isDodged && !npcs[s.id]) open(s.id, s.style.open); // Its own browser does the same. Of wild ones the server says so
       return;
     }
     const soft = (c) => (c?.type === 'cell' ? CELL_DAMAGE_RESISTANCE : 1);
