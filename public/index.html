@@ -103,13 +103,12 @@
     <button id="restartBtn">Restart</button>
   </div>
 
-  <!-- Tutorial Tooltips -->
-  <div id="tutorialTooltip" class="tutorial-tooltip hidden">
-    <div class="tooltip-content">
-      <p id="tooltipText"></p>
-      <button id="tooltipDismiss" class="tooltip-dismiss" style="display: none;">Got it!</button>
+  <!-- First steps: goes below the button it is about (tips.js) -->
+  <div id="tip" class="tip" role="status">
+    <div>
+      <p id="tipText"></p>
+      <button id="skipTips" tabindex="-1">Skip tips</button>
     </div>
-    <div class="tooltip-arrow"></div>
   </div>
 
   <div id="upgradeMenu" class="upgrade-menu hidden">
@@ -287,6 +286,7 @@
   <script src="jobs.js"></script>
   <script src="cells.js"></script>
   <script src="dust.js"></script>
+  <script src="tips.js"></script>
   <script src="login.js"></script>
   <script src="net.js"></script>
   <script src="game.js"></script>

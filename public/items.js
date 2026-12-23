@@ -317,8 +317,9 @@ function showItemTip(el) {
   // Plankton pays for everything, so its own list says enough
   const levels = inStacks(kind) ? [] : ['tadpole', 'cell'].flatMap(type => creatureTracks({ type })
     .filter(track => track.costs.some(cost => cost[kind])).map(track => `higher ${type} ${track.name} levels`));
-  const abilities = inStacks(kind) ? [] : allAbilities().filter(a => a.cost[kind]).map(a => a.name);
-  const uses = [...(info.uses || []), ...levels, ...(abilities.length && !abilitiesKnown() ? ['abilities'] : abilities)].join(', ');
+  // What isn't researched yet is only hinted at
+  const abilities = inStacks(kind) ? [] : allAbilities().filter(a => a.cost[kind]).map(a => (hasTech(techFor(a)) ? (isJob(a) ? a.track : a.name) : isJob(a) ? 'jobs' : 'abilities'));
+  const uses = [...new Set([...(info.uses || []), ...levels, ...abilities])].join(', ');
   tip.innerHTML = `<strong><img src="${itemIcon(kind)}" alt="">${info.name}</strong><p>${info.about}</p>
     <p><b>Found:</b> ${info.from}</p><p><b>Used for:</b> ${uses}</p>${el.dataset.hint ? `<p class="tip-hint">${el.dataset.hint}</p>` : ''}`;
   // Above the item, kept on screen

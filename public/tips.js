@@ -1,0 +1,117 @@
+// First steps: a few words at the spot to click, one at a time, and only once there is
+// something to do there. Whoever finds the spot alone never sees its tip, and "Skip tips"
+// ends them for good. For a new colony only. Loaded before game.js, sharing its scope.
+const Tips = (() => {
+  const byId = (id) => document.getElementById(id);
+  const box = byId('tip'), label = byId('tipText');
+  const PAUSE = 3000; // Time to find it alone, before the tip comes up
+  const REST = 8000;  // After a tip that has done its work
+  const { hypot } = Math;
+
+  const isLit = (button) => button.classList.contains('ready');
+  const isOpen = (page) => openMenuPage() === page;
+  const hasResearched = () => Object.values(COLONY_TREE).some(isResearched);
+  const hasEaten = () => myTadpoles.some(t => t.food > 0) || colony.level > 1;
+
+  // What comes up later in the game goes first. With a button the tip unfolds below it, otherwise it floats in the sea
+  const TIPS = [
+    {
+      id: 'evolution', text: 'See how to become a cell', button: byId('evolveBtn'),
+      isDue: () => selectedCreature()?.type === 'tadpole' && hasResearched(),
+      isDone: () => isOpen('evolution')
+    },
+    { id: 'colony', text: 'Spend your DNA here', button: byId('openTreeBtn'), isDue: () => isLit(byId('openTreeBtn')), isDone: () => isOpen('colony') },
+    { id: 'upgrades', text: 'Spend your plankton here', button: byId('upgradeBtn'), isDue: () => isLit(byId('upgradeBtn')), isDone: () => isOpen('upgrades') },
+    { id: 'eat', text: 'Click to eat', at: () => snack, isDue: () => !!findSnack(), isDone: hasEaten },
+    { id: 'swim', text: 'Click to swim', at: () => myTadpoles[0], isDue: () => true, isDone: () => hypot(myTadpoles[0].vx, myTadpoles[0].vy) > 0.5 || hasEaten() }
+  ];
+  const ALL = TIPS.map(tip => tip.id);
+
+  // What this browser is done with, and whose colony that was
+  let { seen = [], owner = null } = JSON.parse(localStorage.getItem('tips')) || {};
+  let known = null; // The colony as of the last frame
+  let shown = null, coming = null, comingSince = 0, restUntil = 0;
+
+  function save(ids) {
+    seen = ids;
+    localStorage.setItem('tips', JSON.stringify({ seen, owner }));
+  }
+
+  // The plankton to start with: near, in open water, and no hunter around it
+  const onScreen = ({ x, y }) => [x - camera.x + view.width / 2, y - camera.y + view.height / 2];
+  const isInView = (f) => {
+    const [x, y] = onScreen(f);
+    return x > 190 && x < view.width - 60 && y > 60 && y < view.height - 80; // Clear of the minimap, with room for the text
+  };
+  let snack = null;
+  function findSnack() {
+    snack = snack && food[snack.id];
+    if (snack && isInView(snack)) return snack;
+    const me = myTadpoles[0], away = (f, from = me) => hypot(f.x - from.x, f.y - from.y);
+    const hunters = Object.values(npcs).filter(npc => npc.type === 'cell');
+    const isUncovered = ([x, y]) => document.elementFromPoint(x, y + 30) === canvas;
+    return snack = Object.values(food)
+      .filter(f => isInView(f) && away(f) > 45 && !hunters.some(h => away(f, h) < 300) && isUncovered(onScreen(f)))
+      .sort((a, b) => away(a) - away(b))[0] || null;
+  }
+
+  function show(tip) {
+    shown?.button?.classList.remove('hinted');
+    box.classList.remove('shown');
+    shown = tip;
+    if (!tip) return;
+    const { id, text, button } = tip;
+    label.textContent = text;
+    box.dataset.tip = id;
+    box.classList.toggle('afloat', !button);
+    box.style.transform = '';
+    if (button) (button.closest('.selection-menu') || button).after(box);
+    else document.body.append(box);
+    box.getBoundingClientRect(); // So that it unfolds from here
+    box.classList.add('shown');
+    button?.classList.add('hinted');
+  }
+
+  // Every frame
+  function update() {
+    if (seen.length >= ALL.length) return;
+    if (!colonyLoadedFor || isSecondaryWindow || !myTadpoles.length) return shown && show(null);
+    if (owner !== colonyLoadedFor) {
+      owner = colonyLoadedFor;
+      const isNew = colony.level === 1 && !hasResearched();
+      save(isNew || colony === known ? seen : ALL); // Whoever brings a colony along has played before. Signing up keeps the same one
+    }
+    known = colony;
+
+    const now = performance.now();
+    for (const { id, isDone } of TIPS) {
+      if (seen.includes(id) || !isDone()) continue;
+      save([...seen, id]);
+      if (shown?.id === id) restUntil = now + REST;
+    }
+    const isCalm = !isDead && !openMenuPage() && !myTadpoles.some(t => Date.now() - t.lastHit < 4000);
+    const next = (isCalm && TIPS.find(tip => !seen.includes(tip.id) && tip.isDue())) || null;
+    const key = next && (next.id === 'eat' ? snack.id : next.id);
+    if (key !== coming) {
+      coming = key;
+      comingSince = now;
+      if (shown) show(null);
+    }
+    if (next && !shown && now > restUntil && now - comingSince > PAUSE) show(next);
+    if (shown?.at) box.style.transform = `translate(${onScreen(shown.at()).map(v => `${v}px`).join()})`;
+  }
+
+  function skip() {
+    save(ALL);
+    show(null);
+  }
+  const restart = () => save([]);
+
+  byId('skipTips').addEventListener('click', (e) => {
+    e.currentTarget.blur(); // Or the next Enter would press it again
+    skip();
+  });
+  label.addEventListener('click', () => shown?.button?.click());
+
+  return { update, skip, restart };
+})();

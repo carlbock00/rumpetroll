@@ -7,8 +7,8 @@
   // speed: share of a plain cell's speed. health: times a plain cell's.
   // takes/makes: per round of `time` ms. solid: wild creatures can't swim through it.
   const JOBS = {
-    storage: { name: 'Vacuole', icon: '🫙', effect: 'Stores 150 plankton, 24 other items and 60 ATP for its body', tech: 'vacuole', cost: { plankton: 10, lipid: 1 }, speed: 0.35, health: 2 },
-    wall: { name: 'Cell wall', icon: '🧱', effect: '3× health, and nothing wild swims through it. Barely moves', tech: 'cellWall', cost: { plankton: 6 }, speed: 0.1, health: 3, solid: true },
+    storage: { name: 'Vacuole', icon: '🫙', effect: 'Stores 150 plankton, 24 other items and 60 ATP for its body', tech: 'differentiation', cost: { plankton: 10, lipid: 1 }, speed: 0.35, health: 2 },
+    wall: { name: 'Cell wall', icon: '🧱', effect: '3× health, and nothing wild swims through it. Barely moves', tech: 'differentiation', cost: { plankton: 6 }, speed: 0.1, health: 3, solid: true },
     spikes: { name: 'Spine cell', icon: '🌵', effect: 'A wall that hurts whatever touches it', tech: 'spines', cost: { plankton: 10, silica: 1 }, speed: 0.1, health: 2.5, solid: true },
     power: { name: 'Powerhouse', icon: '⚡', effect: 'Burns 2 plankton into 1 ATP every 30 s', tech: 'powerhouse', cost: { plankton: 12, pyrite: 1 }, speed: 0.3, health: 1.2, takes: { plankton: 2 }, makes: { atp: 1 }, time: 30000 },
     ribo: { name: 'Ribosome', icon: '🧶', effect: 'Makes 2 enzymes from 3 ATP and a nucleotide', tech: 'ribosome', cost: { plankton: 15, pyrite: 1, lipid: 1 }, speed: 0.3, health: 1.2, takes: { atp: 3, nucleotide: 1 }, makes: { enzyme: 2 }, time: 20000 },

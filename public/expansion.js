@@ -12,34 +12,33 @@
 //   ranks - gene, each rank costs 1 DNA
 //   at    - [lane, era]: the tree grows from left to right, one column per era
 const COLONY_TREE = {
-  // Evolution and family
-  nucleus: { at: [1, 0], icon: '🔵', name: 'Nucleus', hint: 'Guard the blueprint, outgrow the tail', effect: 'Unlocks Mitosis: tadpoles become cells', dna: 1 },
-  broodCare: { at: [0, 1], needs: 'nucleus', icon: '🍼', name: 'Brood Care', hint: 'No child is born hungry', effect: 'Newborns start with +5 plankton', ranks: 3, gene: 'brood' },
-  hibernate: { at: [1, 1], needs: 'nucleus', icon: '💤', name: 'Hibernate', hint: 'Sleep deeply, and you won\'t wake alone', effect: 'Cells can hibernate to give birth', dna: 2 },
-  endosymbiosis: { at: [0, 2], needs: 'hibernate', icon: '🦠', name: 'Endosymbiosis', hint: 'Strangers move in and become family', effect: 'Tadpoles and bacteria can join bodies too', dna: 2 },
-  twins: { at: [1, 2], needs: 'hibernate', icon: '👯', name: 'Twins', hint: 'Life likes to say things twice', effect: 'Births come in pairs', dna: 3 },
-  spores: { at: [0, 3], needs: 'twins', icon: '🌱', name: 'Spores', hint: 'Even the end carries a seed', effect: 'Your last creature survives a fatal blow, every 3 min', ranks: 1, gene: 'spores' },
-  gestation: { at: [1, 3], needs: 'twins', icon: '⏳', name: 'Fast Gestation', hint: 'The dream grows shorter', effect: 'Hibernate in half the time', dna: 4 },
-  // Working together
-  sharedStores: { at: [2, 1], needs: 'nucleus', icon: '🤲', name: 'Shared Stores', hint: 'One mouth, many bellies', effect: 'Plankton you can\'t hold goes to your hungriest creature', dna: 2 },
-  schooling: { at: [2, 2], needs: 'sharedStores', icon: '🐟', name: 'Schooling', hint: 'Wounds close faster in good company', effect: '+50% healing near another of yours', ranks: 3, gene: 'school' },
-  nanotubes: { at: [2, 3], needs: 'schooling', icon: '🪢', name: 'Nanotubes', hint: 'Give without ever touching', effect: 'Lines carry items between creatures that aren\'t joined', dna: 4 },
-  packHunting: { at: [2, 4], needs: 'nanotubes', icon: '🐺', name: 'Pack Hunting', hint: 'The second bite goes deeper', effect: '+25% damage on an enemy another of yours just hit', dna: 3 },
-  // Building: cells that join up and take on jobs
-  adhesion: { at: [3, 1], needs: 'nucleus', icon: '🧲', name: 'Cell Adhesion', hint: 'Some touches never let go', effect: 'Cells can join edge to edge into one body', dna: 1 },
-  vacuole: { at: [3, 2], needs: 'adhesion', icon: '🫙', name: 'Vacuole', hint: 'Make room for tomorrow', effect: 'Job: storage cell', dna: 1 },
-  powerhouse: { at: [3, 3], needs: 'vacuole', icon: '⚡', name: 'Powerhouse', hint: 'A fire that burns underwater', effect: 'Job: burns plankton into ATP', dna: 2 },
-  ribosome: { at: [3, 4], needs: 'powerhouse', icon: '🧶', name: 'Ribosome', hint: 'Read the thread, weave the world', effect: 'Job: makes enzymes', dna: 3 },
-  cellWall: { at: [4, 2], needs: 'adhesion', icon: '🧱', name: 'Cell Wall', hint: 'Something must stay outside', effect: 'Job: wall', dna: 1 },
-  spines: { at: [4, 3], needs: 'cellWall', icon: '🌵', name: 'Spines', hint: 'Even stillness has teeth', effect: 'Job: wall that hurts', dna: 2 },
-  toxinGland: { at: [4, 4], needs: 'powerhouse', icon: '🧪', name: 'Toxin Gland', hint: 'A whisper that kills from afar', effect: 'Job: shoots enemies with ATP', dna: 3 },
+  // Birth and family
+  nucleus: { at: [2, 0], icon: '🔵', name: 'Nucleus', hint: 'Guard the blueprint, outgrow the tail', effect: 'Unlocks Mitosis: tadpoles become cells', dna: 1 },
+  hibernate: { at: [0, 1], needs: 'nucleus', icon: '💤', name: 'Hibernate', hint: 'Sleep deeply, and you won\'t wake alone', effect: 'Cells can hibernate to give birth', dna: 2 },
+  twins: { at: [0, 2], needs: 'hibernate', icon: '👯', name: 'Twins', hint: 'Life likes to say things twice', effect: 'Births come in pairs', dna: 3 },
+  broodCare: { at: [0, 3], needs: 'twins', icon: '🍼', name: 'Brood Care', hint: 'No child is born hungry', effect: 'Newborns start with +5 plankton', ranks: 3, gene: 'brood' },
+  spores: { at: [0, 4], needs: 'broodCare', icon: '🌱', name: 'Spores', hint: 'Even the end carries a seed', effect: 'Your last creature survives a fatal blow, every 3 min', ranks: 1, gene: 'spores' },
+  gestation: { at: [1, 4], needs: 'broodCare', icon: '⏳', name: 'Fast Gestation', hint: 'The dream grows shorter', effect: 'Hibernate in half the time', dna: 4 },
+  // Joining and sharing
+  adhesion: { at: [2, 1], needs: 'nucleus', icon: '🧲', name: 'Cell Adhesion', hint: 'Some touches never let go', effect: 'Cells can join edge to edge into one body', dna: 1 },
+  endosymbiosis: { at: [2, 2], needs: 'adhesion', icon: '🦠', name: 'Endosymbiosis', hint: 'Strangers move in and become family', effect: 'Tadpoles and bacteria can join bodies too', dna: 2 },
+  nanotubes: { at: [1, 3], needs: 'endosymbiosis', icon: '🪢', name: 'Nanotubes', hint: 'Give without ever touching', effect: 'Lines carry items between creatures that aren\'t joined', dna: 4 },
+  sharedStores: { at: [2, 3], needs: 'endosymbiosis', icon: '🤲', name: 'Shared Stores', hint: 'One mouth, many bellies', effect: 'Plankton you can\'t hold goes to your hungriest creature', dna: 2 },
+  schooling: { at: [2, 4], needs: 'sharedStores', icon: '🐟', name: 'Schooling', hint: 'Wounds close faster in good company', effect: '+50% healing near another of yours', ranks: 3, gene: 'school' },
+  // Jobs for cells
+  differentiation: { at: [4, 1], needs: 'nucleus', icon: '🎭', name: 'Differentiation', hint: 'Be one thing, and be it forever', effect: 'Cells can take on a job: fighter, wall or storage', dna: 1 },
+  spines: { at: [3, 2], needs: 'differentiation', icon: '🌵', name: 'Spines', hint: 'Even stillness has teeth', effect: 'Job: wall that hurts', dna: 2 },
+  powerhouse: { at: [4, 2], needs: 'differentiation', icon: '⚡', name: 'Powerhouse', hint: 'A fire that burns underwater', effect: 'Job: burns plankton into ATP', dna: 2 },
+  toxinGland: { at: [3, 3], needs: 'powerhouse', icon: '🧪', name: 'Toxin Gland', hint: 'A whisper that kills from afar', effect: 'Job: shoots enemies with ATP', dna: 3 },
+  ribosome: { at: [4, 3], needs: 'powerhouse', icon: '🧶', name: 'Ribosome', hint: 'Read the thread, weave the world', effect: 'Job: makes enzymes', dna: 3 },
+  packHunting: { at: [3, 4], needs: 'toxinGland', icon: '🐺', name: 'Pack Hunting', hint: 'The second bite goes deeper', effect: '+25% damage on an enemy another of yours just hit', dna: 3 },
   // Living off the ocean
-  endocytosis: { at: [4, 0], icon: '🫧', name: 'Endocytosis', hint: 'What you embrace becomes yours', effect: 'Pick up items, not just plankton', dna: 1 },
-  adaptation: { at: [4, 1], needs: 'endocytosis', icon: '✨', name: 'Adaptation', hint: 'Change, before the sea changes you', effect: 'Unlocks abilities: a dash, poison and more', dna: 1 },
-  reefBuilders: { at: [5, 1], needs: 'endocytosis', icon: '🪸', name: 'Reef Dwellers', hint: 'The coral mends what the sea breaks', effect: 'Reefs heal 2× more', ranks: 2, gene: 'reef' },
-  currentRiders: { at: [5, 2], needs: 'reefBuilders', icon: '🌊', name: 'Current Riders', hint: 'Stop swimming. Start arriving.', effect: 'Currents carry you 35% faster', ranks: 2, gene: 'rider' },
-  chemotaxis: { at: [5, 3], needs: 'currentRiders', icon: '👃', name: 'Chemotaxis', hint: 'Distant places have a taste', effect: 'Sense landmarks on the minimap before you explore', dna: 3 },
-  thermophily: { at: [5, 4], needs: 'chemotaxis', icon: '🌋', name: 'Thermophily', hint: 'What burns others keeps you warm', effect: 'Vent plumes don\'t burn your colony', dna: 3 }
+  endocytosis: { at: [5, 0], icon: '🫧', name: 'Endocytosis', hint: 'What you embrace becomes yours', effect: 'Pick up items, not just plankton', dna: 1 },
+  adaptation: { at: [5, 1], needs: 'endocytosis', icon: '✨', name: 'Adaptation', hint: 'Change, before the sea changes you', effect: 'Unlocks abilities: a dash, poison and more', dna: 1 },
+  chemotaxis: { at: [5, 2], needs: 'adaptation', icon: '👃', name: 'Chemotaxis', hint: 'Distant places have a taste', effect: 'Sense landmarks on the minimap before you explore', dna: 2 },
+  reefBuilders: { at: [5, 3], needs: 'chemotaxis', icon: '🪸', name: 'Reef Dwellers', hint: 'The coral mends what the sea breaks', effect: 'Reefs heal 2× more', ranks: 2, gene: 'reef' },
+  currentRiders: { at: [4, 4], needs: 'reefBuilders', icon: '🌊', name: 'Current Riders', hint: 'Stop swimming. Start arriving.', effect: 'Currents carry you 35% faster', ranks: 2, gene: 'rider' },
+  thermophily: { at: [5, 4], needs: 'reefBuilders', icon: '🌋', name: 'Thermophily', hint: 'What burns others keeps you warm', effect: 'Vent plumes don\'t burn your colony', dna: 3 }
 };
 
 const TREE_ERAS = ['Hadean', 'Archean', 'Proterozoic', 'Ediacaran', 'Cambrian'];
@@ -86,20 +85,25 @@ const ownsAbility = (tad, id) => {
   return ability.perk ? hasPerk(tad, ability.perk) : !!tad[ability.flag];
 };
 
-// Abilities stay out of sight until the colony has researched them
-const abilitiesKnown = () => hasTech('adaptation');
+// The first step down a track is a job, like the others in structures.js; all the rest are abilities.
+// Both stay out of sight until the colony has researched them
+const isJob = (ability) => !!ability.track && !ability.needs;
+const techFor = (ability) => (isJob(ability) ? 'differentiation' : 'adaptation');
 // Plankton goes in by itself, other items take a tech
 const canPickUp = (kind) => kind === 'plankton' || hasTech('endocytosis');
-// A colony from before these were needed knows them if one of its creatures shows it:
-// by an ability, or by an item (which every cell has taken to become one)
+// A colony from before these were needed knows them if one of its creatures shows it: by an
+// ability, a job, or an item (which every cell has taken to become one)
 function rememberTechs() {
-  const learn = (id, shows) => {
-    if (hasTech(id) || !myTadpoles.some(shows)) return;
+  const learn = (id, shown) => {
+    if (hasTech(id) || !shown()) return;
     colony.tech.push(id);
     colonyDirty = true;
   };
-  learn('adaptation', t => allAbilities().some(a => ownsAbility(t, a.id)));
-  learn('endocytosis', t => t.type !== 'tadpole' || itemCount(t) > 0);
+  const learned = (test) => myTadpoles.some(t => allAbilities().some(a => test(a) && ownsAbility(t, a.id)));
+  learn('adaptation', () => learned(a => !isJob(a)));
+  // Vacuole and Cell Wall used to be techs of their own
+  learn('differentiation', () => hasTech('vacuole') || hasTech('cellWall') || myTadpoles.some(Structures.jobOf) || learned(isJob));
+  learn('endocytosis', () => myTadpoles.some(t => t.type !== 'tadpole' || itemCount(t) > 0));
 }
 
 // The calling a cell has taken up instead, when that rules an ability out
@@ -111,7 +115,7 @@ function closedBy(tad, ability) {
 }
 // What is still missing before this ability, if anything
 function missingStep(tad, ability) {
-  if (!abilitiesKnown()) return COLONY_TREE.adaptation.name;
+  if (!hasTech(techFor(ability))) return COLONY_TREE[techFor(ability)].name;
   const steps = ability.needsAny || (ability.needs ? [ability.needs] : []);
   return steps.length && !steps.some(id => ownsAbility(tad, id)) ? steps.map(id => allAbilities().find(a => a.id === id).name).join(' or ') : '';
 }
@@ -125,7 +129,6 @@ function buyAbility(tad, ability) {
   else tad[ability.flag] = true;
   applyColonyTech(tad);
   heal(tad, maxHealthOf(tad) - healthBefore);
-  tutorialState.hasUpgraded = true;
   syncCreaturesToServer();
   updateSelectionCount();
   updateUpgradeMenu();
@@ -177,7 +180,6 @@ function buyCreatureLevel(tad, track) {
   tad[track.field] = level + 1;
   heal(tad, maxHealthOf(tad) - healthBefore);
   applyColonyTech(tad);
-  tutorialState.hasUpgraded = true;
   syncCreaturesToServer();
   updateSelectionCount();
   updateUpgradeMenu();
@@ -189,7 +191,7 @@ function renderCreatureUpgrades(tad) {
   const box = document.getElementById('creatureUpgrades');
   const tracks = tad ? creatureTracks(tad) : [];
   const abilities = tad ? CREATURE_ABILITIES[tad.type] || [] : [];
-  const key = JSON.stringify([tad?.id, tad?.type, tad?.items, Math.floor(tad?.food || 0), tracks.map(t => tad[t.field] || 0), abilities.map(a => ownsAbility(tad, a.id)), tad?.job, colony.tech, colony.mutations]);
+  const key = JSON.stringify([tad?.id, tad && titleOf(tad), tad?.items, Math.floor(tad?.food || 0), tracks.map(t => tad[t.field] || 0), abilities.map(a => ownsAbility(tad, a.id)), tad?.job, colony.tech, colony.mutations]);
   if (box.dataset.key === key) return; // Rebuilding would swallow a click in progress
   box.dataset.key = key;
   box.replaceChildren();
@@ -217,7 +219,9 @@ function renderCreatureUpgrades(tad) {
   for (const id of jobless ? Structures.JOB_ORDER.filter(id => hasTech(Structures.JOBS[id].tech)) : tad.job ? [tad.job] : []) {
     cards.push(abilityCard(tad, Structures.JOBS[id], !jobless, () => takeJob(tad, id)));
   }
-  const more = jobless && (!abilitiesKnown() || Structures.JOB_ORDER.some(id => !hasTech(Structures.JOBS[id].tech)));
+  // What the colony tree still has for it: jobs, or the way on for a fighter
+  const more = jobless ? Structures.JOB_ORDER.some(id => !hasTech(Structures.JOBS[id].tech)) && 'Jobs'
+    : fighterTrack(tad) && !hasTech('adaptation') && 'Abilities';
   box.classList.toggle('single', !tracks.length || !(cards.length || more));
   if (!cards.length && !more) {
     // A bacterium has no levels, so its page would be empty
@@ -226,9 +230,11 @@ function renderCreatureUpgrades(tad) {
   }
   const side = add(box, 'creature-side');
   add(side, 'creature-subhead', jobless ? 'Give it a job <small>one per cell, for good</small>' : 'Abilities');
-  add(side, 'ability-grid').append(...cards);
+  const grid = add(side, 'ability-grid');
+  grid.style.setProperty('--columns', cards.length === 4 ? 2 : Math.min(3, cards.length));
+  grid.append(...cards);
   if (!more) return;
-  const link = Object.assign(document.createElement('button'), { className: 'need need-link', textContent: `${cards.length ? 'More jobs' : 'Jobs'} are researched in the colony tree →` });
+  const link = Object.assign(document.createElement('button'), { className: 'need need-link', textContent: `${cards.length ? `More ${more.toLowerCase()}` : more} are researched in the colony tree →` });
   link.addEventListener('click', openColonyTree);
   side.append(link);
 }
@@ -499,7 +505,7 @@ function showXpGain(amount) {
 // What can be done with a node: 'full', 'locked', 'poor' or 'ready'
 function nodeState(node) {
   if (node.ranks ? mutationCount(node.gene) >= node.ranks : hasTech(node.id)) return 'full';
-  if (node.needs && !isResearched(COLONY_TREE[node.needs])) return 'locked';
+  if (node.needs && !isResearched(node) && !isResearched(COLONY_TREE[node.needs])) return 'locked'; // What has begun can go on
   return colony.picks >= dnaCost(node) ? 'ready' : 'poor';
 }
 
@@ -529,7 +535,6 @@ function researchEverything() {
 }
 
 function researched(healthBefore) {
-  tutorialState.hasUpgraded = true;
   myTadpoles.forEach((tad, i) => {
     applyColonyTech(tad);
     heal(tad, maxHealthOf(tad) - healthBefore[i]);
@@ -868,7 +873,10 @@ function renderColonyHud() {
   treeButton.textContent = colony.picks > 0 ? `Colony tree (T): ${colony.picks} DNA` : 'Colony tree (T)';
   treeButton.classList.toggle('ready', Object.values(COLONY_TREE).some(n => nodeState(n) === 'ready'));
   if (!upgradeMenu.classList.contains('hidden')) updateUpgradeMenu();
-  else updateEvolution(); // Its button lights up when there is something to do
+  else { // Their buttons light up when there is something to do
+    updateUpgrades();
+    updateEvolution();
+  }
 
   for (const id of ['dashAbility', 'novaAbility']) {
     const el = document.getElementById(id);
@@ -897,7 +905,6 @@ function buildColonyTree() {
   // Lines are drawn in grid units: one era wide, one lane tall
   const lines = document.createElementNS(svgNS, 'svg');
   lines.id = 'treeLines';
-  lines.setAttribute('viewBox', `0 0 ${TREE_ERAS.length} ${TREE_LANES}`);
   lines.setAttribute('preserveAspectRatio', 'none');
   tree.append(lines);
 
@@ -942,12 +949,14 @@ function renderColonyTree() {
   document.getElementById('walletNote').classList.toggle('hidden', nodes.some(isResearched));
 
   const eras = TREE_ERAS.map((_, era) => (era ? 'tree-era' : 'tree-era reached'));
+  let seen = 1; // Eras with something to see, always the first ones
   for (const node of nodes) {
     const state = nodeState(node);
     const owned = isResearched(node);
     const open = isOpenTech(node);
     const token = !open && isOpenTech(COLONY_TREE[node.needs]);
     const button = document.getElementById(`node-${node.id}`);
+    if (open || token) seen = Math.max(seen, node.at[1] + 1);
     button.className = ['colony-node', state, owned && 'owned', open ? 'card' : token ? 'token' : 'hidden'].filter(Boolean).join(' ');
 
     // What a tech does stays a riddle until you have it
@@ -959,8 +968,11 @@ function renderColonyTree() {
     if (owned) eras[node.at[1]] = 'tree-era reached';
   }
   eras.forEach((name, era) => { document.getElementById(`era-${era}`).className = name; });
+  document.getElementById('colonyTree').style.gridTemplateColumns = `repeat(${seen}, minmax(256px, 1fr))${seen < TREE_ERAS.length ? ` repeat(${TREE_ERAS.length - seen}, 112px)` : ''}`;
   // Lines share their first stretch, so the brightest go on top
   const lines = document.getElementById('treeLines');
+  lines.style.gridColumnEnd = seen + 1;
+  lines.setAttribute('viewBox', `0 0 ${seen} ${TREE_LANES}`);
   for (const kind of ['.ahead', '.next', '.lit']) lines.append(...lines.querySelectorAll(kind));
 }
 
@@ -1031,7 +1043,7 @@ function showMenuPage(name) {
   // Where the tree is wider than the window, start at the first era with something left to research
   const next = Object.values(COLONY_TREE).filter(n => ['ready', 'poor'].includes(nodeState(n))).map(n => n.at[1]);
   const tree = document.getElementById('colonyTree');
-  tree.scrollLeft = (tree.scrollWidth / TREE_ERAS.length) * (next.length ? Math.min(...next) : 0);
+  tree.scrollLeft = document.getElementById(`era-${next.length ? Math.min(...next) : 0}`).offsetLeft - document.getElementById('era-0').offsetLeft;
 }
 const openUpgradeMenu = () => showMenuPage('upgrades');
 const openColonyTree = () => showMenuPage('colony');

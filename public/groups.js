@@ -1,5 +1,6 @@
 // Groups: creatures that act together. Orders go to all of them. Without orders they
 // stay around the first of them (the head), collect what lies there, and fight back as one.
+// One on its own fights back too, and then returns to where it was left.
 // tad.group is the id its group shares, or null. A joined body is in it as a whole.
 const ALARM_TIME = 6000;      // How long a hit on one keeps all of them after the attacker
 const ALARM_LEASH = 450;      // They let it go once it is this far from home
@@ -120,7 +121,7 @@ function sentAt(tad) {
   return isAlive(foe) && !(wentOnTo.has(foe.id) && isGrouped(tad)) ? npcs[foe.id] || strangers[foe.id] || foe : null;
 }
 const hasOrders = (tad) => isSteered(tad) || isOnTheWay(tad) || !!sentAt(tad);
-const isBusy = (tad) => hasOrders(tad) || tasks.has(tad) || !!dockOf(tad);
+const isBusy = (tad) => hasOrders(tad) || tasks.has(tad) || posts.has(tad) || !!dockOf(tad);
 
 // Sent to one place, everyone gets a berth there. They keep their arrangement, only closer
 // together, so nobody has to cross anyone's way
@@ -215,17 +216,27 @@ const PLAN_EVERY = 100;
 const OWN_FOE = 240;          // This much further one goes for a foe that nobody is at yet
 const tasks = new Map();      // creature → { foe, foes } or { find } or { flee: foes }
 const camps = new Map();      // head → where its group is at home
+const posts = new Map();      // creature that left its place to fight back → that place
+const lastOrders = new WeakMap(); // creature → when it last had an order
 const stays = new WeakMap();  // creature → how it keeps with its group: { isResting, place }
 let planned = { at: 0, orders: '' };
 
-const canAct = (tad) => !tad.isHibernating && !tad.isFarming && !tad.isSplitting && !tad.bornFrom;
+// Farms, unless it has to defend itself
+const isAtFarm = (tad) => !!tad.isFarming && !tasks.get(tad)?.foe && !posts.has(tad);
+const canAct = (tad) => !tad.isHibernating && !isAtFarm(tad) && !tad.isSplitting && !tad.bornFrom;
+const wasJustHit = (tad, now) => now - (tad.lastHit || 0) < ALARM_TIME;
 const timeTo = (tad, p) => Math.hypot(tad.x - p.x, tad.y - p.y) / topSpeedOf(tad) * 2.8; // As the way of a tadpole
 
 function planGroups() {
   updateGroups();
   followUpAttacks();
   const units = unitsOf(myTadpoles), now = Date.now(), groups = new Map();
+  for (const t of posts.keys()) if (!units.includes(t)) posts.delete(t);
   for (const t of units) {
+    if (hasOrders(t)) {
+      lastOrders.set(t, now);
+      posts.delete(t);
+    }
     const head = headOf(t);
     if (!groups.has(head)) groups.set(head, []);
     groups.get(head).push(t);
@@ -259,7 +270,7 @@ function teamsOf(groups) {
   const teams = [];
   for (const [head, units] of groups) {
     const targets = new Set(units.map(sentAt).filter(Boolean).map(foe => packOf(foe) || foe.id));
-    const team = { units: [...units], targets, camps: units.length > 1 ? [head] : [] };
+    const team = { units: [...units], targets, camps: units.length > 1 || !targets.size ? [head] : [] };
     for (const other of teams.filter(o => [...o.targets].some(id => targets.has(id)))) {
       team.units.unshift(...other.units);
       team.camps.unshift(...other.camps);
@@ -284,12 +295,14 @@ function foesOf(team, able, before, now) {
   }
   for (const head of team.camps) {
     const camp = camps.get(head), hits = alarms.get(alarmKey(head)) || new Map();
+    // One on its own only minds what hit it since it was last steered: whoever escapes doesn't turn back
+    const isAlone = !isGrouped(head), since = isAlone ? lastOrders.get(head) || 0 : 0;
     for (const [id, at] of hits) {
       const foe = npcs[id] || strangers[id];
-      if (!isAlive(foe) || now - at > ALARM_TIME) hits.delete(id);
+      if (!isAlive(foe) || now - at > ALARM_TIME || at <= since) hits.delete(id);
       else if (isInLeash(foe, camp) || (now - at < 1500 && isNear(foe, 120))) add(foe);
     }
-    for (const n of Object.values(npcs)) {
+    if (!isAlone) for (const n of Object.values(npcs)) {
       if (n.provoked && !n.isIdlePlayer && isNear(n, THREAT_RANGE) && isInLeash(n, camp)) add(n);
     }
   }
@@ -300,12 +313,13 @@ function foesOf(team, able, before, now) {
 
 // One foe for each of them, as long as there are enough. Then they double up, more on the strong
 function shareFoes(team, before, now) {
-  const able = team.units.filter(t => canAct(t) && !isOnTheWay(t) && !isSteered(t));
-  if (!able.length || (team.units.length < 2 && !bodyOf(able[0]))) return;
+  const able = team.units.filter(t => (canAct(t) || (isAtFarm(t) && wasJustHit(t, now))) && !isOnTheWay(t) && !isSteered(t));
+  const isAlone = team.units.length < 2;
+  if (!able.length || (isAlone && sentAt(able[0]) && !bodyOf(able[0]))) return;
   const foes = foesOf(team, able, before, now);
   for (const t of able) {
     const health = t.health / maxHealthOf(t);
-    if (!foes.length || t.body || health > RETURN || sentAt(t)) t.fallingBack = false;
+    if (!foes.length || isAlone || t.body || health > RETURN || sentAt(t)) t.fallingBack = false; // Alone, nobody else sees to the foes
     else if (health < FALL_BACK) t.fallingBack = true;
     if (t.fallingBack) tasks.set(t, { flee: foes });
   }
@@ -337,6 +351,9 @@ function shareFoes(team, before, now) {
     left.delete(best.t);
     at.set(best.foe, at.get(best.foe) + 1);
     tasks.set(best.t, { foe: best.foe, foes });
+    if ((!isAlone && !best.t.isFarming) || hasOrders(best.t)) continue;
+    if (!posts.has(best.t)) posts.set(best.t, centreOf(best.t));
+    posts.get(best.t).until = now + 12000; // If the way back takes longer than that, it stays where it is
   }
 }
 
@@ -418,6 +435,11 @@ function groupDuty(tad) {
   if (task?.foe) return isAlive(task.foe) ? { attack: task.foe } : { rest: true };
   if (task?.flee) return wayOut(tad, task.flee);
   if (dock) return dock;
+  const post = posts.get(tad);
+  if (post) {
+    if (distanceBetween(centreOf(tad), post) > 25 && Date.now() < post.until) return { swim: { to: post } };
+    posts.delete(tad);
+  }
   const members = unitsOf(groupOf(tad));
   if (members.length < 2) return null;
   if (task?.find) return { swim: { to: task.find.at, through: 1 } }; // Through it, on to the next

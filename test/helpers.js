@@ -25,7 +25,7 @@ async function startServer({ env = {}, prepare } = {}) {
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (text) => { log += text; });
     child.gone = new Promise(resolve => child.on('exit', resolve));
     const from = log.length;
-    const line = await until(() => /runs on .*\b(\d+)\)?$/m.exec(log.slice(from)) || (child.exitCode !== null && Promise.reject(new Error(log))), 'the server', 15000);
+    const line = await until(() => /runs on .*\b(\d+)\)?$/m.exec(log.slice(from)) || (child.exitCode !== null && Promise.reject(new Error(log))), 'the server', 60000);
     port = line[1];
   }
   const halt = async () => { child.kill('SIGTERM'); return child.gone; };

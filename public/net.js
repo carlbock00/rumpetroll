@@ -60,7 +60,7 @@ socket.on('you', (you) => {
   takeIdentity(you);
 });
 
-socket.on('init', ({ id, you, version, creatures, isNew, isSecondary, resumed, died }) => {
+socket.on('init', ({ id, you, version, creatures, isSecondary, resumed, died }) => {
   if (gameVersion && version !== gameVersion) return location.reload();
   gameVersion = version;
   clearTimeout(lostTimer);
@@ -83,10 +83,6 @@ socket.on('init', ({ id, you, version, creatures, isNew, isSecondary, resumed, d
   if (isDead || (resumed && myTadpoles.length)) return; // Nothing has happened to them meanwhile
 
   wakeUpWith(creatures);
-  if (isNew) {
-    tutorialState.startPos = { x: myTadpoles[0].x, y: myTadpoles[0].y };
-    checkTutorialTriggers();
-  }
 });
 socket.on('diedWhileInactive', () => showDeath('You Died While Inactive', 'The last of your creatures was killed while you were away.'));
 

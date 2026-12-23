@@ -132,238 +132,6 @@ function giveBirth(cell) {
 
 // ===== End Hibernation Menu System =====
 
-// Tutorial system
-const tutorialTooltip = document.getElementById('tutorialTooltip');
-const tooltipText = document.getElementById('tooltipText');
-const tooltipDismiss = document.getElementById('tooltipDismiss');
-const tooltipArrow = tutorialTooltip.querySelector('.tooltip-arrow');
-
-const tutorialSteps = [
-  {
-    id: 'movement',
-    text: "Welcome, little one! Click anywhere to swim, or use Arrow Keys/WASD to explore.",
-    trigger: 'immediate',
-    dismissOn: 'movement' // Dismissed when player moves
-  },
-  {
-    id: 'food',
-    text: "Great! See those glowing orbs? Swim into them to collect plankton!",
-    trigger: 'afterMovement',
-    dismissOn: 'collectFood' // Dismissed when food is collected
-  },
-  {
-    id: 'upgrade',
-    text: "Nice catch! Open 'Upgrades' (U) to make your tadpole stronger!",
-    trigger: 'hasFood',
-    dismissOn: 'upgrade' // Dismissed when upgrade is purchased
-  },
-  {
-    id: 'combat',
-    text: "You're getting stronger! Watch out for cells - they're dangerous. Good luck!",
-    trigger: 'afterUpgrade',
-    dismissOn: 'timeout' // Auto-dismiss after a few seconds
-  }
-];
-
-let tutorialState = {
-  currentStep: 0,
-  completed: JSON.parse(localStorage.getItem('tutorialCompleted') ?? 'true'), // Off by default, use /tutorial on to enable
-  hasMoved: false,
-  hasCollectedFood: false,
-  hasUpgraded: false,
-  movementDistance: 0,
-  startPos: null,
-  tooltipVisible: false,
-  tooltipTimeout: null
-};
-
-function showTutorialTooltip(step) {
-  if (tutorialState.completed) return;
-  if (tutorialState.tooltipVisible) return; // Don't show if already showing
-
-  const stepData = tutorialSteps[step];
-  if (!stepData) return;
-
-  tooltipText.textContent = stepData.text;
-  tooltipDismiss.style.display = 'none'; // Hide the button
-
-  // Set initial position above player (center of screen initially)
-  const screenCenterX = view.width / 2;
-  const screenCenterY = view.height / 2;
-  const offset = 120;
-
-  tutorialTooltip.style.left = screenCenterX + 'px';
-  tutorialTooltip.style.top = (screenCenterY - offset) + 'px';
-  tutorialTooltip.style.transform = 'translate(-50%, -100%)';
-  tooltipArrow.style.display = 'block';
-  tooltipArrow.style.left = '50%';
-  tooltipArrow.style.bottom = '-10px';
-  tooltipArrow.style.transform = 'translateX(-50%)';
-
-  tutorialTooltip.classList.remove('hidden');
-  tutorialState.tooltipVisible = true;
-
-  // Auto-dismiss timeout for the last step
-  if (stepData.dismissOn === 'timeout') {
-    tutorialState.tooltipTimeout = setTimeout(() => {
-      advanceTutorial();
-    }, 5000);
-  }
-}
-
-function updateTooltipPosition() {
-  if (!tutorialState.tooltipVisible) return;
-  if (myTadpoles.length === 0) return;
-  if (!camera) return;
-
-  const tad = myTadpoles[0];
-  // Convert world position to screen position
-  const screenX = (tad.x - camera.x) * camera.zoom + view.width / 2;
-  const screenY = (tad.y - camera.y) * camera.zoom + view.height / 2;
-
-  // Responsive tooltip sizing
-  const tooltipWidth = Math.min(280, view.width * 0.8);
-  const tooltipHeight = 80;
-  const offset = Math.max(80, view.height * 0.1); // Distance above player
-
-  let tooltipX = screenX;
-  let tooltipY = screenY - offset;
-
-  // Keep tooltip on screen
-  tooltipX = Math.max(tooltipWidth / 2 + 10, Math.min(view.width - tooltipWidth / 2 - 10, tooltipX));
-  tooltipY = Math.max(20, tooltipY);
-
-  // If too close to top, put it below instead
-  if (tooltipY < 60) {
-    tooltipY = screenY + offset * 0.8;
-    tooltipArrow.style.bottom = 'auto';
-    tooltipArrow.style.top = '-10px';
-    tooltipArrow.style.transform = 'translateX(-50%) rotate(180deg)';
-    tutorialTooltip.style.transform = 'translate(-50%, 0)';
-  } else {
-    tooltipArrow.style.bottom = '-10px';
-    tooltipArrow.style.top = 'auto';
-    tooltipArrow.style.transform = 'translateX(-50%)';
-    tutorialTooltip.style.transform = 'translate(-50%, -100%)';
-  }
-
-  tutorialTooltip.style.left = tooltipX + 'px';
-  tutorialTooltip.style.top = tooltipY + 'px';
-  tooltipArrow.style.display = 'block';
-  tooltipArrow.style.left = '50%';
-}
-
-function hideTutorialTooltip() {
-  tutorialTooltip.classList.add('hidden');
-  tutorialState.tooltipVisible = false;
-  if (tutorialState.tooltipTimeout) {
-    clearTimeout(tutorialState.tooltipTimeout);
-    tutorialState.tooltipTimeout = null;
-  }
-}
-
-function advanceTutorial() {
-  hideTutorialTooltip();
-  tutorialState.currentStep++;
-
-  if (tutorialState.currentStep >= tutorialSteps.length) {
-    // Tutorial complete
-    tutorialState.completed = true;
-    localStorage.setItem('tutorialCompleted', 'true');
-    return;
-  }
-
-  // Check if next step should show immediately
-  checkTutorialTriggers();
-}
-
-function checkTutorialTriggers() {
-  if (tutorialState.completed) return;
-  if (tutorialState.currentStep >= tutorialSteps.length) return;
-
-  const currentStepData = tutorialSteps[tutorialState.currentStep];
-
-  switch (currentStepData.trigger) {
-    case 'immediate':
-      setTimeout(() => showTutorialTooltip(tutorialState.currentStep), 1000);
-      break;
-    case 'afterMovement':
-      if (tutorialState.movementDistance > 200) {
-        setTimeout(() => showTutorialTooltip(tutorialState.currentStep), 500);
-      }
-      break;
-    case 'hasFood':
-      if (tutorialState.hasCollectedFood) {
-        setTimeout(() => showTutorialTooltip(tutorialState.currentStep), 500);
-      }
-      break;
-    case 'afterUpgrade':
-      if (tutorialState.hasUpgraded) {
-        setTimeout(() => showTutorialTooltip(tutorialState.currentStep), 500);
-      }
-      break;
-  }
-}
-
-function checkTutorialDismiss() {
-  if (!tutorialState.tooltipVisible) return;
-  if (tutorialState.currentStep >= tutorialSteps.length) return;
-
-  const currentStepData = tutorialSteps[tutorialState.currentStep];
-
-  switch (currentStepData.dismissOn) {
-    case 'movement':
-      if (tutorialState.movementDistance > 100) {
-        advanceTutorial();
-      }
-      break;
-    case 'collectFood':
-      if (tutorialState.hasCollectedFood) {
-        advanceTutorial();
-      }
-      break;
-    case 'upgrade':
-      if (tutorialState.hasUpgraded) {
-        advanceTutorial();
-      }
-      break;
-    // 'timeout' is handled in showTutorialTooltip
-  }
-}
-
-function updateTutorialProgress() {
-  if (tutorialState.completed) return;
-
-  // Track movement distance
-  if (myTadpoles.length > 0) {
-    const tad = myTadpoles[0];
-    if (!tutorialState.startPos) {
-      tutorialState.startPos = { x: tad.x, y: tad.y };
-    } else {
-      const dx = tad.x - tutorialState.startPos.x;
-      const dy = tad.y - tutorialState.startPos.y;
-      tutorialState.movementDistance = Math.sqrt(dx * dx + dy * dy);
-    }
-
-    // Check if player collected food
-    if ((tad.food || 0) > 0 && !tutorialState.hasCollectedFood) {
-      tutorialState.hasCollectedFood = true;
-    }
-  }
-
-  // Update tooltip position to follow player
-  updateTooltipPosition();
-
-  // Check if current step should be dismissed
-  checkTutorialDismiss();
-
-  // Check if next step should trigger
-  checkTutorialTriggers();
-}
-
-// Tutorial dismiss button handler (fallback)
-tooltipDismiss.addEventListener('click', advanceTutorial);
-
 // Cell upgrade bonuses
 const CELL_HEALTH_BONUSES = [30, 60, 90]; // Cumulative health bonus per level
 const CELL_STRENGTH_BONUSES = [15, 30, 50, 75]; // Cumulative damage bonus per level (4 levels now)
@@ -941,25 +709,14 @@ function runCheat(input) {
   }
 
   if (input === '/tutorial' || input === '/tutorial off') {
-    tutorialState.completed = true;
-    localStorage.setItem('tutorialCompleted', 'true');
-    hideTutorialTooltip();
+    Tips.skip();
     chatInput.value = '';
-    console.log('Tutorial disabled');
     return;
   }
 
   if (input === '/tutorial on' || input === '/tutorial reset') {
-    tutorialState.completed = false;
-    tutorialState.currentStep = 0;
-    tutorialState.hasCollectedFood = false;
-    tutorialState.hasUpgraded = false;
-    tutorialState.movementDistance = 0;
-    tutorialState.startPos = myTadpoles.length > 0 ? { x: myTadpoles[0].x, y: myTadpoles[0].y } : null;
-    localStorage.setItem('tutorialCompleted', 'false');
+    Tips.restart();
     chatInput.value = '';
-    console.log('Tutorial reset');
-    checkTutorialTriggers();
     return;
   }
 
@@ -1226,7 +983,7 @@ canvas.addEventListener('click', (e) => {
   const clickY = e.clientY - rect.top;
 
   // Check if clicking on minimap to toggle full map view
-  const minimapSize = 150;
+  const minimapSize = minimapSide();
   const minimapPadding = 20;
   if (clickX >= minimapPadding && clickX <= minimapPadding + minimapSize &&
       clickY >= minimapPadding && clickY <= minimapPadding + minimapSize) {
@@ -1584,8 +1341,14 @@ function updateUpgradeMenu() {
   const selectedTad = selectedCreature();
   document.getElementById('upgradesEmpty').classList.toggle('hidden', !!selectedTad);
   renderBodyPlan(selectedTad);
-  renderCreatureUpgrades(selectedTad);
+  updateUpgrades();
   updateEvolution();
+}
+
+// The upgrades page, and the button that leads there
+function updateUpgrades() {
+  renderCreatureUpgrades(selectedCreature());
+  upgradeBtn.classList.toggle('ready', !!document.querySelector('#creatureUpgrades .ready'));
 }
 
 // The evolution page, and the button that leads there
@@ -2438,7 +2201,7 @@ function update(deltaTime = 1) {
     }
 
     // Bacteria farming - passive food generation
-    if (tad.type === 'bacteria' && tad.isFarming) {
+    if (tad.type === 'bacteria' && isAtFarm(tad)) {
       // Slow down while farming (bacteria stays mostly still to farm)
       tad.vx *= 0.95;
       tad.vy *= 0.95;
@@ -3259,8 +3022,11 @@ function isExplored(worldX, worldY) {
   return exploredRegions.has(`${rx},${ry}`);
 }
 
+// On a narrow phone it leaves room for the creature card beside it
+const minimapSide = () => Math.min(150, view.width - 248);
+
 function drawMinimap() {
-  const minimapSize = 150;
+  const minimapSize = minimapSide();
   const minimapPadding = 20;
   const minimapX = minimapPadding;
   const minimapY = minimapPadding;
@@ -3559,7 +3325,7 @@ function gameLoop() {
 
   render();
   updateStatsDisplay();
-  updateTutorialProgress();
+  Tips.update();
   requestAnimationFrame(gameLoop);
 }
 
