@@ -1076,18 +1076,19 @@ void main() {
     }
   }
 
-  // ---------- The giant ----------
-  // Every few minutes one passes far below. Where and when is the same for everyone around
+  // ---------- The giants ----------
+  // Every few minutes one passes far below, each time of another kind (giants.js). Where, when and which is the same for everyone around
   const RANGE = 3400, PACE = 125, EVERY = 210;
   function giantIn(i, j, now) {
-    const shift = cellRandom(i, j, 5500) * EVERY, turn = floor((now + shift) / EVERY), r = (n) => cellRandom(i * 7 + turn, j * 13 - turn, 5510 + n);
+    const shift = cellRandom(i, j, 5500) * EVERY, turn = floor((now + shift) / EVERY), gait = (now + shift) % EVERY, r = (n) => cellRandom(i * 7 + turn, j * 13 - turn, 5510 + n);
     if (r(1) > 0.7) return null;
-    const size = 1000 + r(2) * 700, way = r(3) * TAU, path = 2600 + size, came = ((now + shift) % EVERY) * PACE - path;
+    const all = Giants.KINDS, kind = (floor(cellRandom(i, j, 5501) * all.length) + turn * 3) % all.length, { size: [least, most], stroke = [0, 0] } = all[kind];
+    const size = least + r(2) * (most - least), way = r(3) * TAU, path = 2600 + size, came = gait * PACE - path + stroke[1] * sin(gait * stroke[0]);
     if (came > path) return null;
     const mx = (i + (r(4) - 0.5) * 0.5) * RANGE, my = (j + (r(5) - 0.5) * 0.5) * RANGE, dx = cos(way), dy = sin(way);
     // Not quite straight
     const wind = came / 900 + r(6) * 6, bow = 260 * sin(wind), turnBy = 260 / 900 * cos(wind), len = hypot(1, turnBy);
-    return { x: mx + dx * came - dy * bow, y: my + dy * came + dx * bow, size, dx: (dx - dy * turnBy) / len, dy: (dy + dx * turnBy) / len, gait: now % 3600, seen: smooth(0, 500, path - abs(came)), left: path - came };
+    return { id: `${i},${j},${turn}`, kind, x: mx + dx * came - dy * bow, y: my + dy * came + dx * bow, size, dx: (dx - dy * turnBy) / len, dy: (dy + dx * turnBy) / len, gait, seen: smooth(0, 500, path - abs(came)), left: path - came };
   }
   function giants(x, y, cellsAway) {
     const now = Date.now() / 1000, cx = Math.round(x / RANGE), cy = Math.round(y / RANGE), out = [];
@@ -1097,13 +1098,23 @@ void main() {
     }
     return out.sort((a, b) => a.far - b.far);
   }
+  // Only one can be drawn. Whichever was there first stays until it is gone, and the next fades in
+  let watched = null, watchedSince = 0;
+  function giantInView() {
+    const inView = giants(camera.x, camera.y, 2).filter(g => g.far < hypot(view.width, view.height) * 0.65 + g.size * 0.75), now = performance.now() / 1000;
+    const g = inView.find(g => g.id === watched) || inView[0];
+    if (g?.id !== watched) {
+      watched = g?.id;
+      watchedSince = now;
+    }
+    return g ? { ...g, seen: g.seen * smooth(0, 2.5, now - watchedSince) } : null;
+  }
   // For the floor itself, before anything is drawn on it
   function inFloor() {
     const range = max(view.width, view.height) / 2 * (1 + Sea.LEAN) + 160;
     falls = Terrain.structuresNear(camera.x, camera.y, range).filter(s => SANDY[s.kind]).flatMap(fallsOf)
       .map(f => ({ ...f, far: hypot(f.x - camera.x, f.y - camera.y) })).filter(f => f.far < range).sort((a, b) => a.far - b.far).slice(0, Sea.MAX_FALLS);
-    const closest = giants(camera.x, camera.y, 2)[0];
-    return { falls, giant: closest && closest.far < hypot(view.width, view.height) * 0.65 + closest.size * 0.75 ? closest : null };
+    return { falls, giant: giantInView() };
   }
 
   // ---------- Drawing ----------
@@ -1161,10 +1172,14 @@ void main() {
   }
   // Where to go to see something, for the cheat
   const CALLED = { fronds: ['fronds'], shell: ['globe', 'spiral'], sponges: ['sponges'], worms: ['worms'], lake: ['lake'], icicle: ['finger'], springs: ['springs'] };
+  let visited = -1;
   function visit(name, x, y) {
-    if (name === 'giant') { // Ahead of one that is still on its way
-      const g = giants(x, y, 6).find(g => g.left > 2400);
-      return g ? Terrain.clearSpot(g.x + g.dx * 700, g.y + g.dy * 700, 40) : null;
+    if (name === 'giant') { // Ahead of one that is still on its way, and of the next kind each time
+      const coming = giants(x, y, 9).filter(g => g.left > 2400), kinds = Giants.KINDS.map((_, k) => (visited + 1 + k) % Giants.KINDS.length);
+      const g = kinds.map(kind => coming.find(g => g.kind === kind)).find(Boolean);
+      if (!g) return null;
+      visited = g.kind;
+      return Terrain.clearSpot(g.x + g.dx * 700, g.y + g.dy * 700, 40);
     }
     if (name === 'sandfall') {
       const all = Object.keys(LIVES).map(id => Biomes.nearest(id, x, y)).filter(Boolean).flatMap(m => Terrain.structuresNear(m.x, m.y, 900)).filter(s => SANDY[s.kind]).flatMap(fallsOf);

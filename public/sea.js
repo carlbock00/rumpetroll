@@ -237,7 +237,8 @@ vec3 veil(vec3 color, vec3 glowing, vec2 s, vec3 water, float sun) {
 `;
 
   const PICTURE = SHARED + `
-uniform vec4 uFalls[${MAX_FALLS}], uGiant, uGait; // Where sand runs over an edge, which way it falls, how wide. The giant: where, its heading; how long, how far it has come, how clear it is
+uniform vec4 uFalls[${MAX_FALLS}], uGiant, uGait; // Where sand runs over an edge, which way it falls, how wide. The giant: where, its heading; how long, its clock, how clear it is, which kind
+uniform vec3 uGlow; // Its lights
 uniform int uFalling;
 out vec4 result;
 
@@ -261,34 +262,11 @@ vec2 curtain(float much, float along, float deep) {
 }
 vec3 sandOf(vec3 ground) { return mix(ground, vec3(1., .84, .58) * (.35 + .75 * dot(ground, vec3(.33))), .55) * 1.25; }
 
+${Giants.SHAPES}
 // Something huge, far below. x: how dark it makes the floor, y: its own lights, for where it is dark anyway
 vec2 giant(vec2 q) {
   vec2 p = q - uGiant.xy;
-  float L = uGait.x, t = uGait.y;
-  p = vec2(dot(p, uGiant.zw), dot(p, vec2(-uGiant.w, uGiant.z))) / L;
-  if (abs(p.x) > .74 || abs(p.y) > .36) return vec2(0.);
-  float x = clamp(p.x + .5, 0., 1.), bend = .040 * sin(x * 6. - t * 1.1) * (1. - x * .75);
-  p.y -= bend;
-  float soft = .015, wide = .088 * pow(max(x, .0001), .55) * pow(max(1. - x, .0001), .30) * 1.75;
-  float body = smoothstep(soft, -soft, abs(p.y) - wide) * smoothstep(-.5 - soft, -.5 + soft, p.x) * smoothstep(.5 + soft, .5 - soft, p.x);
-  // Rows of lobes along both sides, beating one after the other
-  float n = (p.x + .40) / .80 * 13., lobe = 0., lamps = 0.;
-  for (int i = -1; i <= 1; i++) {
-    float id = floor(n) + float(i);
-    if (id < 0. || id > 12.) continue;
-    float beat = sin(t * 1.7 - id * .75), reach = (.060 + .085 * sin(3.14159265 * (id + .5) / 13.)) * (.86 + .14 * beat), out2 = (abs(p.y) - wide * .7) / reach;
-    vec2 v = vec2((n - id - .5 + (.55 + .20 * beat) * out2 * out2) * .78, out2 - .30);
-    lobe = max(lobe, smoothstep(.16, -.16, length(v * vec2(1.15, 1.)) - .62));
-    vec2 lamp = vec2(p.x - ((id + .5) / 13. * .80 - .40), abs(p.y) - wide * .74);
-    lamps += exp(-dot(lamp, lamp) * 9000.) * (.25 + .75 * pow(.5 + .5 * sin(t * 1.3 - id * .55), 3.));
-  }
-  // A fan at its end, and two long arms rolled up in front
-  float fan = 0.;
-  for (int i = -1; i <= 1; i++) { vec2 v = p - vec2(-.49, -bend * .2); float a = 3.14159265 + float(i) * .55 + .12 * sin(t + float(i)); v = vec2(dot(v, vec2(cos(a), sin(a))), dot(v, vec2(-sin(a), cos(a)))); fan = max(fan, smoothstep(.016, -.016, abs(v.y) - .022 * sin(3.14159265 * clamp(v.x / .19, 0., 1.))) * step(0., v.x)); }
-  vec2 v = vec2(p.x - .47, abs(p.y) - .030);
-  float curl = .030 + .010 * sin(t * .9 + sign(p.y)), arm = abs(length(v - vec2(.085, .012)) - .062) - .010 * (1. - smoothstep(.0, .16, v.x));
-  arm = smoothstep(.012, -.012, arm + smoothstep(.02, -.03, v.y + curl) * .08);
-  return vec2(max(max(body, lobe * .72), max(fan * .7, arm * .8)), lamps);
+  return giantOf(int(uGait.w), vec2(dot(p, uGiant.zw), dot(p, vec2(-uGiant.w, uGiant.z))) / uGait.x, uGait.y);
 }
 
 vec3 lava(vec2 p, float hot) {
@@ -412,7 +390,7 @@ void main() {
       }
       color = mix(lit, water, clamp(w.a * (.82 + .36 * drift) - .25 * live * (1. - crack), 0., 1.));
       color *= 1. - .34 * hidden;
-      vec3 lamps = vec3(.35, .75, 1.) * beast.y * smoothstep(.45, .05, sun) * .55;
+      vec3 lamps = uGlow * beast.y * smoothstep(.45, .05, sun) * .55;
       color += lamps;
       glowing += lamps;
       if (f.g > .01) {
@@ -552,7 +530,7 @@ void main() {
 
       program = build(PICTURE);
       at = socketsOf(program);
-      for (const name of ['uFalls', 'uFalling', 'uGiant', 'uGait']) at[name] = gl.getUniformLocation(program, name);
+      for (const name of ['uFalls', 'uFalling', 'uGiant', 'uGait', 'uGlow']) at[name] = gl.getUniformLocation(program, name);
       Minerals.setUp(gl);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       api.on = true;
@@ -709,8 +687,11 @@ void main() {
     gl.uniform1i(at.uFalling, falls.length);
     falls.forEach((f, i) => spots.set([f.x, f.y, f.angle, f.wide], i * 4));
     gl.uniform4fv(at.uFalls, spots);
-    if (giant) gl.uniform4f(at.uGiant, giant.x, giant.y, giant.dx, giant.dy);
-    gl.uniform4f(at.uGait, giant?.size || 0, giant?.gait || 0, giant?.seen || 0, 0);
+    if (giant) {
+      gl.uniform4f(at.uGiant, giant.x, giant.y, giant.dx, giant.dy);
+      gl.uniform3fv(at.uGlow, Giants.KINDS[giant.kind].glow);
+    }
+    gl.uniform4f(at.uGait, giant?.size || 0, giant?.gait || 0, giant?.seen || 0, giant?.kind || 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     Minerals.draw(t);
     return true;
