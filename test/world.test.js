@@ -81,6 +81,23 @@ test('cheats are only for those who may', async () => {
   await window.close();
 });
 
+test('others hear only what their browsers can draw', async () => {
+  const { a, b, y } = await pair(), mine = a.me.creatures[0].id, friend = `${mine}_2`;
+  const tell = (id, more) => a.say('report', { ids: [mine, id], c: [{ id, type: 'cell', x: 10, y, ...more }] });
+  tell('__proto__', {}); // Every object has something of that name
+  tell('constructor', {});
+  tell(friend, { act: ['birth', 7, -1, 'x', 1e9, 1e9], body: { id: 'b', q: 0.4, r: 1e9, turn: -2.6 } });
+  await until(() => b.sees(c => c.id === friend), 'the friend');
+  const { act, body } = b.sees(c => c.id === friend);
+  assert.deepEqual(act, ['birth', 1, 100, 0, 4, 45]);
+  assert.deepEqual(body, { id: 'b', q: 0, r: 100, turn: 3 });
+  assert.ok(!b.sees(c => c.id === '__proto__' || c.id === 'constructor'));
+  tell(friend, { act: ['nothing', 0.5, 100], body: { id: '__proto__', q: 0, r: 0, turn: 0 } });
+  await until(() => !b.sees(c => c.id === friend).act, 'the end of the birth');
+  assert.ok(!b.sees(c => c.id === friend).body);
+  await closeAll(a, b);
+});
+
 test('nonsense brings nothing down', async () => {
   const window = await server.browser().play(), { url } = server;
   const events = ['move', 'report', 'attackNPC', 'attackPlayer', 'areaAttack', 'glandShoot', 'hitObject', 'eatFood', 'takeItem', 'dropItems', 'getItems', 'colonySync', 'colonyLoad', 'chat', 'syncExploredRegions', 'creatureDied', 'playerActive', 'playerInactive', 'noSuchThing', '__proto__', 'constructor'];

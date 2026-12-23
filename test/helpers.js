@@ -101,7 +101,10 @@ class Window {
     for (const [n, kind, record] of a) this.inSight.set(n, { kind, ...record });
     for (let i = 0; i < m.length; i += 5) Object.assign(this.inSight.get(m[i]) || {}, { x: m[i + 1], y: m[i + 2] });
     for (let i = 0; i < t.length; i += 4) Object.assign(this.inSight.get(t[i]) || {}, { x: t[i + 1], y: t[i + 2] });
-    for (const [n, news] of c) Object.assign(this.inSight.get(n) || {}, news);
+    for (const [n, news, dropped = []] of c) {
+      const thing = Object.assign(this.inSight.get(n) || {}, news);
+      for (const key of dropped) delete thing[key];
+    }
   }
   sees(test) { return [...this.inSight.values()].find(test); }
   // Puts its first creature somewhere, and tells more about it

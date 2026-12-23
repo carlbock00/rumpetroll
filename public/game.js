@@ -3302,7 +3302,9 @@ let lastRenderTime = performance.now();
 let accumulatedTime = 0;
 let renderDeltaTime = PHYSICS_TIMESTEP; // For frame-rate independent interpolation
 
+let isDrawn = true;
 function gameLoop() {
+  requestAnimationFrame(gameLoop); // First of all, so that an error costs a frame and not the game
   const now = performance.now();
   const frameTime = now - lastFrameTime;
   lastFrameTime = now;
@@ -3316,17 +3318,19 @@ function gameLoop() {
 
   // Run physics updates at fixed timestep
   while (accumulatedTime >= PHYSICS_TIMESTEP) {
-    update(1); // Always 1 physics step
     accumulatedTime -= PHYSICS_TIMESTEP;
+    update(1); // Always 1 physics step
   }
 
   // Update fog of war explored regions
   updateExploredRegions();
 
+  if (!isDrawn) for (let i = 0; i < 30; i++) ctx.restore(); // The last picture broke off halfway
+  isDrawn = false;
   render();
+  isDrawn = true;
   updateStatsDisplay();
   Tips.update();
-  requestAnimationFrame(gameLoop);
 }
 
 initExpansion();

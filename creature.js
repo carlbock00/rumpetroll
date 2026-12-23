@@ -20,6 +20,7 @@ const number = (lo, hi) => (v) => (Number.isFinite(v) ? clamp(v, lo, hi) : undef
 const whole = (hi) => (v) => (Number.isFinite(v) ? clamp(Math.floor(v), 0, hi) : undefined);
 const flag = (v) => !!v;
 const word = (v, longest = 60) => (typeof v === 'string' && v.length > 0 && v.length <= longest ? v : null);
+const name = (v) => (word(v) && !(v in {}) ? v : null); // An id. Not one like '__proto__', which every object has already
 
 function items(v) {
   const out = {};
@@ -35,12 +36,19 @@ const words = (most) => (v) => (Array.isArray(v) ? [...new Set(v.filter(w => wor
 const perks = (v) => words(40)(v)?.filter(p => /^[a-zA-Z]{1,24}$/.test(p));
 // Its place in a body: { id, q, r, turn }
 function body(v) {
-  if (!v || typeof v !== 'object' || !word(v.id)) return null;
-  const n = (x) => (Number.isFinite(x) ? clamp(x, -100, 100) : 0);
-  return { id: v.id, q: Math.round(n(v.q)), r: Math.round(n(v.r)), turn: n(v.turn) };
+  if (!v || typeof v !== 'object' || !name(v.id)) return null;
+  const n = (x) => (Number.isFinite(x) ? Math.round(clamp(x, -100, 100)) : 0);
+  return { id: v.id, q: n(v.q), r: n(v.r), turn: Math.abs(n(v.turn)) % 6 };
 }
-// What it is just doing, for others to see: [kind, how far, how long, ...details]
-const act = (v) => (Array.isArray(v) && word(v[0], 20) ? [v[0], ...v.slice(1, 6).map(x => (Number.isFinite(x) ? x : word(x, 20)))] : null);
+// What it is just doing, for others to see: [kind, how far (0 to 1), how long (ms), ...details].
+// Other browsers draw by these numbers, so nothing else gets through
+const about = (lo, hi) => (v) => (Number.isFinite(v) ? clamp(v, lo, hi) : lo);
+const direction = (v) => (Number.isFinite(v) ? clamp(v, -1000, 1000) : 0);
+const ACTS = { sleep: [about(0, 1), about(1, 2)], split: [direction, name], turn: [], birth: [direction, about(1, 4), about(1, 45)], grown: [] };
+function act(v) {
+  if (!Array.isArray(v) || !Object.hasOwn(ACTS, v[0])) return null;
+  return [v[0], about(0, 1)(v[1]), about(100, 1e6)(v[2]), ...ACTS[v[0]].map((as, i) => as(v[i + 3]))];
+}
 
 const FIELDS = {
   type: (v) => (Object.hasOwn(TYPES, v) ? v : undefined),
@@ -78,7 +86,7 @@ const speedBonus = (c) => bonus(CELL_SPEED, c.cellSpeedLevel);
 // Takes a report in. before: what is known of this creature, when the report only says what changed
 function clean(report, before) {
   if (!report || typeof report !== 'object') return null;
-  const out = before ? { ...before } : { id: word(report.id), type: 'tadpole', x: NaN, y: NaN, angle: 0, food: 0 };
+  const out = before ? { ...before } : { id: name(report.id), type: 'tadpole', x: NaN, y: NaN, angle: 0, food: 0 };
   if (!out.id) return null;
   for (const key in FIELDS) {
     if (!Object.hasOwn(report, key)) continue;
@@ -100,7 +108,7 @@ function cleanAll(list) {
   const seen = new Set();
   return list.slice(0, MOST_CREATURES).map((c, i) => {
     if (!c || typeof c !== 'object') return null;
-    const id = word(c.id) && !seen.has(c.id) ? c.id : `s${Date.now().toString(36)}${i}`;
+    const id = name(c.id) && !seen.has(c.id) ? c.id : `s${Date.now().toString(36)}${i}`;
     seen.add(id);
     const out = clean({ ...c, id });
     if (out && c.nucleotides > 0) out.items = { ...out.items, nucleotide: 1 }; // Once a field of its own
