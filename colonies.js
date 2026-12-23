@@ -12,7 +12,7 @@ const RAID_GRACE = 8 * 60000;           // A new colony is left alone for a whil
 const RAID_GAP = 10 * 60000, RAID_VARIES = 5 * 60000;
 const RAID_GAP_AWAY = 60 * 60000;       // Raids are rarer while the owner is away
 const RAID_MIN_JOBS = 4;                // Not worth raiding below this
-const RAIDER_BITE = 10, RAIDER_RATE = 1000, RAIDER_SPEED = 0.85;
+const RAIDER_BITE = 10, RAIDER_SPEED = 0.85;
 const AWAY_LIMIT = 8 * 3600000;         // Most time caught up on after the server slept
 const FARM_PER_SECOND = 0.03;           // A farming bacterium's food, as in the browser
 const BACTERIA_HOLDS = 30;
@@ -156,10 +156,10 @@ module.exports = function createColonies(ctx) {
     say(owner, `${n} raiders`, 'swarm');
   }
 
-  function hurtIdle(cell, damage, owner) {
+  function hurtIdle(cell, damage, owner, by) {
     cell.health -= damage;
     cell.lastHit = Date.now();
-    io.emit('npcDamaged', { npcId: cell.id, health: Math.max(0, cell.health), damage, x: cell.x, y: cell.y });
+    io.emit('npcDamaged', { npcId: cell.id, health: Math.max(0, cell.health), damage, x: cell.x, y: cell.y, ...(by && { angle: Math.atan2(cell.y - by.y, cell.x - by.x) }) });
     if (cell.health > 0) return;
     const away = awayOf(owner);
     const name = cell.job ? Structures.JOBS[cell.job].name.toLowerCase() : cell.type;
@@ -226,18 +226,12 @@ module.exports = function createColonies(ctx) {
     }
     const goal = prey ? prey.c : target;
     if (goal) {
-      const angle = Math.atan2(goal.y - npc.y, goal.x - npc.x), via = Terrain.headFor(npc, goal, npc.radius, 900, now);
+      const via = Terrain.headFor(npc, goal, npc.radius, 900, now);
       const course = Math.atan2(via.y - npc.y, via.x - npc.x);
       npc.vx += Math.cos(course) * ctx.moveSpeed * RAIDER_SPEED;
       npc.vy += Math.sin(course) * ctx.moveSpeed * RAIDER_SPEED;
-      const touching = Math.hypot(goal.x - npc.x, goal.y - npc.y) < npc.radius + (goal.radius || 9) + 14;
-      if (touching && now - npc.lastAttack > RAIDER_RATE) {
-        npc.lastAttack = npc.attackLungeTime = now;
-        npc.attackLungeAngle = angle;
-        if (prey) ctx.hurtPlayer(prey.playerId, npc, RAIDER_BITE);
-        else if (colony.online) ctx.hurtPlayer(colony.online.id, npc, RAIDER_BITE);
-        else hurtIdle(goal, RAIDER_BITE, owner);
-      }
+      const reach = npc.radius + (goal.radius || 9) + 14;
+      if (Math.hypot(goal.x - npc.x, goal.y - npc.y) < reach) ctx.strike(npc, goal, { of: prey ? prey.playerId : colony.online?.id, damage: RAIDER_BITE, reach });
     }
     for (const [id, o] of raids) {
       const other = id !== npc.id && o === owner && ctx.npcs()[id];
@@ -303,5 +297,5 @@ module.exports = function createColonies(ctx) {
     if (colony?.cells.length) startRaid(owner, colony.cells);
   }
 
-  return { register, stepRaider, block, catchUp, save, rename, forget, raid, owners, resolveRaid, workAway }; // The last three for tests
+  return { register, stepRaider, block, catchUp, save, hurtIdle, rename, forget, raid, owners, resolveRaid, workAway }; // The last three for tests
 };

@@ -8,15 +8,15 @@ const { bucket } = require('./gate');
 
 const VARIANTS = {
   golden: { type: 'tadpole', color: '#ffd54a', radius: 10, health: 50, damage: 0, xp: 25, plankton: 8, life: 75000 },
-  swarm: { type: 'tadpole', color: '#e0567a', radius: 7.5, health: 20, damage: 2, speed: 0.92, xp: 4, plankton: 1, life: 90000 },
-  boss: { type: 'cell', color: '#6b2d5c', radius: 72, health: 1400, damage: 26, xp: 60, plankton: 14, life: 300000 },
+  swarm: { type: 'tadpole', color: '#e0567a', radius: 7.5, health: 20, damage: 2.3, speed: 0.92, xp: 4, plankton: 1, life: 90000 },
+  boss: { type: 'cell', color: '#6b2d5c', radius: 72, health: 2800, damage: 56, xp: 60, plankton: 14, life: 300000 },
   // Comes for a colony (colonies.js)
   raider: { type: 'tadpole', color: '#e08a4a', radius: 9, health: 45, damage: 10, xp: 5, plankton: 1, life: 180000 },
   // Guards of the soup pools (guards.js)
-  phage: { type: 'tadpole', color: '#b9e07a', radius: 8, health: 60, damage: 6, xp: 4, plankton: 1, life: Infinity },
-  sentinel: { type: 'cell', color: '#7a4fb0', radius: 30, health: 600, damage: 26, xp: 25, plankton: 5, life: Infinity },
+  phage: { type: 'tadpole', color: '#b9e07a', radius: 8, health: 60, damage: 7, xp: 4, plankton: 1, life: Infinity },
+  sentinel: { type: 'cell', color: '#7a4fb0', radius: 30, health: 600, damage: 32, xp: 25, plankton: 5, life: Infinity },
   // Lives at the heart of a great structure (guards.js)
-  dickinsonia: { type: 'cell', color: '#b98a6a', radius: 34, health: 680, damage: 24, xp: 40, plankton: 5, life: Infinity }
+  dickinsonia: { type: 'cell', color: '#b98a6a', radius: 34, health: 680, damage: 36, xp: 40, plankton: 5, life: Infinity }
 };
 const KILL_XP = { tadpole: 6, cell: 20, bacteria: 6 };
 const EVENT_KINDS = ['bloom', 'golden', 'swarm', 'boss'];
@@ -187,8 +187,7 @@ module.exports = function createExpansion(ctx) {
       provoked: variant === 'swarm',
       provokedBy: null, attackTarget: null,
       chaseEnergy: 100, maxChaseEnergy: 100,
-      isTired: false, tiredStartTime: 0,
-      attackLungeTime: 0, attackLungeAngle: 0
+      isTired: false, tiredStartTime: 0
     };
     ctx.npcs()[id] = npc;
     return npc;

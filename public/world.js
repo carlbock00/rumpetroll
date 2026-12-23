@@ -387,17 +387,16 @@ function drawSoup(l, t) {
 function drawGuard(npc, x, y) {
   const t = performance.now() / 1000, seed = npc.id.length + parseInt(npc.id.split('_').pop(), 10);
   const angry = npc.provoked;
-  const age = Date.now() - (npc.attackLungeTime || 0);
-  if (age < 160) {
-    const lunge = Math.sin(age / 160 * Math.PI) * 9;
-    x += Math.cos(npc.attackLungeAngle || 0) * lunge;
-    y += Math.sin(npc.attackLungeAngle || 0) * lunge;
-  }
+  const pose = npc.pose || Combat.CALM, aim = Combat.aimOf(npc);
   ctx.save();
   ctx.translate(x, y);
+  if (pose.heat > 0.02) drawGlow(0, 0, npc.radius * 2.4, '255, 58, 58', 0.6 * pose.heat);
+  ctx.rotate(pose.axis);
+  ctx.scale(pose.long, pose.wide);
+  ctx.rotate(pose.turn - pose.axis);
   if (npc.variant === 'phage') {
     // A virus: six-sided head, stalk and thin legs, feet first towards its victim
-    const heading = angry && Math.hypot(npc.vx, npc.vy) > 0.2 ? Math.atan2(npc.vy, npc.vx) : t * 0.6 + seed;
+    const heading = aim !== null ? aim : angry && Math.hypot(npc.vx, npc.vy) > 0.2 ? Math.atan2(npc.vy, npc.vx) : t * 0.6 + seed;
     npc.drawAngle = npc.drawAngle ?? heading;
     npc.drawAngle += Math.atan2(Math.sin(heading - npc.drawAngle), Math.cos(heading - npc.drawAngle)) * 0.12;
     ctx.rotate(npc.drawAngle - Math.PI / 2);
@@ -430,7 +429,9 @@ function drawGuard(npc, x, y) {
       const a = i / 48 * Math.PI * 2;
       const wobble = 1 + 0.07 * Math.sin(3 * a + t * 1.4 + seed) + 0.05 * Math.sin(5 * a - t * 2);
       const teeth = angry && i % 4 === 2 ? 1.22 : 1;
-      ctx.lineTo(Math.cos(a) * r * wobble * teeth, Math.sin(a) * r * wobble * teeth);
+      let far = r * wobble * teeth;
+      for (const tip of pose.tips) far *= 1 + tip.k * Math.exp(-((wrapAngle(a - tip.a) / tip.wide) ** 2));
+      ctx.lineTo(Math.cos(a) * far, Math.sin(a) * far);
     }
     ctx.closePath();
     const body = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r * 1.2);

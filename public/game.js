@@ -347,16 +347,9 @@ const REST_TIME = 5000, REST_HEAL = 3; // Unhurt for this long, creatures heal t
 const HEALTH_REGEN_RATE = 0.02; // HP per frame (~1.2 HP/sec at 60fps)
 const NPC_HEALTH_REGEN_RATE = 0.015; // NPCs regen a bit faster
 
-// Attack stats - NPCs win 1v1 until 2 upgrades
+// Attack stats. How a strike goes, and how often one comes, is in strikes.js
 const ATTACK_DAMAGE = 14; // Base player damage (weak at start)
-const NPC_TADPOLE_DAMAGE = 20; // NPC tadpoles hit harder than players!
-const NPC_CELL_DAMAGE = 30; // NPC cells hit harder
 const ATTACK_RANGE = 80; // Tighter attack range
-const TADPOLE_ATTACK_COOLDOWN = 650; // ms - slightly slower player attacks
-const CELL_ATTACK_COOLDOWN = 900; // ms - cells attack slower but harder
-const NPC_ATTACK_COOLDOWN = 700; // ms - NPCs attack faster!
-const ATTACK_LUNGE_DISTANCE = 18; // Slightly longer lunge
-const ATTACK_LUNGE_DURATION = 120; // ms - snappier lunge
 const CELL_DAMAGE_RESISTANCE = 0.6; // Cells take 40% less damage
 
 // Player stats (can be modified with cheat commands)
@@ -458,12 +451,15 @@ socket.on('foodEaten', (data) => {
 });
 
 // Fights
+Combat.listen();
+
 socket.on('npcDamaged', (data) => {
-  // Show damage text when NPC is hit
-  if (npcs[data.npcId]) {
-    npcs[data.npcId].health = data.health;
-    spawnDamageText(data.x, data.y, data.damage, data.crit ? `CRIT ${Math.round(data.damage)}` : null);
-  }
+  const npc = npcs[data.npcId];
+  if (!npc) return;
+  npc.health = data.health;
+  const share = data.damage / (npc.maxHealth || NPC_MAX_HEALTH);
+  if (data.angle !== undefined && data.by !== myId) Combat.show(npc, data.angle, Math.min(1, share * 1.6), data.crit); // Your own show at once
+  if (data.crit || share > 0.35) spawnDamageText(npc.easedX ?? data.x, (npc.easedY ?? data.y) - npc.radius - 24, data.damage);
 });
 
 socket.on('npcDied', (data) => {
@@ -482,52 +478,12 @@ socket.on('idlePlayerDied', (data) => {
   delete npcs[data.id];
 });
 
-socket.on('npcAttack', (data) => {
-  // NPC attacked us - apply damage to our tadpole
-  if (myTadpoles.length > 0) {
-    // Find the closest tadpole to damage (for multi-tadpole scenarios)
-    const npc = npcs[data.npcId];
-    if (npc) {
-      let closestTad = myTadpoles[0];
-      let closestDist = Infinity;
-      for (let tad of myTadpoles) {
-        const dx = tad.x - npc.x;
-        const dy = tad.y - npc.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist < closestDist) {
-          closestDist = dist;
-          closestTad = tad;
-        }
-      }
-
-      // The server says who was bitten; others (guards, bosses) hit whoever is closest
-      closestTad = myTadpoles.find(t => t.id === data.creatureId) || closestTad;
-      const victim = takeHit(closestTad, npc, data.damage, data.pierce);
-      victim.vx += data.knockbackX;
-      victim.vy += data.knockbackY;
-    }
-  }
-});
-
-// Somebody struck a creature of another player
-socket.on('playerDamaged', (data) => { if (data.playerId !== myId) spawnDamageText(data.x, data.y, data.damage); });
-
 // Another player's creature died
 socket.on('otherCreatureDied', ({ creatureId, x, y }) => {
   const creature = strangers[creatureId];
   claimSpoils(creatureId, x, y);
   Dust.die(x, y, creature?.radius || 8, creature, false, false);
   if (creature) loseStranger(creature);
-});
-
-// Another player struck one of ours. How much that hurts is worked out here
-socket.on('playerAttacked', (data) => {
-  const target = myTadpoles.find(t => t.id === data.creatureId);
-  if (!target) return;
-  const victim = takeHit(target, data, data.damage);
-  raiseAlarm(victim, strangers[data.by]);
-  victim.vx += data.knockbackX || 0;
-  victim.vy += data.knockbackY || 0;
 });
 
 // Initialize ambient particles around a center point
@@ -951,10 +907,8 @@ function updateTail(entity, time, isRemote = false) {
   if (!isRemote) {
     // Always update angle when moving, but preserve it when idle
     if (speed > 0.1 || entity.facing != null) {
-      // Your own turn their head smoothly; wild ones are turned towards their target afterwards
-      const turn = wrapAngle((entity.facing ?? Math.atan2(vy, vx)) - (entity.angle || 0));
-      const step = npcs[entity.id] === entity ? turn : Math.max(-0.12, Math.min(0.12, turn * 0.2));
-      entity.angle = wrapAngle((entity.angle || 0) + step);
+      const turn = wrapAngle((entity.facing ?? Math.atan2(vy, vx)) - (entity.angle || 0)), most = npcs[entity.id] === entity ? 0.3 : 0.12;
+      entity.angle = wrapAngle((entity.angle || 0) + Math.max(-most, Math.min(most, turn * 0.2)));
     } else if (entity.angle === undefined) {
       // Initialize angle if not set (pointing left by default)
       entity.angle = Math.PI;
@@ -1474,25 +1428,19 @@ function update(deltaTime = 1) {
 
   // Update NPC tails for rendering (NPC behavior is server-controlled)
   const time = Date.now() / 1000;
+  Combat.step();
   for (let npc of Object.values(npcs)) {
-    // Only update tail animation for tadpoles
-    if (npc.type === 'tadpole') {
-      updateTail(npc, time);
-    }
     driftOn(npc, now);
-    // Smooth interpolation for render position
-    const interpFactor = 0.2;
-    if (npc.renderX !== undefined) {
-      npc.renderX += (npc.x - npc.renderX) * interpFactor;
-      npc.renderY += (npc.y - npc.renderY) * interpFactor;
-    } else {
-      npc.renderX = npc.x;
-      npc.renderY = npc.y;
-    }
+    // Drawn where it smoothly catches up with where it is. What a fight does to it comes on top
+    npc.easedX = (npc.easedX ?? npc.x) + (npc.x - (npc.easedX ?? npc.x)) * 0.2;
+    npc.easedY = (npc.easedY ?? npc.y) + (npc.y - (npc.easedY ?? npc.y)) * 0.2;
+    npc.renderX = npc.easedX;
+    npc.renderY = npc.easedY;
 
-    // Make NPC face toward nearest player/tadpole (unless attacking)
-    const isLunging = npc.attackLungeTime && (now - npc.attackLungeTime) < ATTACK_LUNGE_DURATION * 2.5;
-    if (!isLunging) {
+    // It faces what it strikes at, or the nearest of ours, or when at peace the way it swims
+    npc.facing = Combat.aimOf(npc);
+    if (npc.facing !== null) npc.angle = (npc.angle || 0) + wrapAngle(npc.facing - (npc.angle || 0)) * 0.3;
+    else if (npc.type !== 'tadpole' || npc.provoked) {
       // Find nearest target (player's tadpoles)
       let nearestDist = Infinity;
       let nearestTarget = null;
@@ -1512,45 +1460,13 @@ function update(deltaTime = 1) {
         // Normalize to -PI to PI
         while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
         while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-        npc.angle = (npc.angle || 0) + angleDiff * 0.1;
+        if (npc.type === 'tadpole') npc.facing = targetAngle;
+        else npc.angle = (npc.angle || 0) + angleDiff * 0.1;
       }
     }
+    Combat.place(npc);
+    if (npc.type === 'tadpole') updateTail(npc, time);
 
-    // Apply attack lunge animation for NPCs
-    if (npc.attackLungeTime && npc.attackLungeAngle !== undefined) {
-      const timeSinceLunge = now - npc.attackLungeTime;
-      if (timeSinceLunge < ATTACK_LUNGE_DURATION * 2.5) {
-        // Make NPC face the attack direction
-        npc.angle = npc.attackLungeAngle;
-
-        // Lunge forward then bob back
-        let lungeProgress;
-
-        if (timeSinceLunge < ATTACK_LUNGE_DURATION) {
-          // Lunge forward (0 to 1) - sudden jerky motion
-          lungeProgress = timeSinceLunge / ATTACK_LUNGE_DURATION;
-          lungeProgress = lungeProgress * lungeProgress; // Jerky easing
-        } else {
-          // Bob back (1 to 0) - slower
-          lungeProgress = 1 - (timeSinceLunge - ATTACK_LUNGE_DURATION) / ATTACK_LUNGE_DURATION;
-          lungeProgress = Math.sqrt(Math.max(0, lungeProgress)); // Ease out, and stay there
-        }
-
-        const lungeOffset = lungeProgress * ATTACK_LUNGE_DISTANCE;
-        npc.renderX += Math.cos(npc.attackLungeAngle) * lungeOffset;
-        npc.renderY += Math.sin(npc.attackLungeAngle) * lungeOffset;
-
-        // Add squish effect during recoil
-        if (timeSinceLunge >= ATTACK_LUNGE_DURATION && timeSinceLunge < ATTACK_LUNGE_DURATION * 2) {
-          npc.attackSquish = lungeProgress * 0.25;
-          npc.attackSquishAngle = npc.attackLungeAngle;
-        } else {
-          npc.attackSquish = 0;
-        }
-      } else {
-        npc.attackSquish = 0;
-      }
-    }
   }
 
   // Update particles - gentle floating motion with player-relative recycling
@@ -1590,10 +1506,9 @@ function update(deltaTime = 1) {
     // Position is synced from server via playerStateUpdate
     if (isSecondaryWindow) {
       // Still update render position for smooth display
-      if (tad.renderX === undefined) tad.renderX = tad.x;
-      if (tad.renderY === undefined) tad.renderY = tad.y;
-      tad.renderX += (tad.x - tad.renderX) * 0.3;
-      tad.renderY += (tad.y - tad.renderY) * 0.3;
+      tad.renderX = tad.easedX = (tad.easedX ?? tad.x) + (tad.x - (tad.easedX ?? tad.x)) * 0.3;
+      tad.renderY = tad.easedY = (tad.easedY ?? tad.y) + (tad.y - (tad.easedY ?? tad.y)) * 0.3;
+      Combat.place(tad);
 
       // Update tail animation
       if (tad.type === 'tadpole') {
@@ -1702,6 +1617,8 @@ function update(deltaTime = 1) {
       // A body goes by its middle, not by the cell that steers it
       const off = offCentre(tad);
       const isTogether = !bodyOf(tad) && !!tasks.get(tad)?.foe;
+      // On its own, too, it keeps on the move around its foe, unless the keys say where to go
+      const isCircling = !bodyOf(tad) && !activeAttackTarget?.isObject && (isTogether || activeAttackTarget?.variant !== 'golden') && !isSteered(tad);
 
       if (activeAttackTarget) {
         const goal = { x: activeAttackTarget.x + off.x, y: activeAttackTarget.y + off.y };
@@ -1727,90 +1644,18 @@ function update(deltaTime = 1) {
           tad.angle = (tad.angle || 0) + angleDiff * 0.2; // Turn towards target
         }
 
-        // Holding its place next to the foe, it looks at it
-        if (isTogether && actualDistance < reachTo(activeAttackTarget)) tad.facing = Math.atan2(actualDistY, actualDistX);
+        // Next to the foe, it looks at it
+        tad.facing = Combat.aimOf(tad) ?? (isCircling && actualDistance < reachTo(activeAttackTarget) ? Math.atan2(actualDistY, actualDistX) : null);
 
-        if (actualDistance < reachTo(activeAttackTarget) && Terrain.sees(tad, activeAttackTarget)) {
+        const inTheWay = isInReach(tad, activeAttackTarget) ? null : partInReach(tad, activeAttackTarget);
+        if (inTheWay) Combat.strike(tad, inTheWay);
+        if (isInReach(tad, activeAttackTarget)) {
           // In range of actual target, attack continuously
-          const attackCooldown = tad.type === 'cell' ? CELL_ATTACK_COOLDOWN : TADPOLE_ATTACK_COOLDOWN;
-
-          if (Date.now() - tad.lastAttack > attackCooldown) {
-            // Calculate damage - include both tadpole and cell strength bonuses
-            let damage = attackDamageOf(tad);
-            // Pack Hunting: shown like a critical hit
-            const isCrit = packHit(tad, activeAttackTarget);
-            if (isCrit) damage *= 1.25;
-
-            // Spike-first bonus: if cell has sword and is facing the target, deal massive damage
-            if (tad.type === 'cell' && tad.hasSword) {
-              const angleToTarget = Math.atan2(activeAttackTarget.y - tad.y, activeAttackTarget.x - tad.x);
-              const facingAngle = tad.angle || 0;
-              const angleDiff = Math.abs(((angleToTarget - facingAngle + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-              // If facing within ~45 degrees of target, spike hits first - massive damage
-              if (angleDiff < Math.PI / 4) {
-                damage *= 2; // Double damage for spike-first hit
-              }
-            }
-
-            tad.lastAttack = Date.now();
-
-            // Start attack animation (lunge)
-            tad.attackLungeTime = Date.now();
-            const angle = Math.atan2(activeAttackTarget.y - tad.y, activeAttackTarget.x - tad.x);
-            tad.attackLungeAngle = angle;
-
-            // If attacking an NPC, send to server (server handles damage, death, provoke)
-            if (activeAttackTarget.isObject) {
-              hitObject(tad, activeAttackTarget, damage);
-            } else if (npcs[activeAttackTarget.id]) {
-              tad.lastFoe = { id: activeAttackTarget.id, time: Date.now() };
-              socket.emit('attackNPC', {
-                npcId: activeAttackTarget.id,
-                damage: damage,
-                crit: isCrit,
-                venom: hasPerk(tad, 'venom'),
-                attackerId: tad.id,
-                attackerX: tad.x,
-                attackerY: tad.y
-              });
-              // Don't apply damage locally - server will broadcast npcDamaged event
-            } else if (strangers[activeAttackTarget.id]) {
-              // Another player's creature: its own browser works out what the blow does
-              tad.lastFoe = { id: activeAttackTarget.id, time: Date.now() };
-              socket.emit('attackPlayer', { targetId: activeAttackTarget.playerId, creatureId: activeAttackTarget.id, damage, attackerId: tad.id, x: tad.x, y: tad.y });
-              // Show damage text locally for attacker feedback
-              spawnDamageText(activeAttackTarget.x, activeAttackTarget.y, damage);
-            } else {
-              // Attacking local entity (own tadpole?) - apply damage locally
-              activeAttackTarget.health -= damage;
-              activeAttackTarget.lastHit = Date.now();
-
-              // Spawn damage text
-              spawnDamageText(activeAttackTarget.x, activeAttackTarget.y, damage);
-
-              // Bounce target
-              activeAttackTarget.vx += Math.cos(angle) * 1;
-              activeAttackTarget.vy += Math.sin(angle) * 1;
-
-              // Check if target died
-              if (activeAttackTarget.health <= 0) {
-                const deathX = activeAttackTarget.x;
-                const deathY = activeAttackTarget.y;
-                handleDeath(activeAttackTarget);
-
-                // Auto-collect: tell the killer to collect food
-                tad.collectFoodAt = { x: deathX, y: deathY, time: Date.now() };
-
-                if (attackTarget === activeAttackTarget) {
-                  attackTarget = null;
-                }
-              }
-            }
-          }
+          Combat.strike(tad, activeAttackTarget);
           // Stay in position and keep attacking - ultra-slow coast
           dx = 0;
           dy = 0;
-          if (isTogether) {
+          if (isCircling) {
             ({ dx, dy } = closeIn(tad, activeAttackTarget));
           } else if (activeAttackTarget.variant === 'golden') {
             // It never stops fleeing, so stay on its tail
@@ -2025,6 +1870,7 @@ function update(deltaTime = 1) {
     tad.x += tad.vx * pace;
     tad.y += tad.vy * pace;
     updateDash(tad);
+    Combat.slide(tad);
     if (!tad.body) Terrain.collide(tad); // Bodies as a whole: see updateBodies
 
     // Sanity check: reset position if it becomes invalid (NaN/Infinity)
@@ -2039,46 +1885,7 @@ function update(deltaTime = 1) {
     tad.renderX = tad.x;
     tad.renderY = tad.y;
 
-    // Apply attack lunge animation
-    if (tad.attackLungeTime) {
-      const timeSinceLunge = Date.now() - tad.attackLungeTime;
-      if (timeSinceLunge < ATTACK_LUNGE_DURATION * 2) {
-        // Lunge forward then bob back
-        let lungeProgress;
-        let isLunging = false;
-
-        if (timeSinceLunge < ATTACK_LUNGE_DURATION) {
-          // Lunge forward (0 to 1) - sudden jerky motion
-          lungeProgress = timeSinceLunge / ATTACK_LUNGE_DURATION;
-          isLunging = true;
-          // Jerky easing - fast acceleration
-          lungeProgress = lungeProgress * lungeProgress;
-        } else {
-          // Bob back (1 to 0) - slower, with squish
-          lungeProgress = 1 - (timeSinceLunge - ATTACK_LUNGE_DURATION) / ATTACK_LUNGE_DURATION;
-          // Ease out with bounce
-          lungeProgress = Math.sqrt(lungeProgress);
-        }
-
-        const lungeOffset = lungeProgress * ATTACK_LUNGE_DISTANCE;
-
-        tad.renderX += Math.cos(tad.attackLungeAngle) * lungeOffset;
-        tad.renderY += Math.sin(tad.attackLungeAngle) * lungeOffset;
-
-        // Add squish effect when pulling back (spring loading)
-        if (!isLunging) {
-          // Squish gets stronger as we pull back (compress like a spring)
-          const squishAmount = (1 - lungeProgress) * 0.7; // Max 70% squish
-          tad.attackSquish = squishAmount;
-          tad.attackSquishAngle = tad.attackLungeAngle;
-        } else {
-          tad.attackSquish = 0;
-        }
-      } else {
-        tad.attackLungeTime = null;
-        tad.attackSquish = 0;
-      }
-    }
+    if (!tad.body) Combat.place(tad); // Bodies as a whole
 
     // Check for food collisions
     for (let foodItem of Object.values(food)) {
@@ -2360,14 +2167,15 @@ function handleDeath(tad) {
   showDeath();
 }
 
-function spawnDamageText(x, y, damage, customText = null) {
+function spawnDamageText(x, y, damage, customText = null, isTaken = false) {
   damageTexts.push({
     x: x,
     y: y,
     damage: Math.round(damage),
     customText: customText, // Shown instead of the damage
+    isTaken, // By one of yours, not dealt
     startTime: Date.now(),
-    duration: 1000 // 1 second
+    duration: customText ? 1000 : 750
   });
 }
 
@@ -2384,11 +2192,12 @@ function drawDamageTexts() {
 
     const progress = elapsed / text.duration;
     const opacity = 1 - progress; // Fade out
-    const offsetY = -progress * 60; // Float upward 60 pixels
+    const offsetY = -progress * (text.customText ? 60 : 26); // Float upward
 
-    // Draw damage text
+    // Draw damage text. Only heavy blows have a number: it jumps out
     ctx.save();
-    ctx.font = `700 13px ${LOOK_FONT}`;
+    const pop = text.customText ? 0 : Math.max(0, 1 - elapsed / 160);
+    ctx.font = `700 ${text.customText ? 13 : Math.round(17 + 7 * pop * pop)}px ${LOOK_FONT}`;
     ctx.lineJoin = 'round';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -2398,10 +2207,10 @@ function drawDamageTexts() {
     let fillColor;
     if (text.customText) {
       displayText = text.customText;
-      fillColor = displayText.startsWith('CRIT') ? `rgba(255, 200, 60, ${opacity})` : `rgba(100, 200, 255, ${opacity})`; // Blue for special
+      fillColor = `rgba(100, 200, 255, ${opacity})`; // Blue for special
     } else {
-      displayText = `-${text.damage}`;
-      fillColor = `rgba(255, 120, 110, ${opacity})`; // Red for damage
+      displayText = text.isTaken ? `-${text.damage}` : text.damage;
+      fillColor = text.isTaken ? `rgba(255, 112, 102, ${opacity})` : `rgba(255, 210, 90, ${opacity})`; // Red for damage taken, gold for dealt
     }
 
     ctx.strokeStyle = `rgba(3, 12, 22, ${opacity * 0.6})`;
@@ -2427,8 +2236,9 @@ function render() {
     drawPlainRock();
   }
 
-  const offsetX = view.width / 2 - camera.x;
-  const offsetY = view.height / 2 - camera.y;
+  const jolt = Combat.jolted(); // A heavy blow shakes the picture a little
+  const offsetX = view.width / 2 - camera.x + jolt.x;
+  const offsetY = view.height / 2 - camera.y + jolt.y;
   ctx.translate(offsetX, offsetY);
 
   const time = Date.now() / 1000;
@@ -2640,6 +2450,7 @@ function render() {
         return { creature, cached, renderCreature };
       });
       poseBodies(shown.map(s => s.renderCreature));
+      shown.forEach(s => Combat.place(s.renderCreature));
       Cells.drawSkins(shown.map(s => s.renderCreature));
 
       shown.forEach(({ creature, cached, renderCreature }) => {
@@ -2727,12 +2538,13 @@ function render() {
   });
 
   Scenery.drawAbove();
+  Combat.draw();
 
   // Over all of them, so no rim or neighbour hides which ones are selected
   myTadpoles.forEach(tad => { if ((tad.type === 'cell' || tad.body) && selectedTadpoles.has(tad.id)) Cells.outline(tad); });
 
   // Cursor around attack target, and fainter around the others of its pack that are being fought
-  const markFoe = (foe) => drawTargetRing(foe.renderX ?? foe.x, foe.renderY ?? foe.y, foe.radius + 10, '255, 105, 105');
+  const markFoe = (foe) => drawTargetRing(foe.easedX ?? foe.renderX ?? foe.x, foe.easedY ?? foe.renderY ?? foe.y, foe.radius + 10, '255, 105, 105');
   if (attackTarget) markFoe(attackTarget);
   ctx.globalAlpha = 0.45;
   otherFoes().forEach(markFoe);
@@ -2859,8 +2671,8 @@ function drawEntity(entity, isMe, isNPC, isSelected = false) {
   // Draw health bar if damaged
   const maxHealth = entity.maxHealth || (isNPC ? NPC_MAX_HEALTH : MAX_HEALTH);
   if (entity.health < maxHealth) {
-    const share = entity.health / maxHealth;
-    drawBar(x, isNPC ? (y - entity.radius - 12) : (y + entity.radius + 8), Math.max(22, entity.radius * 2), share, healthRgb(share));
+    const { share, before } = Combat.healthShown(entity), off = entity.seams ? Combat.CALM : entity.pose || Combat.CALM; // It stays put during a strike
+    drawBar(x - off.x, (isNPC ? (y - entity.radius - 12) : (y + entity.radius + 8)) - off.y, Math.max(22, entity.radius * 2), share, healthRgb(share), before);
   }
 }
 
@@ -2920,27 +2732,14 @@ function drawTadpole(entity, isMe, isNPC, isSelected) {
   // Apply upgrade size to effective radius
   const effectiveRadius = entity.radius * upgradeSizeBonus;
 
-  // Draw body
+  // Draw body, stretched or squashed by what a fight does to it
+  const pose = entity.pose || Combat.CALM;
+  if (pose.heat > 0.02) drawGlow(x, y, effectiveRadius * 2.6, '255, 58, 58', 0.6 * pose.heat);
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(entity.angle);
-
-  // Apply squish effect if attacking
-  if (entity.attackSquish) {
-    // Calculate squish direction relative to body angle
-    const squishAngle = entity.attackSquishAngle - entity.angle;
-
-    // Rotate to squish axis
-    ctx.rotate(squishAngle);
-
-    // Compress along attack axis, expand perpendicular (preserve volume)
-    const compress = 1 - entity.attackSquish;
-    const expand = 1 + entity.attackSquish * 0.8;
-    ctx.scale(compress, expand);
-
-    // Rotate back
-    ctx.rotate(-squishAngle);
-  }
+  ctx.rotate(pose.axis);
+  ctx.scale(pose.long, pose.wide);
+  ctx.rotate(entity.angle + pose.turn - pose.axis);
 
   ctx.beginPath();
   ctx.ellipse(0, 0, effectiveRadius * 1.2, effectiveRadius, 0, 0, Math.PI * 2);
@@ -2998,6 +2797,7 @@ function drawTadpole(entity, isMe, isNPC, isSelected) {
   eyes(eyeSize * 0.3, -eyeSize * 0.3, eyeSize * 0.35, 'rgba(255, 255, 255, 0.8)');
 
   ctx.restore();
+  Combat.drawWounds(entity, x, y, effectiveRadius);
 
   // Name (for players and idle players, not regular NPCs)
   if (!isNPC || entity.isIdlePlayer) drawNameTag(entity, x, y - entity.radius - 15, isMe);

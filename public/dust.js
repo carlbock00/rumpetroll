@@ -338,6 +338,25 @@ const Dust = (() => {
     if (near(food.x, food.y)) speck(food.x, food.y, (food.radius || 4) * 0.8, food.id, 0);
   }
 
+  // ---------- Wounds ----------
+  // A blow that comes along `way`: sap sprays back out of the wound, some of it goes on with the blow
+  function splash(x, y, way, power, { light, body }) {
+    if (!near(x, y)) return;
+    some(round(6 + 12 * power), (i) => {
+      const back = i % 3 > 0, a = way + (back ? PI + between(-1.25, 1.25) : between(-0.6, 0.6));
+      add('grain', x + between(-2, 2), y + between(-2, 2), { way: a, out: between(40, back ? 170 : 300) * (0.6 + 0.6 * power), fall: between(2.4, 5), size: between(0.6, 1.4 + power), tone: mix(body, light, random()) });
+    });
+    some(2 + round(3 * power), (i) => add('cloud', x, y, { way: way + PI + between(-1.1, 1.1), out: between(16, 70), fall: 9, last: between(0.5, 1.2), size: between(6, 9) + 12 * power, tone: mix(body, light, 0.35), kind: i % 3, thick: 0.75 }));
+    some(1 + round(4 * power), () => add('bubble', x, y, { way: way + PI + between(-1.4, 1.4), out: between(30, 90), last: between(0.4, 1), rise: between(20, 40), size: between(0.8, 2.2) }));
+    if (power > 0.45) some(round(4 * power), () => add('scrap', x, y, { way: way + PI + between(-1.2, 1.2), out: between(30, 110), fall: between(3, 5), size: between(3, 7), bend: between(0.6, 1.4), wide: between(1.5, 3), tone: body, edge: light }));
+  }
+  // What seeps out of one that is badly hurt
+  function leak(x, y, way, { light, body }, R) {
+    if (!near(x, y)) return;
+    add('cloud', x, y, { way, out: between(3, 14), fall: 8, last: between(0.9, 1.8), size: 3 + R * between(0.14, 0.26), tone: mix(body, light, 0.4), kind: floor(random() * 3), thick: 0.6 });
+    if (random() < 0.5) add('grain', x, y, { way: way + between(-0.5, 0.5), out: between(6, 26), fall: between(2.6, 4.4), size: between(0.5, 1.2), tone: mix(body, light, random()) });
+  }
+
   // ---------- The dead ----------
   // Its skin tears along the outline, and what was inside sinks
   function die(x, y, R, who, isMe, isNPC) {
@@ -387,5 +406,5 @@ const Dust = (() => {
     some(5, () => { const [cx, cy, way] = inside(0.7); add('bubble', cx, cy, { way, out: between(5, 30), wait: random() * 0.4, last: between(0.9, 1.8), rise: between(24, 44), size: between(1.2, 3.4) }); });
   }
 
-  return { draw, crumble, chip, settle, decay, wilt, die, splinter, pop, sift, get count() { return pieces.length; } };
+  return { draw, crumble, chip, settle, decay, wilt, splash, leak, die, splinter, pop, sift, get count() { return pieces.length; } };
 })();

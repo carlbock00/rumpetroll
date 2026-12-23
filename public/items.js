@@ -150,7 +150,6 @@ function hitObject(tad, target, damage) {
     return;
   }
   socket.emit('hitObject', { id: target.id, damage, attackerId: tad.id, x: tad.x, y: tad.y });
-  spawnDamageText(target.x, target.y, damage);
 }
 
 // ---------- Picking up ----------

@@ -9,7 +9,7 @@ const BACKED_UP = 6;                 // Messages still waiting on a slow line: i
 
 const NPC = 0, PLAYER = 1, CREATURE = 2;
 // Of the moment: checked every tick. The other fields change rarely and are checked now and then
-const LIVELY = ['health', 'provoked', 'isTired', 'isSprinting', 'attackLungeTime', 'attackLungeAngle', 'venomed', 'angle', 'act'];
+const LIVELY = ['health', 'provoked', 'isTired', 'isSprinting', 'venomed', 'angle', 'act'];
 // Nobody else's business
 const INTERNAL = new Set(['x', 'y', 'vx', 'vy', 'moveTarget', 'targetChangeTime', 'attackTarget', 'provokedBy', 'lastAttack', 'lastHit', 'lastMoveTime', 'chaseEnergy', 'maxChaseEnergy', 'tiredStartTime', 'expiresAt', 'asleepSince', 'originalCreatureId', 'spikedAt', 'group', 'jobWork', 'jobBusy', 'canHibernate', 'cellCapacityLevel', 'capacityLevel']);
 const ABOUT_PLAYER = ['id', 'name'];

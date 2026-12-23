@@ -590,7 +590,7 @@ const Cells = (() => {
   function stinger(R, turn, t, striking) {
     ctx.save();
     ctx.rotate(turn);
-    const from = R * 0.72, tip = R * 1.68, wide = (u) => R * 0.16 * (1 - u) ** 1.5 + R * 0.012 * (1 - u);
+    const from = R * 0.72, tip = R * (1.68 + 0.42 * striking), wide = (u) => R * 0.16 * (1 - u) ** 1.5 + R * 0.012 * (1 - u);
     drawGlow(R * 0.62, 0, R * 0.42, '255, 80, 140', 0.55 + 0.2 * sin(t * 3));
     ctx.beginPath();
     for (let i = 0; i <= 10; i++) ctx.lineTo(lerp(from, tip, i / 10), -wide(i / 10));
@@ -616,7 +616,7 @@ const Cells = (() => {
     ctx.lineWidth = R * 0.03;
     ctx.strokeStyle = 'rgba(255, 214, 228, 0.9)';
     ctx.stroke();
-    if (striking) shine(() => stamp(star(), tip, 0, R * 0.9, 0.3, striking));
+    if (striking > 0.02) shine(() => stamp(star(), tip, 0, R * 0.9, 0.3, striking));
     ctx.restore();
   }
 
@@ -906,10 +906,11 @@ const Cells = (() => {
     if (outOfView(x, y, entity.radius * 4 + 60)) return;
     const life = lifeOf(entity, x, y), act = actOf(entity, life), t = performance.now() / 1000, tint = tintOf(entity, isMe, isNPC);
     if (act?.kind === 'sleep') life.dream = act; // Still needed while it fades after waking up
+    const pose = entity.pose || Combat.CALM; // What a fight does to it
     const { sway, swell } = breathOf(entity), seams = entity.seams, fused = life.fused, asleep = life.sleep, dream = asleep > 0.02 ? life.dream : null;
     const beat = dream ? heartbeat(dream.p, dream.time) : 0, born = act?.kind === 'birth' ? act.p : 0, grown = act?.kind === 'grown' ? act.p : 0;
     const shake = born || grown, wobble = shake ? 0.09 * exp(-4.5 * shake) * cos(20 * shake) : 0;
-    const R = entity.radius * cellSizeOf(entity) * lerp(swell, 1 + 0.03 * beat, asleep) * (1 + wobble), turn = (entity.angle || 0) + sway;
+    const R = entity.radius * cellSizeOf(entity) * lerp(swell, 1 + 0.03 * beat, asleep) * (1 + wobble), turn = (entity.angle || 0) + sway + pose.turn;
 
     if (entity.hasCellTail) tails(entity, x, y, R);
     const levels = seams ? 0 : (entity.healthLevel || 0) + (entity.strengthLevel || 0);
@@ -917,23 +918,21 @@ const Cells = (() => {
     ctx.translate(x, y);
     const shiver = act?.kind === 'sleep' ? rise(0.9, 1, act.p) * 0.9 : 0;
     if (shiver) ctx.translate(sin(t * 61) * shiver, cos(t * 53) * shiver);
-    if (entity.attackSquish) {
-      const a = entity.attackSquishAngle, squish = entity.attackSquish * 0.4;
-      ctx.rotate(a);
-      ctx.scale(1 - squish, 1 + squish * 0.8);
-      ctx.rotate(-a);
-    }
+    if (pose.heat > 0.02) drawGlow(0, 0, R * 1.9, '255, 58, 58', 0.6 * pose.heat);
+    ctx.rotate(pose.axis);
+    ctx.scale(pose.long, pose.wide);
+    ctx.rotate(-pose.axis);
 
     if (act?.kind === 'split') divide(entity, act, R, turn, tint, life, t);
     else {
       // Where a newborn squeezes out, the skin bulges
-      const bulge = born && 0.02 * act.c * sin(clamp((act.p - 0.12) / 0.8) * PI) ** 2, tips = born ? Array.from({ length: act.b }, (_, i) => ({ a: act.a + i * PI, k: bulge, wide: 0.02 * act.c + 0.14 })) : [];
+      const bulge = born && 0.02 * act.c * sin(clamp((act.p - 0.12) / 0.8) * PI) ** 2, tips = born ? Array.from({ length: act.b }, (_, i) => ({ a: act.a + i * PI, k: bulge, wide: 0.02 * act.c + 0.14 })) : pose.tips;
       const points = skinPoints(R, turn, { life, t, square: seams ? 1 : entity.calm || 0, ball: asleep, calm: asleep, tips }), path = life.path = loop(points);
       const walled = entity.job === 'wall' || entity.job === 'spikes';
       drawGlow(0, 0, R * 1.75, tint.light.join(', '), (0.17 + (isMe ? min(0.3, levels * 0.03) : 0)) * (1 - fused));
       if (dream) sleepLight(R, dream.p, asleep, t, beat, life.seed);
-      if (entity.variant === 'boss') tentacles(R, turn, life, t);
-      if (entity.hasSword) stinger(R, turn, t, entity.attackSquish ? min(1, entity.attackSquish * 3) : 0);
+      if (entity.variant === 'boss') tentacles(R, turn, life, t, Combat.whipOf(entity));
+      if (entity.hasSword) stinger(R, turn, t, pose.thrust);
       const outer = points.map(v => v * (1 + HIDE / 0.866 * fused));
       if (!walled) cilia(outer, R, tint, life, t, { count: 66 + min(24, levels * 3), long: (0.17 + (seams ? 0 : (entity.strengthLevel || 0) * 0.013)) * (1 - 0.75 * asleep), seams });
       jelly(path, R, tint, { clear: lerp(0.66, 0.5, fused) });
@@ -941,6 +940,7 @@ const Cells = (() => {
       if (entity.job) organ(entity, R, turn, t, life);
       meals(entity, R, turn, life, t);
       if (life.rage > 0.02) drawGlow(life.lagX, life.lagY, R * (1.05 + 0.08 * sin(t * 13)), '255, 34, 40', 0.75 * life.rage);
+      if (pose.heat > 0.02) drawGlow(life.lagX, life.lagY, R * (0.6 + 0.5 * pose.heat), '255, 70, 50', 0.85 * pose.heat);
       if (dream) {
         drawGlow(0, 0, R * (0.95 + 0.1 * beat), '255, 186, 104', (0.4 + 0.3 * beat) * asleep);
         ctx.globalAlpha = asleep;
@@ -969,12 +969,22 @@ const Cells = (() => {
       if (grown) { shine(() => drawGlow(0, 0, R * (1.4 + 1.6 * grown), '170, 232, 255', (1 - grown) ** 2)); sparks(R, grown, life.seed, { count: 20, reach: 1.4, rgb: '176, 236, 255' }); }
     }
     ctx.restore();
+    if (!seams) Combat.drawWounds(entity, x, y, R);
     drawNameTag(entity, x, y - entity.radius - 25, isMe);
   }
 
-  // The arms of the Leviathan: long, curling, with rows of lights
-  function tentacles(R, turn, life, t) {
+  // The arms of the Leviathan: long, curling, with rows of lights. One of them it strikes with
+  function tentacles(R, turn, life, t, whip) {
     const arms = 13;
+    if (whip) {
+      // Drawn back to one side and curled up, then it swings round and out along its whole way
+      const { angle, side, coil, flung, isBack, out } = whip, swing = 1 - flung ** 1.6, base = angle + side * 1.15 * swing * rise(0, 0.5, isBack ? 1 : coil + flung), n = 16;
+      const long = (isBack ? lerp(R * 0.75, whip.far - R * 0.8, max(0, out)) : lerp(R * (0.55 + 0.35 * coil), whip.far - R * 0.8, flung ** 1.4)), curl = isBack ? 1.3 * (1 - max(0, out)) : 2.6 * swing * (0.3 + 0.7 * coil + flung);
+      const spine = [{ x: cos(base) * R * 0.8, y: sin(base) * R * 0.8 }];
+      for (let k = 1; k <= n; k++) { const last = spine[k - 1], w = base + side * curl * (k / n) ** 1.5; spine.push({ x: last.x + cos(w) * long / n, y: last.y + sin(w) * long / n }); }
+      drawTaperedTail(spine.slice(1), spine[0], R * 0.62, '#d8405a', 1);
+      shine(() => { for (let k = 1; k <= n; k++) drawGlow(spine[k].x, spine[k].y, R * (0.3 - k * 0.011), '255, 96, 84', 0.3 + 0.6 * max(coil, isBack ? max(0, out) : flung)); });
+    }
     for (let i = 0; i < arms; i++) {
       const a = i / arms * TAU + turn * 0.3 + sin(t * 0.35 + i) * 0.06, long = R * (0.62 + 0.14 * sin(i * 4.7)), bend = (k) => a + 0.55 * k * sin(t * 1.15 + i * 1.7 - k * 1.6) + 0.4 * k * k * (i % 2 ? 1 : -1);
       const spine = [{ x: cos(a) * R * 0.86, y: sin(a) * R * 0.86 }];
@@ -1149,7 +1159,11 @@ const Cells = (() => {
         stamp(bubble(), sin(i * 2.4) * r * 0.9 + sin(t * 2 + i) * 2, -r * (0.4 + 2.2 * go), r * (0.14 + 0.2 * go), 0, sin(go * PI) * 0.95);
       }
     }
-    ctx.rotate((entity.angle || 0) + 0.04 * sin(t * 1.5 + seed));
+    const pose = entity.pose || Combat.CALM;
+    if (pose.heat > 0.02) drawGlow(0, 0, r * 2.4, '255, 58, 58', 0.6 * pose.heat);
+    ctx.rotate(pose.axis);
+    ctx.scale(pose.long, pose.wide);
+    ctx.rotate((entity.angle || 0) + pose.turn - pose.axis + 0.04 * sin(t * 1.5 + seed));
     if (coming < 1) ctx.scale(size * (1 + 0.22 * squeeze), size * (1 - 0.24 * squeeze));
     // Fine hairs, and the tails that turn like a screw
     ctx.lineCap = 'round';
@@ -1169,6 +1183,7 @@ const Cells = (() => {
     ctx.lineWidth = 1; ctx.strokeStyle = rgba(tint.skin, 0.75); ctx.stroke();
     rod(r, t, seed, { tint, glow: farming ? 1 : 0, grown: farming || hasPerk(entity, 'chloro'), chosen: isMe && isSelected && myTadpoles.length > 1 });
     ctx.restore();
+    Combat.drawWounds(entity, x, y, r);
 
     drawNameTag(entity, x, y - r - 20, isMe);
     if (isMe || entity.isIdlePlayer) drawBar(x, y + r + 8, r * 1.5, (entity.food || 0) / BACTERIA_FOOD_CAPACITY, '150, 235, 170');

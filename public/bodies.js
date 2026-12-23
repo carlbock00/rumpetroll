@@ -397,8 +397,6 @@ function keepOutOfRock(mates, anchor, middle, heading, centre) {
 // ---------- One shape ----------
 // A body is rigid: it turns around its middle, and breathes and lunges as a whole
 const SETTLE = 800;         // How long a cell takes to swim into its slot
-const LUNGE = { reach: 16, time: 240, rest: 420 };
-const lunges = new Map();   // body id → { at, angle } of its last lunge
 
 function middleOf(mates) {
   const places = mates.map(t => slotPlace(t.body));
@@ -420,18 +418,6 @@ function breathOf(entity) {
   if (entity.seams) phase = [...entity.body.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 6283, 7) / 1000;
   const swim = Date.now() / 1000 * 2 + phase, deep = 1 - (entity.calm || 0); // Calm: about to be joined
   return { sway: Math.sin(swim) * (entity.seams ? 0.025 : 0.08 * deep), swell: 1 + Math.sin(swim * 1.5) * (entity.seams ? 0.02 : 0.03 * deep) };
-}
-
-// How far a body is into its lunge: out fast, back slower
-function lungeOf(id, mates, centre, foe) {
-  const now = Date.now(), hit = mates.find(t => t.attackLungeTime && now - t.attackLungeTime < 60);
-  if (hit && now - (lunges.get(id)?.at || 0) > LUNGE.rest) {
-    lunges.set(id, { at: now, angle: foe ? Math.atan2(foe.y - centre.y, foe.x - centre.x) : hit.attackLungeAngle });
-  }
-  const lunge = lunges.get(id), p = lunge ? (now - lunge.at) / LUNGE.time : 1;
-  if (p >= 1) return { x: 0, y: 0 };
-  const far = LUNGE.reach * (p < 0.4 ? (p / 0.4) ** 2 : Math.sqrt(1 - (p - 0.4) / 0.6));
-  return { x: Math.cos(lunge.angle) * far, y: Math.sin(lunge.angle) * far };
 }
 
 // From the middle of a body to one of its cells, once turned
@@ -460,7 +446,6 @@ function updateBodies() {
   updateLines();
   for (const t of myTadpoles) if (t.calm) t.calm = Math.max(0, t.calm - 0.02);
   const now = Date.now(), time = now / 1000;
-  for (const id of lunges.keys()) if (!bodyMap.has(id)) lunges.delete(id);
   for (const id of pilots.keys()) if (!bodyMap.has(id)) pilots.delete(id);
   for (const [id, { mates, anchor, middle, forward, strike }] of bodyMap) {
     if (mates.some(t => selectedTadpoles.has(t.id)) && !mates.every(t => selectedTadpoles.has(t.id))) {
@@ -479,7 +464,7 @@ function updateBodies() {
       heading += Math.max(-most, Math.min(most, turn * 0.07));
     }
     keepOutOfRock(mates, anchor, middle, heading, centre);
-    const lunge = lungeOf(id, mates, centre, foe);
+    const lunge = Combat.lungeOf(mates);
     for (const t of mates) {
       t.heading = heading;
       t.angle = heading + (t.body.turn || 0) * Math.PI / 3;
@@ -491,7 +476,6 @@ function updateBodies() {
       const along = Math.min(1, (now - (t.joinedAt || 0)) / SETTLE); // A newcomer falls in with the breathing
       t.renderX = t.x + (shown.x - place.x) * along + lunge.x;
       t.renderY = t.y + (shown.y - place.y) * along + lunge.y;
-      t.attackSquish = 0;
       if (t !== anchor) {
         t.vx = anchor.vx;
         t.vy = anchor.vy;
@@ -520,7 +504,7 @@ function poseBodies(creatures) {
   }
   for (const mates of groups.values()) {
     if (mates.length < 2) continue;
-    const middle = middleOf(mates), at = (c) => ({ x: c.renderX ?? c.x, y: c.renderY ?? c.y });
+    const middle = middleOf(mates), at = (c) => ({ x: c.easedX ?? c.renderX ?? c.x, y: c.easedY ?? c.renderY ?? c.y });
     const cx = mates.reduce((s, c) => s + at(c).x, 0) / mates.length, cy = mates.reduce((s, c) => s + at(c).y, 0) / mates.length;
     let cos = 0, sin = 0;
     for (const c of mates) {
@@ -535,12 +519,12 @@ function poseBodies(creatures) {
     });
     if (strayed) continue; // One is still swimming into place
     findSeams(mates);
+    const lunge = Combat.lungeOf(mates);
     for (const c of mates) {
       const { sway, swell } = breathOf(c), p = placeIn(c, middle, heading + sway, swell);
-      c.renderX = cx + p.x;
-      c.renderY = cy + p.y;
+      c.renderX = cx + p.x + lunge.x;
+      c.renderY = cy + p.y + lunge.y;
       c.angle = heading + (c.body.turn || 0) * Math.PI / 3;
-      c.attackSquish = 0;
     }
   }
 }

@@ -225,7 +225,7 @@ socket.on('sight', ({ r, a = [], m = [], t = [], c = [], g = [], f = [], e = [] 
     const creature = inSight.get(t[i])?.thing;
     if (creature) Object.assign(creature, { x: t[i + 1], y: t[i + 2], angle: t[i + 3] });
   }
-  for (const [n, news, dropped] of c) change(n, news, dropped, now);
+  for (const [n, news, dropped] of c) change(n, news, dropped);
   for (const item of f) food[item.id] = item.vent ? { ...item, goneAt: now + item.ttl } : item;
   for (const id of e) delete food[id];
   if (isSecondaryWindow && mirrored?.creatures.length) mirrorCreatures(mirrored.creatures);
@@ -246,7 +246,6 @@ function appear(n, kind, thing, now) {
     if (owner !== mirrored) strangers[thing.id] = thing;
   } else {
     Object.assign(thing, { renderX: thing.x, renderY: thing.y, heardAt: now, spawnTime: now, wiggleOffset: Math.random() * Math.PI * 2 });
-    delete thing.attackLungeTime; // That was before
     if (thing.type === 'tadpole') initializeTadpole(thing);
     else if (thing.type === 'cell') {
       thing.angle = 0;
@@ -259,7 +258,7 @@ function appear(n, kind, thing, now) {
 function moveNpc(npc, x, y, vx, vy, now) {
   const isFar = Math.hypot(x - npc.x, y - npc.y) > 500;
   Object.assign(npc, { x, y, vx, vy, heardAt: now });
-  if (isFar) Object.assign(npc, { renderX: x, renderY: y });
+  if (isFar) Object.assign(npc, { renderX: x, renderY: y, easedX: x, easedY: y });
 }
 // Between two messages it goes on as it did. Every physics step
 function driftOn(npc, now) {
@@ -268,10 +267,9 @@ function driftOn(npc, now) {
   npc.y += npc.vy * 0.5;
 }
 
-function change(n, news, dropped = [], now) {
+function change(n, news, dropped = []) {
   const { kind, thing } = inSight.get(n) || {};
   if (!thing) return;
-  if (kind === NPC && news.attackLungeTime) news.attackLungeTime = now; // Clocks differ
   Object.assign(thing, news);
   for (const key of dropped) key === 'health' ? (thing.health = 0) : delete thing[key];
   if (kind === PLAYER) for (const c of thing.creatures) c.name = thing.name;

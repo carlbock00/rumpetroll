@@ -327,14 +327,8 @@ function drawDickinsonia(npc, x, y) {
   const t = performance.now() / 1000, angry = npc.provoked, r = npc.radius, moving = Math.hypot(npc.vx, npc.vy) > 0.25;
   if (!npc.look) npc.look = DICKINSONIA_COLORS[Biomes.idAt(npc.x, npc.y)] || DICKINSONIA_COLORS.open;
   const [light, body, edge] = npc.look;
-  const heading = moving ? Math.atan2(npc.vy, npc.vx) : npc.drawAngle ?? 0;
+  const pose = npc.pose || Combat.CALM, heading = Combat.aimOf(npc) ?? (moving ? Math.atan2(npc.vy, npc.vx) : npc.drawAngle ?? 0);
   npc.drawAngle = (npc.drawAngle ?? heading) + Math.atan2(Math.sin(heading - (npc.drawAngle ?? heading)), Math.cos(heading - (npc.drawAngle ?? heading))) * 0.07;
-  const age = Date.now() - (npc.attackLungeTime || 0);
-  if (age < 200) {
-    const lunge = Math.sin(age / 200 * Math.PI) * 14;
-    x += Math.cos(npc.attackLungeAngle || 0) * lunge;
-    y += Math.sin(npc.attackLungeAngle || 0) * lunge;
-  }
   npc.heat = (npc.heat || 0) + ((angry ? 1 : 0) - (npc.heat || 0)) * 0.08;
   const long = r * 1.75, wide = r * 1.12, pace = angry ? 7 : 2.4;
   // The rim at s = 0 (head) to 1 (tail): an egg shape, scalloped by its ribs, with waves running down it
@@ -342,7 +336,10 @@ function drawDickinsonia(npc, x, y) {
   const at = (s) => long * (1 - 2 * s) * 0.5 * 1.15;
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(npc.drawAngle);
+  if (pose.heat > 0.02) drawGlow(0, 0, long * 1.3, '255, 58, 58', 0.6 * pose.heat);
+  ctx.rotate(pose.axis);
+  ctx.scale(pose.long, pose.wide);
+  ctx.rotate(npc.drawAngle + pose.turn - pose.axis);
   if (npc.heat > 0.03) drawGlow(0, 0, long * 1.25, '255, 96, 70', 0.42 * npc.heat);
   ctx.beginPath();
   for (let i = 0; i <= 60; i++) ctx.lineTo(at(i / 60), rim(i / 60));

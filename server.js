@@ -11,6 +11,7 @@ const createSessions = require('./sessions');
 const createPeople = require('./people');
 const createSight = require('./sight');
 const createFights = require('./fights');
+const createCombat = require('./combat');
 const createChat = require('./chat');
 const createExpansion = require('./expansion');
 const createWorld = require('./world');
@@ -76,10 +77,9 @@ const NPC_CELL_HEALTH = 130; // A fair fight for a new cell, or a tadpole with a
 const NPC_MAX_HEALTH = 100;
 const NPC_HEALTH_REGEN_RATE = 0.015;
 const ATTACK_DAMAGE = 14; // Player base damage (weak at start)
-const NPC_TADPOLE_DAMAGE = 11;
-const NPC_CELL_DAMAGE = 18;
+const NPC_TADPOLE_DAMAGE = 14; // How often they strike, and how surely: public/strikes.js
+const NPC_CELL_DAMAGE = 28;
 const ATTACK_RANGE = 80;
-const NPC_ATTACK_COOLDOWN = 700;
 const CELL_DAMAGE_RESISTANCE = 0.6;
 
 // Get spawn center based on active players
@@ -127,21 +127,26 @@ const expansion = createExpansion({
 // Landmarks: vents, reefs, soup pools, currents (see world.js)
 const items = createItems({ io: crowd, blow: (...blow) => fights.blow(...blow), players: () => players, isCleared: (poolId) => guards.isCleared(poolId) });
 Terrain.setBroken(items.isBroken); // Broken boulders are no longer in the way
-// Tells every window of that player, which then works out the damage
-function hurtByNpc(playerId, npc, damage, pierce, creatureId) {
-  const player = players[playerId];
-  if (player) people.tell(player.name, 'npcAttack', {
-    npcId: npc.id, creatureId, damage, pierce: !!pierce,
-    knockbackX: -Math.cos(npc.attackLungeAngle) * 0.5, knockbackY: -Math.sin(npc.attackLungeAngle) * 0.5
-  });
-}
+// Strikes and dodges of wild creatures (see combat.js)
+const combat = createCombat({
+  npcs: () => npcs,
+  players: () => players,
+  tellNear: (x, y, event, data) => sight.near(x, y, event, data), // sight is made further down
+  hurtWild(npc, damage, by, crit) {
+    if (npc.isIdlePlayer) return colonies.hurtIdle(npc, damage, npc.ownerName, by);
+    npc.health = Math.max(0, npc.health - damage);
+    npc.lastHit = Date.now();
+    sight.near(npc.x, npc.y, 'npcDamaged', { npcId: npc.id, health: npc.health, damage, crit, angle: Math.atan2(npc.y - by.y, npc.x - by.x), x: npc.x, y: npc.y });
+    if (npc.health <= 0) handleNPCDeath(npc);
+  }
+});
 const guards = createGuards({
   players: () => players,
   npcs: () => npcs,
   spawnVariant: expansion.spawnVariant,
   damageOf: (npc) => expansion.npcDamage(npc),
   isSheltered: (x, y, npc) => world.isSheltered(x, y, npc),
-  hurt: hurtByNpc,
+  strike: combat.strike,
   paceAt: (x, y) => Biomes.valueAt('speed', x, y),
   moveSpeed: NPC_MOVE_SPEED,
   friction: FRICTION,
@@ -177,7 +182,7 @@ const colonies = createColonies({
     }
     return best;
   },
-  hurtPlayer: hurtByNpc,
+  strike: combat.strike,
   spawnVariant: expansion.spawnVariant,
   damageNPC: expansion.damageNPC,
   dropFood: expansion.dropFood,
@@ -248,10 +253,7 @@ function initializeNPCs() {
       chaseEnergy: 100,
       maxChaseEnergy: 100,
       isTired: false,
-      tiredStartTime: 0,
-      // Animation state (for client)
-      attackLungeTime: 0,
-      attackLungeAngle: 0
+      tiredStartTime: 0
     };
   }
   console.log(`Initialized ${totalNPCs} NPCs (${npcCellCount} cells, ${totalNPCs - npcCellCount} tadpoles)`);
@@ -470,7 +472,11 @@ function updateNPC(npc) {
       isChasing = true;
 
       // Chase the player (idle players only chase when provoked)
-      if ((!isIdlePlayer || idlePlayerProvoked) && (dist > attackRange * 0.8 || !inSight)) {
+      const isRunning = combat.isRunning(npc, target);
+      if (inSight && dist <= attackRange * 0.8 && !isRunning && !isIdlePlayer && npc.variant !== 'boss' && !combat.isBusy(npc)) {
+        const touching = npc.radius + (closestVulnerableCreature?.radius || 9);
+        combat.circle(npc, target, Math.max(touching + 12, attackRange * 0.7), NPC_MOVE_SPEED * (npc.type === 'cell' ? 1.2 : 1.8 * expansion.speedOf(npc)));
+      } else if ((!isIdlePlayer || idlePlayerProvoked) && (dist > attackRange * (isRunning ? 0.6 : 0.8) || !inSight) && !combat.isBusy(npc)) {
         const via = Terrain.headFor(npc, target, npc.radius, 500, now);
         const chaseAngle = Math.atan2(via.y - npc.y, via.x - npc.x);
 
@@ -503,15 +509,9 @@ function updateNPC(npc) {
     // NPC cells NEVER attack player cells - only tadpoles (but will attack if player has any tadpoles)
     const canAttackTarget = !(npc.type === 'cell' && !hasVulnerableCreature);
 
-    if (canAttackWhileTired && canAttackTarget && inSight && dist < attackRange && now - npc.lastAttack > NPC_ATTACK_COOLDOWN) {
-      const baseDamage = expansion.npcDamage(npc, npc.type === 'cell' ? NPC_CELL_DAMAGE : NPC_TADPOLE_DAMAGE);
-      const actualDamage = baseDamage * ((closestVulnerableCreature || player).type === 'cell' ? CELL_DAMAGE_RESISTANCE : 1);
-
-      npc.lastAttack = now;
-      npc.attackLungeTime = now;
-      npc.attackLungeAngle = Math.atan2(-dy, -dx);
-
-      hurtByNpc(player.id, npc, actualDamage, false, closestVulnerableCreature?.id);
+    if (canAttackWhileTired && canAttackTarget && inSight && dist < attackRange + combat.headStart(npc)) {
+      const prey = closestVulnerableCreature || player, damage = expansion.npcDamage(npc, npc.type === 'cell' ? NPC_CELL_DAMAGE : NPC_TADPOLE_DAMAGE);
+      combat.strike(npc, prey, { of: player.id, damage: damage * (prey.type === 'cell' ? CELL_DAMAGE_RESISTANCE : 1), reach: attackRange });
     }
 
     // Peaceful tadpoles avoid players (idle players don't move)
@@ -612,27 +612,15 @@ function updateNPC(npc) {
       const dy = target.y - npc.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
 
-      if (dist > ATTACK_RANGE) {
+      if (dist < ATTACK_RANGE * 0.8) {
+        if (!combat.isBusy(npc)) combat.circle(npc, target, Math.max(npc.radius + target.radius + 12, ATTACK_RANGE * 0.7), NPC_MOVE_SPEED);
+      } else {
         npc.vx += (dx / dist) * NPC_MOVE_SPEED * 0.5;
         npc.vy += (dy / dist) * NPC_MOVE_SPEED * 0.5;
       }
 
-      if (dist < ATTACK_RANGE && now - npc.lastAttack > NPC_ATTACK_COOLDOWN) {
-        const npcDamage = ATTACK_DAMAGE * (npc.type === 'cell' ? 1.5 : 1);
-        const actualDamage = npcDamage * (target.type === 'cell' ? CELL_DAMAGE_RESISTANCE : 1);
-        target.health = Math.max(0, target.health - actualDamage);
-        target.lastHit = now;
-        npc.lastAttack = now;
-        npc.attackLungeTime = now;
-        npc.attackLungeAngle = Math.atan2(dy, dx);
-
-        target.vx += Math.cos(npc.attackLungeAngle) * 1;
-        target.vy += Math.sin(npc.attackLungeAngle) * 1;
-
-        if (target.health <= 0) {
-          handleNPCDeath(target);
-          npc.attackTarget = null;
-        }
+      if (dist < ATTACK_RANGE) {
+        combat.strike(npc, target, { damage: ATTACK_DAMAGE * (npc.type === 'cell' ? 1.5 : 1) * (target.type === 'cell' ? CELL_DAMAGE_RESISTANCE : 1), reach: ATTACK_RANGE });
       }
     } else {
       npc.attackTarget = null;
@@ -773,6 +761,7 @@ setInterval(() => {
     const { x, y } = npc;
     updateNPC(npc);
     if (npcs[npcId] !== npc) continue;
+    combat.step(npc);
     letRest(npc, now, x, y);
     if (npc.variant !== 'raider') colonies.block(npc);
     // Rock stops everyone. Whoever was just strolling picks another way
@@ -826,9 +815,7 @@ function spawnNPCNear(center, isCell, arriving) {
     chaseEnergy: 100,
     maxChaseEnergy: 100,
     isTired: false,
-    tiredStartTime: 0,
-    attackLungeTime: 0,
-    attackLungeAngle: 0
+    tiredStartTime: 0
   };
 
   npcs[id] = npc;
@@ -1052,7 +1039,7 @@ const people = createPeople({
 });
 const sight = createSight({ io, players, npcs, food, playerOf: people.playerOf });
 setInterval(sight.look, sight.TICK); // What each browser gets to know
-const fights = createFights({ players, npcs, food, people, sight, expansion, attackRange: ATTACK_RANGE });
+const fights = createFights({ players, npcs, food, people, sight, expansion, combat, attackRange: ATTACK_RANGE });
 const chat = createChat({ io, people });
 
 io.engine.use(sessions);

@@ -35,12 +35,29 @@ test('a creature that is struck hears by how much, and only its owner decides', 
   a.say('attackPlayer', { targetId: b.me.id, creatureId: b.me.creatures[0].id, attackerId: a.me.creatures[0].id, damage: 1e9, x: 0, y });
   const blow = await b.next('playerAttacked');
   assert.equal(blow.creatureId, b.me.creatures[0].id);
-  assert.ok(blow.damage > 0 && blow.damage < 40, `${blow.damage}`); // 14 is what a tadpole deals
+  assert.ok(blow.damage > 0 && blow.damage < 45, `${blow.damage}`); // 14 is what a tadpole deals
   // From too far away it is nothing
   a.put(1500, y);
   await sleep(150);
   a.say('attackPlayer', { targetId: b.me.id, creatureId: b.me.creatures[0].id, attackerId: a.me.creatures[0].id, damage: 14, x: 60, y });
   await assert.rejects(b.next('playerAttacked', undefined, 500));
+  await closeAll(a, b);
+});
+
+test('a strike is seen coming, and whoever misses is open for a moment', async () => {
+  const { a, b } = await pair(), [mine, yours] = [a, b].map(w => w.me.creatures[0].id);
+  b.say('missed', { id: mine }); // Nobody has struck yet
+  await assert.rejects(a.next('opened', undefined, 400));
+  a.say('strike', { id: mine, to: yours });
+  assert.deepEqual(await b.next('strike'), { id: mine, to: yours });
+  b.say('dodge', { id: yours, angle: 1 });
+  assert.deepEqual(await a.next('dodge'), { id: yours, angle: 1 });
+  b.say('missed', { id: mine });
+  assert.equal((await a.next('opened')).id, mine);
+  b.say('missed', { id: mine }); // Once for every strike
+  await assert.rejects(a.next('opened', undefined, 400));
+  a.say('strike', { id: yours, to: mine }); // Not in the name of somebody else's creature
+  await assert.rejects(b.next('strike', undefined, 400));
   await closeAll(a, b);
 });
 
@@ -100,7 +117,7 @@ test('others hear only what their browsers can draw', async () => {
 
 test('nonsense brings nothing down', async () => {
   const window = await server.browser().play(), { url } = server;
-  const events = ['move', 'report', 'attackNPC', 'attackPlayer', 'areaAttack', 'glandShoot', 'hitObject', 'eatFood', 'takeItem', 'dropItems', 'getItems', 'colonySync', 'colonyLoad', 'chat', 'syncExploredRegions', 'creatureDied', 'playerActive', 'playerInactive', 'noSuchThing', '__proto__', 'constructor'];
+  const events = ['move', 'report', 'strike', 'dodge', 'missed', 'attackNPC', 'attackPlayer', 'areaAttack', 'glandShoot', 'hitObject', 'eatFood', 'takeItem', 'dropItems', 'getItems', 'colonySync', 'colonyLoad', 'chat', 'syncExploredRegions', 'creatureDied', 'playerActive', 'playerInactive', 'noSuchThing', '__proto__', 'constructor'];
   const nonsense = [undefined, null, 0, -1, 1e308, '', 'x'.repeat(5000), '__proto__', [], [[]], [null], {}, { x: 'a', y: {} }, { x: null }, { c: 5 }, { c: [null, 1, 'a', {}] }, { ids: [{}, null], c: {} }, { npcId: '__proto__' }, { targetId: 'constructor', creatureId: 'constructor' }, { id: '__proto__', damage: NaN }, { items: { plankton: 1e9, silica: -5 }, x: 0, y: 0 }, { regions: [1, {}, 'a,b'] }, { message: {} }, { message: 'x'.repeat(9999) }, true];
   for (const event of events) for (const data of nonsense) window.say(event, data, data);
   for (const raw of ['42', '42[]', '42{}', '4', '9', '42["move"', '451-["x",{"_placeholder":true,"num":0}]']) {
@@ -131,12 +148,13 @@ test('online, nobody gets across the sea in one leap', async () => {
 test('a swarm hunts and bites without being provoked', async () => {
   const wild = await startServer({ env: { CHEATS: 'on' } });
   try {
-    const window = await wild.browser().play(), { x, y } = window.me.creatures[0];
+    const window = await wild.browser().play(), { id: mine, x, y } = window.me.creatures[0];
     window.put(x, y);
     window.say('spawnEvent', 'swarm');
-    await until(() => { window.put(x, y); return window.heard.some(h => h.event === 'npcAttack'); }, 'a bite', 20000);
-    const { npcId } = await window.next('npcAttack');
-    assert.equal(window.sees(c => c.id === npcId)?.variant, 'swarm');
+    await until(() => { window.put(x, y); return window.heard.some(h => h.event === 'strike' && h.message.to === mine); }, 'a bite', 20000);
+    const { id, damage } = await window.next('strike', m => m.to === mine);
+    assert.equal(window.sees(c => c.id === id)?.variant, 'swarm');
+    assert.ok(damage > 0);
   } finally {
     await wild.stop();
   }

@@ -631,11 +631,11 @@ function motionOf(foe) {
   return was;
 }
 
-// Up to a foe by the shortest way, and there it stays within reach. Several at the same
-// foe spread out around it, each from the side it came from
+// Up to a foe by the shortest way, and there it keeps circling it within reach. Several at
+// the same foe spread out around it, each from the side it came from
 function closeIn(tad, foe) {
   const mine = girthOf(tad), touch = (foe.radius || 0) + mine, reach = reachTo(foe);
-  const hold = foe.variant === 'golden' ? touch + 10 : Math.max(touch + 8, Math.min(reach * 0.7, reach - 14));
+  const hold = foe.variant === 'golden' ? touch + 10 : Math.max(touch + 8, Math.min(Math.max(reach * 0.7, touch + 18), reach - 14));
   const motion = motionOf(foe), dist = distanceBetween(tad, foe) || 1;
   const own = Math.atan2(tad.y - foe.y, tad.x - foe.x);
   let side = own;
@@ -651,7 +651,8 @@ function closeIn(tad, foe) {
   const gap = isThere ? Math.max(Math.min(dist, hold), touch + 5) : hold;
   // Cuts off one that swims away
   const lead = isThere ? 0 : Math.min(45, dist / Math.max(0.5, topSpeedOf(tad)) * 0.7);
-  const spots = [side, own].map(a => ({ x: foe.x + motion.vx * lead + Math.cos(a) * gap, y: foe.y + motion.vy * lead + Math.sin(a) * gap }));
+  const spin = isThere && topSpeedOf(tad) > 0.3 ? 0.5 * Combat.spinOf(foe) : 0;
+  const spots = [side + spin, side, own].map(a => ({ x: foe.x + motion.vx * lead + Math.cos(a) * gap, y: foe.y + motion.vy * lead + Math.sin(a) * gap }));
   const to = spots.find(p => isOpen(foe, p, Math.min(mine, 20))) || foe; // With a wall in between it goes round
   return swim(tad, { to, vx, vy, ease: isThere ? 30 : 14 });
 }
@@ -665,9 +666,11 @@ function otherFoes() {
 }
 
 // A joined cell can't steer, but it strikes whichever of their foes is in its own reach
+const isInReach = (tad, foe) => isAlive(foe) && distanceBetween(foe, tad) < reachTo(foe) && Terrain.sees(tad, foe);
+// Of a foe that is joined with others, the cell it can reach. The one it is after may be on the far side
+const partInReach = (tad, foe) => Combat.crewOf(foe).find(part => isInReach(tad, part));
 function foeInReach(tad) {
   const main = anchorOf(tad).strikeTarget;
-  const isInReach = (foe) => isAlive(foe) && distanceBetween(foe, tad) < reachTo(foe) && Terrain.sees(tad, foe);
-  if (!main || isInReach(main)) return main;
-  return (tasks.get(anchorOf(tad))?.foes || []).find(isInReach) || main;
+  if (!main || isInReach(tad, main)) return main;
+  return partInReach(tad, main) || (tasks.get(anchorOf(tad))?.foes || []).find(foe => isInReach(tad, foe)) || main;
 }

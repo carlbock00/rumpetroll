@@ -165,14 +165,17 @@ function strokeOwn(isSelected) {
 }
 
 // ---------- Bars, names, markers ----------
-function drawBar(x, y, width, share, rgb) {
+// before: how full it was a moment ago. What has just gone is still shown, in white
+function drawBar(x, y, width, share, rgb, before = share) {
   const height = 4;
   ctx.fillStyle = 'rgba(4, 12, 22, 0.6)';
   ctx.beginPath(); ctx.roundRect(x - width / 2 - 1, y - 1, width + 2, height + 2, height); ctx.fill();
-  const filled = width * Math.max(0, Math.min(1, share));
-  if (filled < 0.5) return;
-  ctx.fillStyle = `rgb(${rgb})`;
-  ctx.beginPath(); ctx.roundRect(x - width / 2, y, Math.max(filled, height), height, height / 2); ctx.fill();
+  for (const [part, style] of [[before > share + 0.005 ? before : 0, 'rgba(255, 244, 232, 0.9)'], [share, `rgb(${rgb})`]]) {
+    const filled = width * Math.max(0, Math.min(1, part));
+    if (filled < 0.5) continue;
+    ctx.fillStyle = style;
+    ctx.beginPath(); ctx.roundRect(x - width / 2, y, Math.max(filled, height), height, height / 2); ctx.fill();
+  }
 }
 const healthRgb = (share) => share > 0.6 ? '110, 225, 160' : share > 0.3 ? '255, 200, 95' : '255, 105, 105';
 
@@ -180,6 +183,7 @@ const healthRgb = (share) => share > 0.6 ? '110, 225, 160' : share > 0.3 ? '255,
 let nameTags = [];
 function drawNameTag(entity, x, y, isMe) {
   const name = isMe ? me.name : entity.ownerName || entity.name;
+  if (entity.pose && !entity.seams) { x -= entity.pose.x; y -= entity.pose.y; } // It stays put while its creature strikes
   if (name) nameTags.push({ name, x, y, body: entity.seams && entity.body?.id, color: isMe ? '#8ff0cf' : entity.isIdlePlayer ? '#9a9ab0' : '#e4f0ff' });
 }
 function drawNames() {

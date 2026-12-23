@@ -155,7 +155,7 @@ module.exports = function createPeople(ctx) {
         health: Math.max(1, c.health), perks: c.perks || [], items: c.items || {},
         cellSpeedBonus: Creature.speedBonus(c), color: '#a0a0a0', vx: 0, vy: 0, lastHit: 0, lastAttack: 0, lastMoveTime: now,
         moveTarget: null, targetChangeTime: now, provoked: false, provokedBy: null, attackTarget: null,
-        chaseEnergy: 100, maxChaseEnergy: 100, isTired: false, tiredStartTime: 0, isSprinting: false, attackLungeTime: 0, attackLungeAngle: 0
+        chaseEnergy: 100, maxChaseEnergy: 100, isTired: false, tiredStartTime: 0, isSprinting: false
       };
     });
   }

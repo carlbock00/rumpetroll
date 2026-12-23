@@ -13,9 +13,9 @@ const PHAGES = 10;
 const POSTS = { soup: [...Array(PHAGES).fill('phage'), 'sentinel', 'sentinel'], heart: ['dickinsonia'] };
 const TRAIL = 2500;           // It searches this long for what slipped behind a rock
 const STYLE = {
-  phage: { speed: 1.5, orbit: 60, contact: 14, cooldown: 900 },
-  sentinel: { speed: 1.05, orbit: 20, contact: 24, cooldown: 1200, pierce: true }, // Bites through a Protector's armour
-  dickinsonia: { speed: 0.88, contact: 24, cooldown: 850 }
+  phage: { speed: 1.5, orbit: 60, contact: 14 },
+  sentinel: { speed: 1.05, orbit: 20, contact: 24, pierce: true }, // Bites through a Protector's armour
+  dickinsonia: { speed: 0.88, contact: 24 }
 };
 
 module.exports = function createGuards(ctx) {
@@ -125,18 +125,14 @@ module.exports = function createGuards(ctx) {
     const speed = ctx.moveSpeed * style.speed;
     if (target) {
       const { c, playerId } = target;
-      const angle = Math.atan2(c.y - npc.y, c.x - npc.x), via = Terrain.headFor(npc, c, npc.radius, 400, now);
+      const via = Terrain.headFor(npc, c, npc.radius, 400, now);
       const course = Math.atan2(via.y - npc.y, via.x - npc.x);
       const touching = npc.radius + (c.radius || 9) + style.contact;
       if (best > touching * 0.8) {
         npc.vx += Math.cos(course) * speed;
         npc.vy += Math.sin(course) * speed;
       }
-      if (best < touching && now - npc.lastAttack > style.cooldown) {
-        npc.lastAttack = npc.attackLungeTime = now;
-        npc.attackLungeAngle = angle;
-        ctx.hurt(playerId, npc, ctx.damageOf(npc) * (c.type === 'cell' ? ctx.cellResistance : 1), style.pierce);
-      }
+      if (best < touching) ctx.strike(npc, c, { of: playerId, damage: ctx.damageOf(npc) * (c.type === 'cell' ? ctx.cellResistance : 1), pierce: style.pierce, reach: touching });
     } else {
       const at = station(pool, post, index, now);
       const dx = at.x - npc.x, dy = at.y - npc.y, dist = Math.hypot(dx, dy) || 1;

@@ -72,6 +72,7 @@ A browser is only told about what its creatures could see, and only what has cha
 | `creature.js` | What a creature is, and what a browser may say about one |
 | `sight.js` | What each browser gets to know |
 | `fights.js` | Blows, eating, dying |
+| `combat.js` | How wild creatures strike, circle and dodge |
 | `gate.js` | Limits, and which messages are let in at all. **A new message has to be listed here** |
 | `auth.js`, `sessions.js`, `mail.js`, `chat.js` | Accounts, logins, mails, chat |
 | `pages.js`, `portrait.js`, `html.js` | The pages around the game |
@@ -83,8 +84,9 @@ A browser is only told about what its creatures could see, and only what has cha
 | `net.js`, `login.js` | The line to the server; logging in |
 | `game.js` | The game loop, input and menus |
 | `groups.js`, `bodies.js`, `jobs.js` | Groups, joined cells, special cells |
+| `combat.js` | Strikes, dodges, wounds |
 | `expansion.js`, `items.js`, `world.js` | Tree, upgrades, items, landmarks |
-| `biomes.js`, `terrain.js`, `landmarks.js`, `structures.js` | Rules shared with the server |
+| `biomes.js`, `terrain.js`, `landmarks.js`, `structures.js`, `strikes.js` | Rules shared with the server |
 | `sea.js`, `cells.js`, `look.js` and the rest | How it all looks |
 | `account.js`, `site.css` | The pages around the game |
 

@@ -1,17 +1,23 @@
 // Fights, eating and dying. The browsers say who strikes whom. Here it is checked that they
 // could have: near enough, not stronger than the creature is, not more often than it can.
+// How a strike goes is in public/strikes.js, what wild creatures do in combat.js.
 const Creature = require('./creature');
 const Structures = require('./public/structures');
+const Strikes = require('./public/strikes');
 const { saves } = require('./db');
 
-const HARDEST = 2.6;      // The most one blow can be, times its normal damage (spike first, pack, ram)
-const BLOW_TIME = 600;    // One such blow in this time, and two saved up
+const HARDEST = 3.15;     // The most one blow can be, times its normal damage (lucky, at full speed, in a pack)
+const BLOW_TIME = 700;    // In this time a creature deals STEADY times its normal damage at most,
+const STEADY = 1.6;       // or up to SAVED times at once, if it has waited
+const SAVED = 5;
+const STUNG = 2;          // All of that twice with a stinger, which hits first
+const ANNOUNCED = 3000;   // A strike can be said to have missed this long after it began
 const STRAYED = 280;      // A creature can be this far from where it was last reported
 const SLACK = 1.5;        // Both sides have moved since the blow was struck
 const MOST_SPLASH = 200;
 
 module.exports = function createFights(ctx) {
-  const { players, npcs, food, people, sight, expansion } = ctx;
+  const { players, npcs, food, people, sight, expansion, combat } = ctx;
   const finite = Number.isFinite;
 
   // The creature behind a message, and where it is
@@ -25,11 +31,11 @@ module.exports = function createFights(ctx) {
   // How much of a blow counts
   function strength(player, c, wanted) {
     if (people.isFree(player)) return finite(wanted) && wanted > 0 ? wanted : 0;
-    const most = Creature.damage(c) * HARDEST, now = Date.now(), blows = player.blows ||= new Map();
-    const b = blows.get(c.id) || { left: most * 3, at: now };
-    b.left = Math.min(most * 3, b.left + (now - b.at) / BLOW_TIME * most);
+    const normal = Creature.damage(c) * (c.hasSword ? STUNG : 1), now = Date.now(), blows = player.blows ||= new Map();
+    const b = blows.get(c.id) || { left: normal * SAVED, at: now };
+    b.left = Math.min(normal * SAVED, b.left + (now - b.at) / BLOW_TIME * normal * STEADY);
     b.at = now;
-    const damage = Math.min(finite(wanted) ? wanted : Creature.damage(c), most, b.left);
+    const damage = Math.min(finite(wanted) ? wanted : Creature.damage(c), normal * HARDEST, b.left);
     if (!(damage > 0)) return 0;
     b.left -= damage;
     if (blows.size > 4 * Creature.MOST_CREATURES) blows.clear(); // Mostly of the dead
@@ -43,8 +49,35 @@ module.exports = function createFights(ctx) {
     return from && Math.hypot(target.x - from.x, target.y - from.y) < range ? strength(player, from.c, data.damage) : 0;
   }
 
+  // Strikes of players' creatures under way: creature → { to, at }
+  const begun = new Map();
+  setInterval(() => { for (const [id, { at }] of begun) if (Date.now() - at > ANNOUNCED) begun.delete(id); }, 10000).unref();
+
   function register(socket) {
     const mine = () => { const p = players[socket.id]; return p && !p.isDead ? p : null; };
+
+    // One of its creatures begins to strike. Everyone near sees that coming. The blow itself follows below
+    socket.on('strike', (data) => {
+      const c = data && mine()?.creatures.find(o => o.id === data.id), { to } = data || {};
+      if (!c || typeof to !== 'string' || to.length > 60) return;
+      begun.set(c.id, { to, at: Date.now() });
+      sight.near(c.x, c.y, 'strike', { id: c.id, to }, socket);
+      if (Object.hasOwn(npcs, to)) combat.sees(npcs[to], c, Strikes.styleOf(c));
+    });
+    // One of its creatures gets out of the way
+    socket.on('dodge', (data) => {
+      const c = data && mine()?.creatures.find(o => o.id === data.id);
+      if (c && finite(data.angle)) sight.near(c.x, c.y, 'dodge', { id: c.id, angle: data.angle }, socket);
+    });
+    // A strike at one of its creatures hit nothing: whoever struck is open for a moment
+    socket.on('missed', (data) => {
+      const player = mine(), id = data?.id, s = begun.get(id);
+      if (!player || typeof id !== 'string') return;
+      if (Object.hasOwn(npcs, id)) return combat.missed(npcs[id], player.id);
+      if (!s || Date.now() - s.at > ANNOUNCED || !player.creatures.some(c => c.id === s.to)) return;
+      begun.delete(id);
+      sight.near(player.x, player.y, 'opened', { id });
+    });
 
     socket.on('attackNPC', (data) => {
       const player = mine();
@@ -54,7 +87,7 @@ module.exports = function createFights(ctx) {
       // A sleeping Protector takes the hits meant for creatures behind it
       if (npc.isIdlePlayer) npc = Structures.guardOf(npc, from, people.sleepersOf(npc.ownerName)) || npc;
 
-      const damage = strength(player, from.c, data.damage) * (npc.isIdlePlayer && npc.hasProtector ? Structures.ARMOUR : 1);
+      const damage = strength(player, from.c, data.damage) * (npc.isIdlePlayer && npc.hasProtector ? Structures.ARMOUR : 1) * combat.weakness(npc);
       if (!damage) return;
       npc.health = Math.max(0, npc.health - damage);
       npc.lastHit = Date.now();
@@ -63,12 +96,12 @@ module.exports = function createFights(ctx) {
       const angle = Math.atan2(npc.y - from.y, npc.x - from.x);
       npc.vx += Math.cos(angle);
       npc.vy += Math.sin(angle);
-      sight.near(npc.x, npc.y, 'npcDamaged', { npcId: npc.id, health: npc.health, damage, crit: !!data.crit, x: npc.x, y: npc.y });
+      sight.near(npc.x, npc.y, 'npcDamaged', { npcId: npc.id, health: npc.health, damage, crit: !!data.crit, angle, by: player.id, x: npc.x, y: npc.y });
       expansion.onAttack(npc, socket.id, { venom: !!data.venom && !!from.c.perks?.includes('venom'), attackerId: from.c.id });
       if (npc.health <= 0) expansion.kill(npc, from.c.id);
     });
 
-    // Another player's creature: its own browser works out what the blow does to it
+    // Another player's creature: its own browser says whether it got away, and what the blow does to it
     socket.on('attackPlayer', (data) => {
       const player = mine(), target = data && Object.hasOwn(players, data.targetId) && players[data.targetId];
       if (!player || !target || target === player || target.isDead || target.isInactive) return;
@@ -77,11 +110,8 @@ module.exports = function createFights(ctx) {
       if (!from || !victim || Math.hypot(victim.x - from.x, victim.y - from.y) > (ctx.attackRange + victim.radius) * SLACK + 60) return;
       const damage = strength(player, from.c, data.damage);
       if (!damage) return;
-      const angle = Math.atan2(victim.y - from.y, victim.x - from.x);
-      people.tell(target.name, 'playerAttacked', {
-        attackerId: player.id, by: from.c.id, creatureId: victim.id, damage, x: from.x, y: from.y, knockbackX: Math.cos(angle), knockbackY: Math.sin(angle)
-      });
-      sight.near(victim.x, victim.y, 'playerDamaged', { playerId: target.id, creatureId: victim.id, damage, x: victim.x, y: victim.y }, socket);
+      const strike = player.creatures.some(c => c.id === data.strike) ? data.strike : from.c.id; // Joined cells strike as one
+      people.tell(target.name, 'playerAttacked', { by: from.c.id, strike, creatureId: victim.id, damage, crit: !!data.crit, x: from.x, y: from.y });
     });
 
     // A toxin cloud around a creature. Sleeping players are never hit by it

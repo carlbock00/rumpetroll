@@ -425,8 +425,9 @@ function reflectDamage(tad, npc, damage) {
 }
 
 // Something hits a creature, unless a Protector stands in the way. Returns who took it
-function takeHit(tad, from, damage, pierce) {
+function takeHit(tad, from, damage, { pierce, crit, angle } = {}) {
   const victim = Structures.guardOf(tad, from, myTadpoles) || tad;
+  damage *= Combat.weakness(victim);
   if (victim.hasProtector && !pierce) damage *= Structures.ARMOUR;
   if (from.id && npcs[from.id]) {
     reflectDamage(victim, from, damage);
@@ -434,7 +435,8 @@ function takeHit(tad, from, damage, pierce) {
   }
   victim.health -= damage;
   victim.lastHit = Date.now();
-  spawnDamageText(victim.x, victim.y, damage);
+  Combat.feel(victim, from, damage, crit, angle);
+  if (crit || damage > 0.3 * maxHealthOf(victim)) spawnDamageText(victim.x, victim.y - victim.radius - 36, damage, null, true);
   return victim;
 }
 
@@ -599,19 +601,21 @@ const canDash = (tad) => hasPerk(tad, 'jet') && tad.type !== 'bacteria' && !tad.
 const canNova = (tad) => tad.type === 'cell' && hasPerk(tad, 'nova') && !tad.isHibernating;
 const selectedCreaturesWith = (test) => myTadpoles.filter(t => selectedTadpoles.has(t.id) && test(t));
 
+// SPACE: a creature gets out of the way, and one with a Jet Burst goes a good deal further
 function useDash() {
   if (isDead || isSecondaryWindow) return;
   const now = Date.now();
-  for (const tad of selectedCreaturesWith(canDash)) {
-    if (now < (tad.dashReadyAt || 0)) continue;
-    let dx = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0);
-    let dy = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0);
-    const goal = tad.attackTarget || attackTarget || tad.moveTarget || moveTarget;
-    if (!dx && !dy && goal) { dx = goal.x - tad.x; dy = goal.y - tad.y; }
-    if (!dx && !dy) { dx = tad.vx; dy = tad.vy; }
-    const angle = dx || dy ? Math.atan2(dy, dx) : (tad.angle || 0);
-    tad.dashReadyAt = now + DASH_COOLDOWN;
-    tad.dash = { angle, until: now + DASH_TIME, hit: new Set(), ghosts: [] };
+  for (const tad of Combat.whoDodges()) {
+    const jet = matesOf(tad).find(t => canDash(t) && now >= (t.dashReadyAt || 0)), foe = tad.attackTarget || attackTarget;
+    // At what it is after, unless it has to get away from something. One that rams goes right into it
+    const isAtFoe = jet && foe && !isSteered(tad) && (hasPerk(jet, 'ram') || !Combat.threatTo(tad));
+    const angle = isAtFoe ? Math.atan2(foe.y - tad.y, foe.x - tad.x) : Combat.wayFor(tad);
+    if (!jet) {
+      Combat.slip(tad, angle);
+      continue;
+    }
+    jet.dashReadyAt = now + DASH_COOLDOWN;
+    jet.dash = { angle, until: now + DASH_TIME, hit: new Set(), ghosts: [] };
     tad.vx += Math.cos(angle) * 1.2;
     tad.vy += Math.sin(angle) * 1.2;
   }
@@ -852,13 +856,14 @@ function renderColonyHud() {
   // Runs every physics step, so only touch the DOM when something changed
   const now = Date.now();
   const abilities = [];
-  const dashers = selectedCreaturesWith(canDash);
+  const dashers = selectedCreaturesWith(canDash), dodgers = selectedCreaturesWith(t => Combat.isFighting(t) && Combat.slipFar(anchorOf(t)) > 0).map(anchorOf);
   const bombers = selectedCreaturesWith(canNova);
   const readiness = (list, field, cooldown) => {
     const wait = Math.max(0, Math.min(...list.map(t => (t[field] || 0) - now)));
     return Math.round(20 * (1 - Math.min(1, wait / cooldown))) * 5;
   };
-  if (dashers.length) abilities.push({ id: 'dashAbility', ready: readiness(dashers, 'dashReadyAt', DASH_COOLDOWN) });
+  if (dashers.length) abilities.push({ id: 'dashAbility', name: 'Dash', ready: readiness(dashers, 'dashReadyAt', DASH_COOLDOWN) });
+  else if (dodgers.length) abilities.push({ id: 'dashAbility', name: 'Dodge', ready: readiness(dodgers, 'slipReadyAt', Strikes.DODGE_REST) });
   if (bombers.length) abilities.push({ id: 'novaAbility', ready: readiness(bombers, 'novaReadyAt', NOVA_COOLDOWN) });
 
   const key = JSON.stringify([colony, myTadpoles.map(t => [t.type, Math.floor(t.food || 0), t.items]), [...selectedTadpoles], abilities, isDead]);
@@ -883,6 +888,7 @@ function renderColonyHud() {
     const ability = abilities.find(a => a.id === id);
     el.classList.toggle('hidden', !ability || isDead);
     if (!ability) continue;
+    if (ability.name) el.lastChild.textContent = ` ${ability.name}`;
     el.style.setProperty('--ready', `${ability.ready}%`);
     el.classList.toggle('ready', ability.ready === 100);
   }
