@@ -13,6 +13,7 @@ const SAVED = 5;
 const STUNG = 2;          // All of that twice with a stinger, which hits first
 const ANNOUNCED = 3000;   // A strike can be said to have missed this long after it began
 const STRAYED = 280;      // A creature can be this far from where it was last reported
+const FARTHEST = 900;     // Nobody strikes at something further away than this
 const SLACK = 1.5;        // Both sides have moved since the blow was struck
 const MOST_SPLASH = 200;
 
@@ -49,6 +50,16 @@ module.exports = function createFights(ctx) {
     return from && Math.hypot(target.x - from.x, target.y - from.y) < range ? strength(player, from.c, data.damage) : 0;
   }
 
+  // Whom a strike is aimed at: a wild or a sleeping creature, or one of another player's
+  function preyOf(player, id) {
+    if (Object.hasOwn(npcs, id)) return npcs[id];
+    for (const other of Object.values(players)) {
+      const c = other !== player && other.creatures.find(o => o.id === id);
+      if (c) return c;
+    }
+    return null;
+  }
+
   // Strikes of players' creatures under way: creature → { to, at }
   const begun = new Map();
   setInterval(() => { for (const [id, { at }] of begun) if (Date.now() - at > ANNOUNCED) begun.delete(id); }, 10000).unref();
@@ -58,11 +69,12 @@ module.exports = function createFights(ctx) {
 
     // One of its creatures begins to strike. Everyone near sees that coming. The blow itself follows below
     socket.on('strike', (data) => {
-      const c = data && mine()?.creatures.find(o => o.id === data.id), { to } = data || {};
-      if (!c || typeof to !== 'string' || to.length > 60) return;
-      begun.set(c.id, { to, at: Date.now() });
-      sight.near(c.x, c.y, 'strike', { id: c.id, to }, socket);
-      if (Object.hasOwn(npcs, to)) combat.sees(npcs[to], c, Strikes.styleOf(c));
+      const player = mine(), c = data && player?.creatures.find(o => o.id === data.id);
+      const prey = c && typeof data.to === 'string' && preyOf(player, data.to);
+      if (!prey || Math.hypot(prey.x - c.x, prey.y - c.y) > FARTHEST) return;
+      begun.set(c.id, { to: prey.id, at: Date.now() });
+      sight.near(c.x, c.y, 'strike', { id: c.id, to: prey.id }, socket);
+      if (Object.hasOwn(npcs, prey.id)) combat.sees(prey, c, Strikes.styleOf(c));
     });
     // One of its creatures gets out of the way
     socket.on('dodge', (data) => {

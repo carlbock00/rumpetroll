@@ -57,6 +57,7 @@ test('a strike is seen coming, and whoever misses is open for a moment', async (
   b.say('missed', { id: mine }); // Once for every strike
   await assert.rejects(a.next('opened', undefined, 400));
   a.say('strike', { id: yours, to: mine }); // Not in the name of somebody else's creature
+  for (const to of ['__proto__', 'nobody', mine, 5]) a.say('strike', { id: mine, to }); // Nor at what isn't there
   await assert.rejects(b.next('strike', undefined, 400));
   await closeAll(a, b);
 });
