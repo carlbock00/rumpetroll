@@ -54,9 +54,17 @@ module.exports = function createPages({ ranks, sessions }) {
   const router = express.Router();
   const send = (res, options, body) => res.type('html').send(String(page({ user: res.locals.user, ...options }, body)));
 
-  // The game itself
-  const game = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8').replaceAll('Rumpetroll', () => String(html`${config.siteName}`)).replaceAll('SITE_URL', config.siteUrl);
-  router.get('/', (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(game));
+  // The game itself. It is read again when it has changed: its scripts are new at once, too, and the old page doesn't know them
+  const gameFile = path.join(__dirname, 'public', 'index.html');
+  let game, changedAt;
+  const readGame = () => {
+    const { mtimeMs } = fs.statSync(gameFile);
+    if (mtimeMs === changedAt) return game;
+    game = fs.readFileSync(gameFile, 'utf8').replaceAll('Rumpetroll', () => String(html`${config.siteName}`)).replaceAll('SITE_URL', config.siteUrl);
+    changedAt = mtimeMs;
+    return game;
+  };
+  router.get('/', (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(readGame()));
 
   const notFound = (res) => send(res.status(404), { title: 'Not found' }, html`
     <section class="narrow"><h1>Nothing swims here</h1><p>There is no such page.</p></section>`);
