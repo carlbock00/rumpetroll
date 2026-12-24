@@ -533,12 +533,11 @@ function rebuildCreatureList() {
   const list = document.getElementById('creatureList');
   const main = activeCreature();
   const itemsOf = (tad) => (isSecondaryWindow ? { plankton: heldOf(tad, 'plankton') } : carriedBy(tad)); // Others aren't sent to a second window
-  // A lone creature needs no selector, and the card above shows its plankton. So its row waits for something else to carry
-  const shown = myTadpoles.length > 1 || (myTadpoles.length && Object.entries(itemsOf(myTadpoles[0])).some(([kind, n]) => n > 0 && !inStacks(kind))) ? myTadpoles : [];
+  const shown = myTadpoles.length > 1 ? myTadpoles : []; // A lone creature needs no selector
   const groups = groupNumbers();
   const rows = shown.map((tad, i) => ({
     tad, number: i + 1, isMain: tad === main,
-    selected: shown.length > 1 && selectedTadpoles.has(tad.id), pick: pickState(tad),
+    selected: selectedTadpoles.has(tad.id), pick: pickState(tad),
     group: groups.get(tad),
     items: itemsOf(tad),
     giving: handovers.filter(h => h.from === tad).map(h => [h.kind, h.startedAt]),
@@ -576,23 +575,19 @@ function creatureRow({ tad, number, isMain, selected, pick, chain, items, giving
   row.className = ['creature-item', selected && 'selected', selected && !isMain && 'along', chain && `chained chain-${chain}`, pick && `pick-${pick}`].filter(Boolean).join(' ');
   row.dataset.creatureId = tad.id;
   row.dataset.creatureIndex = number - 1;
-  // A lone creature is simply "you", so only its items are listed
-  const alone = myTadpoles.length === 1;
-  if (alone) row.classList.add('alone');
   const isMixed = [...Object.entries(items), ...coming].some(([kind, n]) => n > 0 && !inStacks(kind)); // More than plankton
-  if (!alone) {
-    const atp = Structures.ATP_HELD[tad.job] ? `ATP ${tad.atp || 0}<small>/${Structures.ATP_HELD[tad.job]}</small>` : '';
-    row.innerHTML = `<div class="creature-line"><span>${kindOf(tad).icon} ${titleOf(tad)}</span><span class="creature-notes">${atp && `<span>${atp}</span>`}</span></div>`;
-    // How full it is. If there is only plankton in it, that says it all, and there is no second line
-    const fill = isMixed || !(items.plankton || coming.length) ? Object.assign(document.createElement('div'), { className: 'fill', innerHTML: '<b></b>' }) : itemSlot(tad, 'plankton', '');
-    const read = () => `${storedIn(tad)}/${storageOf(tad)}`;
-    fill.querySelector('b').textContent = read();
-    liveNumbers = liveNumbers.filter(({ el }) => !fill.contains(el));
-    liveNumbers.push({ el: fill.querySelector('b'), read });
-    if (!isMixed && coming.length) fill.classList.add('coming');
-    row.querySelector('.creature-notes').append(fill);
-  }
-  if (isMixed) {
+  const atp = Structures.ATP_HELD[tad.job] ? `ATP ${tad.atp || 0}<small>/${Structures.ATP_HELD[tad.job]}</small>` : '';
+  row.innerHTML = `<div class="creature-line"><span>${kindOf(tad).icon} ${titleOf(tad)}</span><span class="creature-notes">${atp && `<span>${atp}</span>`}</span></div>`;
+  // How full it is. If there is only plankton in it, that says it all, and there is no second line.
+  // Nor is there one for the creature whose inside the card above shows (hold.js)
+  const fill = isMain || isMixed || !(items.plankton || coming.length) ? Object.assign(document.createElement('div'), { className: 'fill', innerHTML: '<b></b>' }) : itemSlot(tad, 'plankton', '');
+  const read = () => `${storedIn(tad)}/${storageOf(tad)}`;
+  fill.querySelector('b').textContent = read();
+  liveNumbers = liveNumbers.filter(({ el }) => !fill.contains(el));
+  liveNumbers.push({ el: fill.querySelector('b'), read });
+  if (!isMixed && coming.length) fill.classList.add('coming');
+  row.querySelector('.creature-notes').append(fill);
+  if (isMixed && !isMain) {
     const slots = document.createElement('div');
     slots.className = 'inv-slots';
     for (const id of Object.keys(Landmarks.ITEMS)) if (items[id]) {
@@ -622,22 +617,28 @@ function itemSlot(tad, id, count) {
   slot.dataset.hint = dragHint();
   slot.innerHTML = `<img src="${itemIcon(id)}" alt="${name}" draggable="false"><b>${count}</b><button class="inv-drop" tabindex="-1" aria-label="Drop one ${name}">×</button>`;
   if (stack) liveNumbers.push({ el: slot.querySelector('b'), read: () => `${heldOf(tad, id)}` });
-  handleSlot(slot, () => tad, id);
+  handleSlots(slot, () => tad);
   return slot;
 }
 
-// Lets it be dragged, and dropped one by one
-function handleSlot(slot, ownerOf, id) {
-  const drop = () => { if (!isSecondaryWindow && ownerOf()) throwItem(ownerOf(), id); }; // A second window is only there to look at
-  slot.querySelector('.inv-drop').addEventListener('click', (e) => { e.stopPropagation(); drop(); });
-  slot.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-    if (e.pointerType === 'touch') return; // A finger resting on it is about to drag it
-    stopDragging();
-    drop();
+// Lets what lies in there be dragged, and dropped one by one: everything with data-item
+function handleSlots(box, ownerOf) {
+  const slotAt = (e) => (!isSecondaryWindow && ownerOf() ? e.target.closest('[data-item]') : null); // A second window is only there to look at
+  box.addEventListener('click', (e) => {
+    if (!e.target.closest('.inv-drop')) return;
+    e.stopPropagation();
+    if (slotAt(e)) throwItem(ownerOf(), slotAt(e).dataset.item);
   });
-  slot.addEventListener('pointerdown', (e) => {
-    if (e.button === 0 && !isSecondaryWindow && ownerOf() && !e.target.closest('.inv-drop')) pressedSlot = { from: ownerOf(), kind: id, slot, pointer: e.pointerId, x: e.clientX, y: e.clientY };
+  box.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const slot = slotAt(e);
+    if (!slot || e.pointerType === 'touch') return; // A finger resting on it is about to drag it
+    stopDragging();
+    throwItem(ownerOf(), slot.dataset.item);
+  });
+  box.addEventListener('pointerdown', (e) => {
+    const slot = slotAt(e);
+    if (e.button === 0 && slot) pressedSlot = { from: ownerOf(), kind: slot.dataset.item, slot, pointer: e.pointerId, x: e.clientX, y: e.clientY };
   });
 }
 

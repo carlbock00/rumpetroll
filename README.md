@@ -103,7 +103,7 @@ A browser is only told about what its creatures could see, and only what it can'
 | `sound.js` | The music and all sounds, made by the browser as it goes. `M` turns them off |
 | `badges.js` | The next goal, the page with all badges, the moment one is earned. What there is to earn is in `goals.js`, `medal.css` is how they look |
 | `farewell.js`, `portraits.js` | The page for creatures that died while their player was away; living pictures of creatures, for it and the ranks |
-| `expansion.js`, `items.js`, `world.js` | Tree, upgrades, items, landmarks |
+| `expansion.js`, `items.js`, `hold.js`, `world.js` | Tree, upgrades, items, what the selected creature holds, landmarks |
 | `biomes.js`, `terrain.js`, `landmarks.js`, `structures.js`, `shield.js`, `strikes.js`, `goals.js` | Rules shared with the server |
 | `motion.js`, `memory.js` | Where others are right now; remembering what was worked out. Also shared |
 | `idling.js`, `away.js` | How creatures swim about while their player is away (the first one is shared); is anybody at the keyboard? |

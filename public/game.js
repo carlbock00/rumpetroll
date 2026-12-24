@@ -14,7 +14,7 @@ const hibernateBtn = document.getElementById('hibernateBtn');
 const farmBtn = document.getElementById('farmBtn');
 const restartBtn = document.getElementById('restartBtn');
 // The selected creature, top right: its name, a tube of health, a row of spines for its strength
-// (see showVital), and a string of roe with a bead for each thing it has room for (see showStorage)
+// (see showVital), and what it holds (hold.js)
 const SPINES = 14;
 document.getElementById('statsDisplay').innerHTML = `<div id="typeStat" class="creature-name"></div>
   <div id="healthBar" class="vital" title="Health">
@@ -27,11 +27,7 @@ document.getElementById('statsDisplay').innerHTML = `<div id="typeStat" class="c
     <div class="spines">${Array.from({ length: SPINES }, (_, i) => `<i style="--i: ${i}"></i>`).join('')}</div>
     <b>0</b>
   </div>
-  <div id="storageBar" class="vital">
-    <div class="pouch" data-item="plankton"><img src="${itemIcon('plankton')}" alt="Plankton" draggable="false"><button class="inv-drop" tabindex="-1" aria-label="Drop one Plankton">×</button></div>
-    <svg class="roe"></svg>
-    <b><span></span><small></small></b>
-  </div>`;
+  <div id="storageBar" class="hold"></div>`;
 const typeStat = document.getElementById('typeStat');
 const creatureList = document.getElementById('creatureList');
 const upgradeMenu = document.getElementById('upgradeMenu');
@@ -416,40 +412,8 @@ function showVital(name, tad, value, rgb, share, before = share) {
   if (name === 'strength' && number > last.number) bar.animate([{ filter: 'brightness(1.9)' }, { filter: 'none' }], { duration: 900, easing: 'ease-out' });
 }
 
-// What it holds, plankton first, then its other items, each in its colour, and the room that is left
-let shownStorage = { key: '' };
-function showStorage(tad) {
-  const room = tad ? storageOf(tad) : 0, held = tad ? Object.entries(carriedBy(tad)).filter(([, n]) => n > 0) : [];
-  const key = JSON.stringify([tad?.id, room, held]);
-  if (shownStorage.key === key) return;
-  const n = held.reduce((sum, [, count]) => sum + count, 0), was = shownStorage.id === tad?.id ? shownStorage.n : n;
-  shownStorage = { key, id: tad?.id, n };
-  const bar = document.getElementById('storageBar'), [count, most] = bar.lastElementChild.children;
-  count.textContent = n;
-  most.textContent = `/${room}`;
-  bar.classList.toggle('full', n >= room);
-  bar.lastElementChild.title = `Storage: ${held.map(([kind, some]) => countText(kind, some)).join(', ') || 'empty'}`;
-  bar.firstElementChild.dataset.hint = dragHint();
-  drawRoe(bar.querySelector('.roe'), room, held, was);
-}
-// The more there is room for, the smaller the beads and the more rows of them. was: how many
-// there were before. The new ones pop up
-function drawRoe(svg, room, held, was) {
-  const rows = room <= 30 ? 2 : room <= 60 ? 3 : 4, pitch = [7, 5.2, 4.1][rows - 2], r = pitch * 0.43, beads = [];
-  const colors = held.flatMap(([kind, n]) => Array.from({ length: n }, (_, i) => (kind === 'plankton' ? PLANKTON_COLORS[i * 7 % 5 % PLANKTON_COLORS.length] : Landmarks.ITEMS[kind].color)));
-  for (let i = 0; i < room; i++) {
-    const row = i % rows, x = (r + 0.4 + Math.floor(i / rows) * pitch + (row % 2) * pitch / 2).toFixed(2), y = (r + 0.4 + row * pitch * 0.866).toFixed(2), color = colors[i];
-    beads.push(color ? `<g${i >= was ? ' class="new"' : ''}><circle cx="${x}" cy="${y}" r="${r.toFixed(2)}" fill="rgb(${color})"/><circle cx="${x}" cy="${y}" r="${r.toFixed(2)}" fill="url(#beadLight)"/></g>`
-      : `<circle class="free" cx="${x}" cy="${y}" r="${(r * 0.74).toFixed(2)}"/>`);
-  }
-  const wide = Math.ceil(room / rows) * pitch + pitch / 2 + 0.8, high = (rows - 1) * pitch * 0.866 + 2 * r + 0.8;
-  svg.setAttribute('viewBox', `0 0 ${wide.toFixed(1)} ${high.toFixed(1)}`);
-  svg.style.width = `${wide}px`;
-  svg.innerHTML = `<defs><radialGradient id="beadLight" cx=".36" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".34" stop-color="#fff" stop-opacity=".18"/><stop offset="1" stop-color="#021a26" stop-opacity=".42"/></radialGradient></defs>${beads.join('')}`;
-}
-
 const shownCreature = () => selectedCreature() || myTadpoles[0]; // Or the first one if none is selected
-handleSlot(document.querySelector('#storageBar .pouch'), shownCreature, 'plankton');
+Hold.build(document.getElementById('storageBar'));
 
 function updateStatsDisplay() {
   const tad = shownCreature(), title = tad ? titleOf(tad) : '-';
@@ -458,7 +422,7 @@ function updateStatsDisplay() {
   showVital('health', tad, tad?.health || 0, healthRgb(share), share, before);
   document.getElementById('healthBar').classList.toggle('low', !!tad && share <= 0.3);
   showVital('strength', tad, strength, '178, 156, 255', Math.sqrt(strength / STRONGEST));
-  showStorage(tad);
+  Hold.show(tad);
   renderCreatureList();
 }
 
