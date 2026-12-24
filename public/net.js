@@ -1,7 +1,8 @@
 // The line to the server. Our own creatures live here in the browser, and we report what
 // is new about them. Everything else in the sea we only get to know as far as our creatures
 // can see (sight.js on the server). Loaded before game.js, sharing its scope.
-const socket = io({ autoConnect: false, auth: (give) => give({ was: playedOn }) });
+// One open line from the start. Only where that is not possible it asks again and again
+const socket = io({ autoConnect: false, transports: ['websocket', 'polling'], tryAllTransports: true, auth: (give) => give({ was: playedOn }) });
 let myId = null;               // Of the player: the connection that plays
 let playedOn = null;           // The connection this page last played on
 let isOnline = false;          // Connected, and the server has told us who we are
@@ -19,6 +20,29 @@ const noticeBox = document.getElementById('notice');
 function showNotice(text) {
   noticeBox.textContent = text;
   noticeBox.classList.toggle('hidden', !text);
+}
+
+// ---------- What time it is on the server ----------
+// All news says when it was so, by the server's clock (public/motion.js)
+const clock = Motion.createClock();
+let asks = 0, askedAt = 0;
+function askTime(now) {
+  if (!socket.connected || now - askedAt < (asks < 8 ? 150 : 2500)) return;
+  askedAt = now;
+  asks++;
+  const asked = performance.now();
+  socket.emit('clock', clock.trip, (there) => clock.answer(asked, there));
+}
+socket.on('connect', () => { // It may have started again, and its clock with it
+  clock.forget();
+  asks = askedAt = 0;
+});
+
+// How good the line is, for whoever writes /ping
+async function showPing() {
+  const trips = clock.trips.sort((a, b) => a - b), ms = (n) => `${Math.round(n)} ms`;
+  const { busy, held } = await fetch('/healthz').then(answer => answer.json()).catch(() => ({}));
+  announce(`Line: ${ms(trips[trips.length >> 1] || 0)} there and back, up to ${ms(trips.at(-1) || 0)} (${socket.io.engine.transport.name}). Server: ${busy ?? '?'}% busy, held up for ${ms(held || 0)} at most`, 'base');
 }
 
 // ---------- Coming and going ----------
@@ -78,7 +102,7 @@ socket.on('init', ({ id, you, version, creatures, isSecondary, resumed, died, sa
   isSecondaryWindow = !!isSecondary;
   Safety.setSafeFor(safeFor);
   if (!isSecondary) playedOn = socket.id;
-  serverKnows.clear();
+  tellAll();
   if (died) return showDeath('You Died While Inactive', 'The last of your creatures was killed while you were away.');
   if (document.hidden && !isSecondary) socket.emit('playerInactive'); // Opened in the background
   if (isDead || (resumed && myTadpoles.length)) return; // Nothing has happened to them meanwhile
@@ -115,42 +139,71 @@ function wakeUpWith(records) {
   updateSelectionCount();
 }
 
-// A second window shows the same creatures as the first, gliding after their news
-function mirrorCreatures(list) {
+// A second window shows the same creatures as the first. Every step
+function mirrorCreatures(list, time) {
   const count = myTadpoles.length;
   myTadpoles = list.map((seen, i) => {
+    Motion.follow(seen, time, Motion.PICTURE);
     let tad = myTadpoles.find(t => t.id === seen.id) || (i === 0 && myTadpoles[0]);
     if (!tad) {
       tad = { x: seen.x, y: seen.y, lastHit: 0, lastAttack: 0 };
       initializeTadpole(tad);
     }
     if (selectedTadpoles.delete(tad.id)) selectedTadpoles.add(seen.id);
-    const { x, y } = tad, near = Math.hypot(seen.x - x, seen.y - y) < 200;
-    Object.assign(tad, seen, { name: me.name, color: LOOKS[seen.type] });
-    if (near) Object.assign(tad, { x: x + (seen.x - x) * 0.3, y: y + (seen.y - y) * 0.3 });
-    else Object.assign(tad, { renderX: seen.x, renderY: seen.y });
-    return tad;
+    return Object.assign(tad, seen, { name: me.name, color: LOOKS[seen.type], x: seen.easedX, y: seen.easedY });
   });
   if (myTadpoles.length !== count) updateSelectionCount();
 }
 
 // ---------- What we tell about our own ----------
-const TOLD = ['type', 'x', 'y', 'vx', 'vy', 'angle', 'radius', 'health', 'food', 'atp', 'act', 'items', 'perks', 'body', 'lines', 'group', 'job',
+// Where they are is told apart from the rest: as soon as others would be wrong about it
+const WRONG_BY = 1, TURNED = 0.1; // Pixels, and an angle
+const toldPlaces = new Map();     // creature id → { line, angle }: what the others go by. Also 'closest', see reportPosition
+const tenth = (n) => Math.round(n * 10) / 10, hundredth = (n) => Math.round(n * 100) / 100;
+const GAINS = 0.06;               // Speed a creature can gain in a step by swimming, as on the server
+const speeds = new WeakMap();     // creature → what it swam at in the last four steps
+function noteSpeeds() {
+  for (const tad of myTadpoles) {
+    const last = speeds.get(tad) || [];
+    last.unshift([tad.vx, tad.vy]);
+    if (last.length > 4) last.pop();
+    speeds.set(tad, last);
+  }
+}
+function placeNews(id, tad, time) {
+  const pace = Biomes.valueAt('speed', tad.x, tad.y), flow = tad.isHibernating ? { x: 0, y: 0 } : colonyFlow(tad);
+  const last = speeds.get(tad), then = last?.[3] || [tad.vx, tad.vy], [ax, ay] = Motion.swims((tad.vx - then[0]) / 3 * pace, (tad.vy - then[1]) / 3 * pace, GAINS);
+  const news = {
+    x: tenth(tad.x), y: tenth(tad.y), vx: hundredth(tad.vx * pace + flow.x), vy: hundredth(tad.vy * pace + flow.y),
+    ax: Math.round(ax * 1000) / 1000, ay: Math.round(ay * 1000) / 1000, angle: hundredth(tad.angle || 0)
+  };
+  toldPlaces.set(id, { line: Motion.lineOf(news.x, news.y, news.vx, news.vy, news.ax, news.ay, time, Motion.PICTURE), angle: news.angle });
+  return news;
+}
+function isWrong(id, tad, time) {
+  const told = toldPlaces.get(id);
+  return !told || Motion.isOff(told.line, tad.x, tad.y, time, WRONG_BY) || Math.abs(wrapAngle((tad.angle || 0) - told.angle)) > TURNED;
+}
+
+const TOLD = ['type', 'radius', 'health', 'food', 'atp', 'act', 'items', 'perks', 'body', 'lines', 'group', 'job',
   'healthLevel', 'strengthLevel', 'capacityLevel', 'cellHealthLevel', 'cellStrengthLevel', 'cellCapacityLevel', 'cellSpeedLevel',
   'hasProtector', 'hasSword', 'hasCellTail', 'canHibernate', 'isFarming'];
-const ONE_DECIMAL = ['x', 'y', 'health'];
 const serverKnows = new Map(); // creature id → what the server knows of it
 let knownOrder = '';
 
-function report() {
+// isBrief: only where they are
+function report(isBrief = false) {
   if (!isPlaying() || !socket.connected || !myTadpoles.length) return;
-  const c = [], order = myTadpoles.map(t => t.id);
+  const c = [], order = myTadpoles.map(t => t.id), time = clock.now();
+  const moved = new Set(), bodies = new Set(); // Joined cells are told together, or their body would come apart
+  for (const tad of myTadpoles) if (isWrong(tad.id, tad, time)) tad.body ? bodies.add(tad.body.id) : moved.add(tad.id);
   for (const tad of myTadpoles) {
     if (!serverKnows.has(tad.id)) serverKnows.set(tad.id, {});
-    const known = serverKnows.get(tad.id), news = { id: tad.id };
-    for (const key of TOLD) {
+    const known = serverKnows.get(tad.id), isNew = !toldPlaces.has(tad.id);
+    const news = { id: tad.id, ...((isNew || (tad.body ? bodies.has(tad.body.id) : moved.has(tad.id))) && placeNews(tad.id, tad, time)) };
+    if (!isBrief || isNew) for (const key of TOLD) {
       let value = (key === 'act' ? Cells.report(tad) : tad[key]) ?? null; // act: dividing, sleeping...: others see it too
-      if (typeof value === 'number') value = ONE_DECIMAL.includes(key) ? Math.round(value * 10) / 10 : Math.round(value * 100) / 100;
+      if (typeof value === 'number') value = key === 'health' ? tenth(value) : hundredth(value);
       const mark = value && typeof value === 'object' ? JSON.stringify(value) : value;
       if (known[key] === mark) continue;
       known[key] = mark;
@@ -158,13 +211,18 @@ function report() {
     }
     if (Object.keys(news).length > 1) c.push(news);
   }
-  for (const id of serverKnows.keys()) if (!order.includes(id)) serverKnows.delete(id);
+  for (const id of serverKnows.keys()) if (!order.includes(id)) { serverKnows.delete(id); toldPlaces.delete(id); }
   const isReordered = order.join() !== knownOrder;
   knownOrder = order.join();
-  if (c.length || isReordered) socket.emit('report', isReordered ? { ids: order, c } : { c });
+  if (c.length || isReordered) socket.emit('report', { s: Math.round(time), ...(isReordered && { ids: order }), c });
 }
-const syncCreaturesToServer = report; // Right away, when something important has changed
-socket.on('reportAll', () => { serverKnows.clear(); knownOrder = ''; report(); });
+const syncCreaturesToServer = () => report(); // Right away, when something important has changed
+function tellAll() {
+  serverKnows.clear();
+  toldPlaces.clear();
+  knownOrder = '';
+}
+socket.on('reportAll', () => { tellAll(); report(); });
 
 // Wild creatures go by the one of ours that is closest to any of them
 function reportPosition() {
@@ -176,8 +234,10 @@ function reportPosition() {
       if (dist < best) { best = dist; closest = tad; }
     }
   }
-  const { x, y, vx, vy } = closest, tenth = (n) => Math.round(n * 10) / 10, hundredth = (n) => Math.round(n * 100) / 100;
-  socket.emit('move', { x: tenth(x), y: tenth(y), vx: hundredth(vx), vy: hundredth(vy) });
+  const time = clock.now(), told = toldPlaces.get('closest');
+  if (told && !Motion.isOff(told.line, closest.x, closest.y, time, WRONG_BY)) return;
+  const { angle, ...place } = placeNews('closest', closest, time);
+  socket.emit('move', { s: Math.round(time), ...place });
 }
 
 // Newly explored parts of the map
@@ -189,11 +249,19 @@ function explore(region) {
 }
 socket.on('restoreExploredRegions', ({ regions }) => { for (const region of regions) exploredRegions.add(region); });
 
-let positionAt = 0, reportAt = 0, mapAt = 0;
+const PLACES_EVERY = 30, REPORT_EVERY = 200; // At most
+let placesAt = 0, reportAt = 0, mapAt = 0;
 function tellServer(now) {
+  askTime(now);
+  noteSpeeds();
   if (!isPlaying() || !myTadpoles.length) return;
-  if (now - positionAt > 50) { positionAt = now; reportPosition(); }
-  if (now - reportAt > 200) { reportAt = now; report(); }
+  if (now - placesAt >= PLACES_EVERY) {
+    placesAt = now;
+    reportPosition();
+    const isBrief = now - reportAt < REPORT_EVERY;
+    if (!isBrief) reportAt = now;
+    report(isBrief);
+  }
   if (now - mapAt > 5000 && mapNews.length) {
     mapAt = now;
     socket.emit('syncExploredRegions', { regions: mapNews.splice(0) });
@@ -206,34 +274,38 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) report();
   socket.emit(document.hidden ? 'playerInactive' : 'playerActive');
 });
-addEventListener('pagehide', report);
+addEventListener('pagehide', () => report());
 
 // ---------- What we see ----------
 const NPC = 0, PLAYER = 1, CREATURE = 2;
 const inSight = new Map(); // The server's short number for a thing → { kind, thing }
 
-socket.on('sight', ({ r, a = [], m = [], t = [], c = [], g = [], f = [], e = [] }) => {
-  const now = Date.now();
+// s: when all this was so. m: wild creatures that don't swim on as they did, t: those of other players
+socket.on('sight', ({ s, r, a = [], m = [], t = [], c = [], g = [], f = [], e = [] }) => {
+  clock.heard(s);
+  const now = Date.now(), time = clock.now();
   if (r) for (const n of [...inSight.keys()]) lose(n);
   if (r) food = {};
   for (const n of g) lose(n);
-  for (const [n, kind, thing] of a) appear(n, kind, thing, now);
-  for (let i = 0; i < m.length; i += 5) {
+  for (const [n, kind, thing] of a) appear(n, kind, thing, now, s, time);
+  for (let i = 0; i < m.length; i += 7) {
     const npc = inSight.get(m[i])?.thing;
-    if (npc) moveNpc(npc, m[i + 1], m[i + 2], m[i + 3], m[i + 4], now);
+    if (npc) Motion.tell(npc, Motion.lineOf(m[i + 1], m[i + 2], m[i + 3], m[i + 4], m[i + 5], m[i + 6], s, Motion.STEP), time);
   }
-  for (let i = 0; i < t.length; i += 4) {
+  for (let i = 0; i < t.length; i += 8) {
     const creature = inSight.get(t[i])?.thing;
-    if (creature) Object.assign(creature, { x: t[i + 1], y: t[i + 2], angle: t[i + 3] });
+    if (!creature) continue;
+    creature.angle = t[i + 7];
+    Motion.tell(creature, Motion.lineOf(t[i + 1], t[i + 2], t[i + 3], t[i + 4], t[i + 5], t[i + 6], s, Motion.PICTURE), time);
   }
   for (const [n, news, dropped] of c) change(n, news, dropped);
   for (const item of f) food[item.id] = item.vent ? { ...item, goneAt: now + item.ttl } : item;
   for (const id of e) delete food[id];
-  if (isSecondaryWindow && mirrored?.creatures.length) mirrorCreatures(mirrored.creatures);
 });
 
-function appear(n, kind, thing, now) {
+function appear(n, kind, thing, now, at, time) {
   inSight.set(n, { kind, thing });
+  if (kind !== PLAYER) Motion.tell(thing, Motion.lineOf(thing.x, thing.y, thing.vx, thing.vy, thing.ax, thing.ay, at, kind === NPC ? Motion.STEP : Motion.PICTURE), time);
   if (kind === PLAYER) {
     thing.creatures = [];
     if (thing.id === myId) mirrored = thing;
@@ -246,7 +318,7 @@ function appear(n, kind, thing, now) {
     owner.creatures.sort((a, b) => (a.i || 0) - (b.i || 0));
     if (owner !== mirrored) strangers[thing.id] = thing;
   } else {
-    Object.assign(thing, { renderX: thing.x, renderY: thing.y, heardAt: now, spawnTime: now, wiggleOffset: Math.random() * Math.PI * 2 });
+    Object.assign(thing, { renderX: thing.x, renderY: thing.y, spawnTime: now, wiggleOffset: Math.random() * Math.PI * 2 });
     if (thing.type === 'tadpole') initializeTadpole(thing);
     else if (thing.type === 'cell') {
       thing.angle = 0;
@@ -254,18 +326,6 @@ function appear(n, kind, thing, now) {
     }
     npcs[thing.id] = thing;
   }
-}
-
-function moveNpc(npc, x, y, vx, vy, now) {
-  const isFar = Math.hypot(x - npc.x, y - npc.y) > 500;
-  Object.assign(npc, { x, y, vx, vy, heardAt: now });
-  if (isFar) Object.assign(npc, { renderX: x, renderY: y, easedX: x, easedY: y });
-}
-// Between two messages it goes on as it did. Every physics step
-function driftOn(npc, now) {
-  if (now - npc.heardAt > 500) return;
-  npc.x += npc.vx * 0.5; // The server's steps are twice as long
-  npc.y += npc.vy * 0.5;
 }
 
 function change(n, news, dropped = []) {

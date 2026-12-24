@@ -26,20 +26,23 @@ module.exports = function createCombat(ctx) {
   const isBusy = (npc) => isOpen(npc) || !!fighters.get(npc.id)?.dodge;
 
   // Strikes at a creature in reach, unless it is still busy with its last strike.
-  // of: the player whose creature that is, or nothing if it is a wild or a sleeping one
+  // of: the player whose creature that is, or nothing if it is a wild or a sleeping one.
+  // It begins when that player hears of it: a long line costs nobody the time to get away.
+  // Returns when it will land, or 0 if it doesn't strike
   function strike(npc, prey, { of, damage, pierce, reach }) {
-    const f = fighterOf(npc), now = Date.now(), style = Strikes.styleOf(npc, true);
-    if (now < f.readyAt || isBusy(npc)) return;
+    const f = fighterOf(npc), style = Strikes.styleOf(npc, true), lag = ctx.players()[of]?.lag || 0;
+    if (Date.now() < f.readyAt || isBusy(npc)) return 0;
+    const now = Date.now() + lag;
     const { times, crit } = Strikes.luck();
     f.of = of;
     f.leap = style.leap && !npc.isTired ? { at: now + style.coil, left: LEAP_STEPS, of, prey } : null;
     if (npc.chaseEnergy > STRIKE_EFFORT) npc.chaseEnergy -= STRIKE_EFFORT;
     f.hitsAt = now + Strikes.impactOf(style);
     f.readyAt = now + Strikes.lengthOf(style) + Strikes.between(style.rest);
-    npc.lastAttack = now;
+    npc.lastAttack = Date.now();
     damage = Math.round(damage * times * 10) / 10;
-    ctx.tellNear(npc.x, npc.y, 'strike', { id: npc.id, to: prey.id, damage, crit, pierce, reach });
-    if (of) return;
+    ctx.tellNear(npc.x, npc.y, 'strike', { id: npc.id, to: prey.id, damage, crit, pierce, reach, at: Math.round(performance.now() + lag) });
+    if (of) return f.hitsAt;
     if (ctx.npcs()[prey.id] === prey) sees(prey, npc, style);
     setTimeout(() => {
       if (ctx.npcs()[npc.id] !== npc || ctx.npcs()[prey.id] !== prey || prey.health <= 0) return;
@@ -47,6 +50,7 @@ module.exports = function createCombat(ctx) {
       if (isDodged) missed(npc);
       else if (Math.hypot(prey.x - npc.x, prey.y - npc.y) < reach * 1.3) land(npc, prey, damage, crit);
     }, Strikes.impactOf(style));
+    return f.hitsAt;
   }
 
   // How far a blow shoves someone: sleepers with a heavy job hardly, and nobody behind a shield

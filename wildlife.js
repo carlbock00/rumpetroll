@@ -8,7 +8,7 @@ const Terrain = require('./public/terrain');
 const Strikes = require('./public/strikes');
 
 const { PI, sin, cos, atan2, hypot, min, max, floor, sqrt, random } = Math, TAU = PI * 2;
-const STEP = 0.033;               // Seconds, as in server.js
+const STEP = 1 / 30;              // Seconds, as in public/motion.js
 const REGROWTH = 0.015;           // Health per step, like other wild creatures
 
 // ---------- Who lives where ----------
@@ -265,11 +265,10 @@ module.exports = function createWildlife(ctx) {
     }
     swimTo(npc, c, HUNT.charge, 0.16, now);
     if (dist > touching + HUNT.dart || !Terrain.sees(npc, c)) return;
-    npc.lastAttack = 0;
-    combat.strike(npc, c, { of: playerId, damage: ctx.damageOf(npc) * (c.type === 'cell' ? ctx.cellResistance : 1), reach: touching + HUNT.dart });
-    if (!npc.lastAttack) return;                          // Not ready yet
+    const landsAt = combat.strike(npc, c, { of: playerId, damage: ctx.damageOf(npc) * (c.type === 'cell' ? ctx.cellResistance : 1), reach: touching + HUNT.dart });
+    if (!landsAt) return;                                 // Not ready yet
     const impact = Strikes.impactOf(Strikes.styleOf(npc, true)), way = angleTo(c, npc) + (random() - 0.5) * 1.2;
-    m.landsAt = now + impact;
+    m.landsAt = landsAt;
     m.isOff = false;
     m.awayUntil = m.landsAt + HUNT.flight;
     m.awayWay = Terrain.openAngle(npc.x, npc.y, way, HUNT.ring, npc.radius);

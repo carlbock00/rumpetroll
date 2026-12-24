@@ -5,7 +5,9 @@
 // decides what (if anything) it holds. Loaded by the browser as a script and
 // by the server through require().
 (function (root) {
-  const Biomes = typeof module !== 'undefined' && module.exports ? require('./biomes') : root.Biomes;
+  const node = typeof module !== 'undefined' && module.exports;
+  const Biomes = node ? require('./biomes') : root.Biomes;
+  const { createMemory, squareKey } = node ? require('./memory') : root.Memory;
   const CELL = 1700;         // Size of one world cell
   const MARGIN = 330;        // Keeps landmarks away from cell edges, so they don't touch
   const EMPTY_CHANCE = 0.71; // Share of cells with nothing in them
@@ -73,11 +75,12 @@
     return (h >>> 0) / 4294967296;
   }
 
-  const cache = new Map();
+  const cache = createMemory(4000);
 
   function landmarkInCell(cx, cy) {
+    const known = cache.get(squareKey(cx, cy));
+    if (known !== undefined) return known;
     const key = cx + ',' + cy;
-    if (cache.has(key)) return cache.get(key);
     let result = null;
     const r = (salt) => hash(cx, cy, salt);
     // The starting area always has a reef close by, as a first safe harbour
@@ -121,9 +124,7 @@
     }
     // Guarded pools have no place next to where new colonies start
     if (result?.kind === 'soup' && Math.hypot(result.x, result.y) < 1500) result = null;
-    cache.set(key, result);
-    if (cache.size > 4000) cache.delete(cache.keys().next().value);
-    return result;
+    return cache.set(squareKey(cx, cy), result);
   }
 
   // Landmarks whose cell lies within `range` of (x, y)
@@ -226,10 +227,11 @@
   const useTerrain = (t) => { terrain = t; };
 
   // Free-standing objects, on their own finer grid and clear of landmarks
-  const objectCache = new Map();
+  const objectCache = createMemory(6000);
   function objectInCell(cx, cy) {
+    const known = objectCache.get(squareKey(cx, cy));
+    if (known !== undefined) return known;
     const key = cx + ',' + cy;
-    if (objectCache.has(key)) return objectCache.get(key);
     const r = (salt) => hash(cx, cy, 700 + salt);
     let result = null;
     const x = (cx + 0.15 + r(2) * 0.7) * OBJECT_CELL, y = (cy + 0.15 + r(3) * 0.7) * OBJECT_CELL;
@@ -247,9 +249,7 @@
       else result = { ...base, kind: 'meteorite', radius: 38 + size * 8, hp: 220, drops: { pyrite: 1, enzyme: 1, silica: 0.5 } };
       if (terrain && terrain.distanceAt(x, y) < result.radius + 6) result = null;
     }
-    objectCache.set(key, result);
-    if (objectCache.size > 6000) objectCache.delete(objectCache.keys().next().value);
-    return result;
+    return objectCache.set(squareKey(cx, cy), result);
   }
 
   // Objects that come and go (bloom vents). The server decides, browsers are told

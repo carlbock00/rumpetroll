@@ -663,11 +663,12 @@ function swim(tad, { to, vx = 0, vy = 0, pace = 1, through = 0, ease = 26 }) {
   return { dx: 0, dy: 0 };
 }
 
-// How a foe moves, in pixels per step. Of wild ones the server says it (see driftOn), of other
-// players' creatures it only tells where they are
+// How a foe moves, in pixels per step. Of others' creatures the server says it (wild ones by its
+// own steps, which are twice as long), of things and ours it shows
 const motions = new WeakMap();
 function motionOf(foe) {
   if (npcs[foe.id] === foe) return { vx: foe.vx * 0.5, vy: foe.vy * 0.5 };
+  if (strangers[foe.id]) return { vx: strangers[foe.id].vx || 0, vy: strangers[foe.id].vy || 0 };
   const now = performance.now(), was = motions.get(foe);
   if (!was || now - was.at > 500) {
     motions.set(foe, { x: foe.x, y: foe.y, at: now, vx: 0, vy: 0 });

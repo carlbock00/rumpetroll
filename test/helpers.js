@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const WebSocket = require('ws');
+const Motion = require('../public/motion');
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 async function until(test, what = 'it', ms = 6000) {
@@ -67,9 +68,11 @@ class Browser {
 // One window with the game: the few parts of socket.io's protocol that are needed
 class Window {
   constructor(browser, auth) {
-    Object.assign(this, { heard: [], replies: new Map(), asked: 0, inSight: new Map(), isOpen: true });
+    Object.assign(this, { heard: [], replies: new Map(), asked: 0, inSight: new Map(), isOpen: true, clock: Motion.createClock() });
+    // What it sees swims on between two pieces of news, as in a browser
+    const swim = setInterval(() => { const now = this.clock.now(); for (const thing of this.inSight.values()) Motion.follow(thing, now, thing.kind === 0 ? Motion.STEP : Motion.PICTURE); }, 30);
     this.ws = new WebSocket(`${browser.url.replace('http', 'ws')}/socket.io/?EIO=4&transport=websocket`, { headers: { cookie: browser.cookie } });
-    this.ws.on('close', () => { this.isOpen = false; });
+    this.ws.on('close', () => { this.isOpen = false; clearInterval(swim); });
     this.ws.on('message', (data) => {
       const text = String(data);
       if (text[0] === '0') return this.ws.send(`40${JSON.stringify(auth)}`);
@@ -96,12 +99,18 @@ class Window {
     await until(() => this.heard.some(isIt), `"${event}"`, ms);
     return this.heard.splice(this.heard.findIndex(isIt), 1)[0].message;
   }
-  look({ r, a = [], m = [], t = [], c = [], g = [] }) {
+  look({ s, r, a = [], m = [], t = [], c = [], g = [] }) {
+    this.clock.heard(s);
+    const now = this.clock.now();
+    const hearOf = (n, x, y, vx, vy, ax, ay, step) => { const thing = this.inSight.get(n); if (thing) Motion.tell(thing, Motion.lineOf(x, y, vx, vy, ax, ay, s, step), now); };
     if (r) this.inSight.clear();
     for (const n of g) this.inSight.delete(n);
-    for (const [n, kind, record] of a) this.inSight.set(n, { kind, ...record });
-    for (let i = 0; i < m.length; i += 5) Object.assign(this.inSight.get(m[i]) || {}, { x: m[i + 1], y: m[i + 2] });
-    for (let i = 0; i < t.length; i += 4) Object.assign(this.inSight.get(t[i]) || {}, { x: t[i + 1], y: t[i + 2] });
+    for (const [n, kind, record] of a) {
+      this.inSight.set(n, { kind, ...record });
+      if (record.x !== undefined) hearOf(n, record.x, record.y, record.vx, record.vy, record.ax, record.ay, kind === 0 ? Motion.STEP : Motion.PICTURE);
+    }
+    for (let i = 0; i < m.length; i += 7) hearOf(...m.slice(i, i + 7), Motion.STEP);
+    for (let i = 0; i < t.length; i += 8) hearOf(...t.slice(i, i + 7), Motion.PICTURE);
     for (const [n, news, dropped = []] of c) {
       const thing = Object.assign(this.inSight.get(n) || {}, news);
       for (const key of dropped) delete thing[key];

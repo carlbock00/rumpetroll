@@ -37,7 +37,7 @@ All of them are environment variables, and all are optional.
 
 ## Going live on Render
 
-1. **Service**: a web service from this repository, branch `main`, build command `npm install`, start command `npm start`, health check path `/healthz`. Every push to `main` puts the new version online. `.node-version` says which Node it runs on.
+1. **Service**: a web service from this repository, in the region closest to the players (it can't be changed later), branch `main`, build command `npm install`, start command `npm start`, health check path `/healthz`. Every push to `main` puts the new version online. `.node-version` says which Node it runs on.
 2. **Disk**: accounts and colonies need a disk mounted at `/data`; 1 GB is plenty. Render only offers disks with paid instances. Without one, everything is lost at every restart. `https://your-address/healthz` says `"keepsData":true` when it is there.
 3. **Settings**: at least `SITE_URL`, `CONTACT_EMAIL` and `ADMIN_EMAILS`, under *Environment*.
 4. **Domain**: under *Settings → Custom Domains* add the domain. At the company where you bought it, point the root (`ALIAS`, `ANAME` or, at Cloudflare, `CNAME`) and `www` (`CNAME`) to the `onrender.com` address, and remove any `AAAA` records. The certificate comes by itself. Then set `SITE_URL` to the new address.
@@ -65,14 +65,19 @@ The server owns the sea: wild creatures, plankton, items, breakable things, who 
 
 The server doesn't believe everything: it knows who somebody is from the login and not from the message, cuts reports down to what the game allows, and checks how far, how hard and how often somebody strikes and how fast a colony can have grown. What a player's own creatures eat, spend and suffer is still worked out in the browser, so somebody determined can cheat with their own colony.
 
-A browser is only told about what its creatures could see, and only what has changed. That is about 10 KB a second for each player.
+A browser is only told about what its creatures could see, and only what it can't know by itself. That is about 4 KB a second for each player.
+
+**Nobody sees the past.** News of a creature is always a little old when it arrives. So it says when it was true, how fast the creature swam and how its way bent, and every browser knows the server's clock. Creatures glide, which makes it possible to work out almost to the pixel where one is at this moment, however long the line is (`public/motion.js`). Whoever tells works out the same and speaks up as soon as the others would be wrong. Players' own creatures go to the server the same way, and a wild creature only begins to strike when its prey can see it.
+
+`/ping` in the chat shows how long the line is, how busy the server is and how long it was held up. `https://your-address/healthz` shows the same for all who play. More than a few dozen ms of hold-up can be felt; with a line over 100 ms, the server stands too far away.
 
 | Server | |
 | --- | --- |
 | `server.js` | Puts everything together; wild creatures and plankton |
 | `people.js` | Who is here, which window plays, what stays when somebody leaves, saving |
 | `creature.js` | What a creature is, and what a browser may say about one |
-| `sight.js` | What each browser gets to know |
+| `sight.js` | What each browser gets to know, and when |
+| `pulse.js` | How busy the server is, and how long it was held up |
 | `fights.js` | Blows, eating, dying |
 | `combat.js` | How wild creatures strike, circle and dodge |
 | `wildlife.js` | Hunters, amoebas, snares and other wild creatures with ways of their own: where they live and what they do |
@@ -86,7 +91,7 @@ A browser is only told about what its creatures could see, and only what has cha
 
 | Browser (`public/`) | |
 | --- | --- |
-| `net.js`, `login.js` | The line to the server; logging in |
+| `net.js`, `login.js` | The line to the server and its clock; logging in |
 | `ranks.js` | The window with the ranks, and with each colony in them |
 | `game.js` | The game loop, input and menus |
 | `groups.js`, `bodies.js`, `jobs.js` | Groups, joined cells, special cells |
@@ -95,6 +100,7 @@ A browser is only told about what its creatures could see, and only what has cha
 | `safety.js`, `tips.js` | Safe to sleep, raid reports, how shields look; the first steps |
 | `expansion.js`, `items.js`, `world.js` | Tree, upgrades, items, landmarks |
 | `biomes.js`, `terrain.js`, `landmarks.js`, `structures.js`, `shield.js`, `strikes.js` | Rules shared with the server |
+| `motion.js`, `memory.js` | Where others are right now; remembering what was worked out. Also shared |
 | `sea.js`, `cells.js`, `look.js` and the rest | How it all looks |
 | `account.js`, `site.css` | The pages around the game |
 

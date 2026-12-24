@@ -33,8 +33,7 @@ const Combat = (() => {
   function find(id) {
     if (own(id)) return own(id);
     if (npcs[id]) return npcs[id];
-    const c = strangers[id];
-    return c && { ...c, x: c.renderX ?? c.x, y: c.renderY ?? c.y }; // News of them comes in leaps
+    return strangers[id];
   }
   // The cells it is joined with, and itself. They strike as one
   function crewOf(c) {
@@ -46,13 +45,13 @@ const Combat = (() => {
     return crew.length < 2 ? c : { x: mean(t => t.x), y: mean(t => t.y) };
   }
   const gapTo = (c, prey) => min(...crewOf(c).map(t => distanceBetween(t, prey))); // From the nearest of its cells
-  const motionNow = (c) => (own(c.id) ? anchorOf(c) : npcs[c.id] === c ? motionOf(c) : { vx: 0, vy: 0 }); // Pixels per step
+  const motionNow = (c) => (own(c.id) ? anchorOf(c) : motionOf(c)); // Pixels per step
   const styleOf = (c) => Strikes.styleOf(c, npcs[c.id] === c);
 
   // ---------- Strikes ----------
   function start(s) {
     const coil = s.style.coil * (s.isSwift ? 0.6 : 1), now = Date.now();
-    strikes.set(s.id, Object.assign(s, { at: now, coil, impact: coil + s.style.dart, angle: 0, gap: 0, slips: [], isLocked: false, isOver: false }));
+    strikes.set(s.id, Object.assign(s, { at: s.startsAt ?? now, coil, impact: coil + s.style.dart, angle: 0, gap: 0, slips: [], isLocked: false, isOver: false }));
     fighterOf(s.id).foughtAt = fighterOf(s.to).foughtAt = now;
     return s;
   }
@@ -77,10 +76,12 @@ const Combat = (() => {
     const target = own(data.to), style = styleOf(who), reach = (data.reach || 0) * LEEWAY + 60;
     // A sweeping one is dangerous for everyone near, whoever it is aimed at
     const isSwift = !npcs[who.id] && isOpen({ id: data.to }); // As in strike()
-    const s = start({ ...data, style, isSwift, isAtUs: !!target || (!!style.sweep && myTadpoles.some(c => distanceBetween(c, who) < reach)) });
+    // A wild one's strike begins when the server says so, or the creature would be gone before it lands
+    const startsAt = data.at === undefined ? undefined : Date.now() + Math.max(-250, Math.min(250, data.at - clock.now()));
+    const s = start({ ...data, startsAt, style, isSwift, isAtUs: !!target || (!!style.sweep && myTadpoles.some(c => distanceBetween(c, who) < reach)) });
     if (!s.isAtUs || isSecondaryWindow) return;
     if (target && npcs[who.id]) raiseAlarm(target, who);
-    s.timer = setTimeout(() => advance(s), s.impact + 40); // The game stands still in a hidden tab
+    s.timer = setTimeout(() => advance(s), s.at + s.impact + 40 - Date.now()); // The game stands still in a hidden tab
   }
 
   function step() {
@@ -384,7 +385,7 @@ const Combat = (() => {
 
   // Where a strike is at: how far out the striker is (-1 drawn back, 0 at home, 1 at its prey)
   function phaseOf(s, now) {
-    const t = now - s.at, { style } = s;
+    const t = max(0, now - s.at), { style } = s;
     if (t < s.coil) return { name: 'coil', p: t / s.coil, out: -(1 - (1 - t / s.coil) ** 2) };
     if (t < s.impact) { const q = (t - s.coil) / style.dart; return { name: 'dart', p: q, out: -1 + 2 * q ** 1.7 }; }
     const stay = s.isHit ? Strikes.HOLD : 0, v = clamp((t - s.impact - stay) / (style.back + Strikes.HOLD - stay));

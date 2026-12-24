@@ -5,7 +5,7 @@ const config = require('./config');
 // Messages a browser may send: how many a second for long, and how many at once
 const MESSAGES = {
   colonySync: [2, 10], colonyLoad: [1, 10], chat: [0.6, 5],
-  move: [40, 80], report: [15, 50], playerInactive: [2, 10], playerActive: [2, 10], syncExploredRegions: [1, 5],
+  clock: [2, 15], move: [40, 80], report: [40, 90], playerInactive: [2, 10], playerActive: [2, 10], syncExploredRegions: [1, 5],
   strike: [80, 250], dodge: [40, 120], missed: [80, 250], attackNPC: [80, 250], attackPlayer: [40, 120], areaAttack: [25, 80], glandShoot: [40, 150], hitObject: [60, 200],
   eatFood: [50, 250], takeItem: [30, 100], dropItems: [15, 60], getItems: [0.5, 5], ranks: [2, 10], profile: [2, 10], creatureDied: [10, 80], playerDied: [1, 5],
   spawnEvent: [1, 5], raidMe: [1, 5], testMode: [2, 10], resetWorld: [0.2, 3]

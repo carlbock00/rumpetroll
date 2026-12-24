@@ -12,6 +12,7 @@
   const node = typeof module !== 'undefined' && module.exports;
   const Biomes = node ? require('./biomes') : root.Biomes;
   const Landmarks = node ? require('./landmarks') : root.Landmarks;
+  const { createMemory, squareKey } = node ? require('./memory') : root.Memory;
   const { hash } = Biomes;
   const TAU = Math.PI * 2;
 
@@ -23,17 +24,18 @@
   const START_CLEAR = 700;     // Open water around the middle of the world
 
   // style: how it is drawn (see sea.js). size: of the great one, small: of the others (from, to).
-  // chance: that a cell holds a small one. rough: how uneven its surface is.
+  // chance: that a cell holds a small one. rough: how uneven its surface is. most: none of its
+  // parts is further from its middle than this many times its size.
   const KINDS = {
-    crater: { style: 0, biome: 'open', size: 560, small: [230, 330], chance: 0.5, rough: 9, name: 'Impact Crater' },
-    atoll: { style: 1, biome: 'shallows', size: 760, small: [240, 360], chance: 0.6, rough: 8, name: 'Atoll' },
-    causeway: { style: 2, biome: 'rift', size: 820, small: [280, 420], chance: 0.65, rough: 0, name: 'Basalt Causeway' },
-    glacier: { style: 3, biome: 'ice', size: 800, small: [270, 400], chance: 0.65, rough: 6, name: 'Glacier Caves' },
-    spiral: { style: 4, biome: 'abyss', size: 780, small: [270, 370], chance: 0.6, rough: 5, name: 'Obsidian Spiral' },
-    labyrinth: { style: 5, biome: 'lostcity', size: 900, small: [380, 480], chance: 0.95, rough: 6, name: 'Chalk Labyrinth' },
-    pillows: { style: 6, biome: 'gardens', size: 860, small: [380, 520], chance: 0.95, rough: 5, name: 'Stromatolite Garden' },
-    canyons: { style: 7, biome: 'iron', size: 880, small: [400, 540], chance: 0.9, rough: 4, name: 'Iron Canyons' },
-    anemone: { style: 8, biome: 'anemones', size: 800, small: [250, 400], chance: 0.6, rough: 3, name: 'Great Anemone' }
+    crater: { style: 0, biome: 'open', size: 560, small: [230, 330], chance: 0.5, rough: 9, most: 2.4, name: 'Impact Crater' },
+    atoll: { style: 1, biome: 'shallows', size: 760, small: [240, 360], chance: 0.6, rough: 8, most: 1.5, name: 'Atoll' },
+    causeway: { style: 2, biome: 'rift', size: 820, small: [280, 420], chance: 0.65, rough: 0, most: 1.5, name: 'Basalt Causeway' },
+    glacier: { style: 3, biome: 'ice', size: 800, small: [270, 400], chance: 0.65, rough: 6, most: 1.4, name: 'Glacier Caves' },
+    spiral: { style: 4, biome: 'abyss', size: 780, small: [270, 370], chance: 0.6, rough: 5, most: 1.6, name: 'Obsidian Spiral' },
+    labyrinth: { style: 5, biome: 'lostcity', size: 900, small: [380, 480], chance: 0.95, rough: 6, most: 2, name: 'Chalk Labyrinth' },
+    pillows: { style: 6, biome: 'gardens', size: 860, small: [380, 520], chance: 0.95, rough: 5, most: 1.5, name: 'Stromatolite Garden' },
+    canyons: { style: 7, biome: 'iron', size: 880, small: [400, 540], chance: 0.9, rough: 4, most: 2.4, name: 'Iron Canyons' },
+    anemone: { style: 8, biome: 'anemones', size: 800, small: [250, 400], chance: 0.6, rough: 3, most: 1.5, name: 'Great Anemone' }
   };
   const BY_BIOME = Object.fromEntries(Object.entries(KINDS).map(([kind, k]) => [k.biome, kind]));
 
@@ -384,28 +386,33 @@
     };
   }
 
-  const greats = new Map(), smalls = new Map();
-  const remember = (cache, key, value, most) => {
-    cache.set(key, value);
-    if (cache.size > most) cache.delete(cache.keys().next().value);
-    return value;
-  };
-
-  function greatAt(cx, cy) {
-    const key = cx + ',' + cy;
-    if (greats.has(key)) return greats.get(key);
-    let result = null;
+  // Where one stands is known at once. Building it takes a moment, so that is only done for
+  // somebody who is near: { x, y, kind, size, most }, or null
+  const greatSites = createMemory(3000), smallSites = createMemory(6000);
+  function greatSite(cx, cy) {
+    const known = greatSites.get(squareKey(cx, cy));
+    if (known !== undefined) return known;
+    let site = null;
     if (cx || cy) { // Not where colonies start
-      const site = Biomes.middleOf(cx, cy), kind = BY_BIOME[site.biome];
-      result = build('g' + key, kind, site.x, site.y, KINDS[kind].size, cx, cy, 411, true);
+      const { x, y, biome } = Biomes.middleOf(cx, cy), kind = BY_BIOME[biome], { size, most } = KINDS[kind];
+      site = { x, y, kind, size, most: size * most };
     }
-    return remember(greats, key, result, 60);
+    return greatSites.set(squareKey(cx, cy), site);
+  }
+  const isNear = (site, x, y, range) => !!site && Math.hypot(site.x - x, site.y - y) < range + site.most;
+
+  const greats = createMemory(node ? 600 : 100), smalls = createMemory(node ? 2000 : 300);
+  function greatAt(cx, cy) {
+    const known = greats.get(squareKey(cx, cy));
+    if (known !== undefined) return known;
+    const site = greatSite(cx, cy);
+    return greats.set(squareKey(cx, cy), site && build(`g${cx},${cy}`, site.kind, site.x, site.y, site.size, cx, cy, 411, true));
   }
   function greatsNear(x, y, range) {
     const S = Biomes.SITE, reach = range + S * 0.6, out = [];
     for (let cx = Math.floor((x - reach) / S); cx <= Math.ceil((x + reach) / S); cx++) {
       for (let cy = Math.floor((y - reach) / S); cy <= Math.ceil((y + reach) / S); cy++) {
-        const g = greatAt(cx, cy);
+        const g = isNear(greatSite(cx, cy), x, y, range) && greatAt(cx, cy);
         if (g && Math.hypot(g.x - x, g.y - y) < range + g.reach) out.push(g);
       }
     }
@@ -414,29 +421,40 @@
 
   // Every new colony has this one within reach of where it starts
   const FIRST_CRATER = { cell: '0,0', x: 1010, y: 760, size: 330 };
-  function smallAt(cx, cy) {
-    const key = cx + ',' + cy;
-    if (smalls.has(key)) return smalls.get(key);
+  const isFirstCrater = (cx, cy) => cx + ',' + cy === FIRST_CRATER.cell;
+  function smallSite(cx, cy) {
+    const known = smallSites.get(squareKey(cx, cy));
+    if (known !== undefined) return known;
     const r = (n) => hash(cx, cy, 500 + n);
-    let result = null;
-    if (key === FIRST_CRATER.cell) {
-      result = build('s' + key, 'crater', FIRST_CRATER.x, FIRST_CRATER.y, FIRST_CRATER.size, cx, cy, 523, true);
-    } else {
+    let site = null;
+    if (isFirstCrater(cx, cy)) site = { x: FIRST_CRATER.x, y: FIRST_CRATER.y, kind: 'crater', size: FIRST_CRATER.size, most: FIRST_CRATER.size * KINDS.crater.most };
+    else {
       const x = (cx + 0.22 + r(1) * 0.56) * SMALL_CELL, y = (cy + 0.22 + r(2) * 0.56) * SMALL_CELL;
-      const kind = BY_BIOME[Biomes.idAt(x, y)], { small: [from, to], chance } = KINDS[kind], size = from + r(3) * (to - from);
-      if (r(4) < chance && Math.hypot(x, y) > START_CLEAR + size * 1.3 && !greatsNear(x, y, size * 1.4 + 160).length) {
-        const swallowed = Landmarks.landmarksNear(x, y, 0).some(l => l.kind !== 'current' && Math.hypot(l.x - x, l.y - y) < size * 0.8 + 130);
-        if (!swallowed) result = build('s' + key, kind, x, y, size, cx, cy, 523, false);
-      }
+      const kind = BY_BIOME[Biomes.idAt(x, y)], { small: [from, to], chance, most } = KINDS[kind], size = from + r(3) * (to - from);
+      if (r(4) < chance && Math.hypot(x, y) > START_CLEAR + size * 1.3) site = { x, y, kind, size, most: size * most };
     }
-    return remember(smalls, key, result, 400);
+    return smallSites.set(squareKey(cx, cy), site);
+  }
+  function smallAt(cx, cy) {
+    const known = smalls.get(squareKey(cx, cy));
+    if (known !== undefined) return known;
+    const site = smallSite(cx, cy), isFirst = isFirstCrater(cx, cy);
+    let result = null;
+    if (site) {
+      const { x, y, kind, size } = site;
+      // Not where a great one stands, nor on a landmark
+      const isTaken = !isFirst && (greatsNear(x, y, size * 1.4 + 160).length > 0 ||
+        Landmarks.landmarksNear(x, y, 0).some(l => l.kind !== 'current' && Math.hypot(l.x - x, l.y - y) < size * 0.8 + 130));
+      if (!isTaken) result = build(`s${cx},${cy}`, kind, x, y, size, cx, cy, 523, isFirst);
+    }
+    return smalls.set(squareKey(cx, cy), result);
   }
 
   function structuresNear(x, y, range) {
     const out = greatsNear(x, y, range), reach = range + 800;
     for (let cx = Math.floor((x - reach) / SMALL_CELL); cx <= Math.floor((x + reach) / SMALL_CELL); cx++) {
       for (let cy = Math.floor((y - reach) / SMALL_CELL); cy <= Math.floor((y + reach) / SMALL_CELL); cy++) {
-        const s = smallAt(cx, cy);
+        const s = isNear(smallSite(cx, cy), x, y, range) && smallAt(cx, cy);
         if (s && Math.hypot(s.x - x, s.y - y) < range + s.reach) out.push(s);
       }
     }
@@ -453,13 +471,11 @@
     return (l.kind === 'vent' ? 185 : l.kind === 'reef' ? l.radius + 26 : l.radius + 165) - Math.hypot(x - l.x, y - l.y);
   }
 
-  const chunks = new Map();
-  const chunkKey = (cx, cy) => (cx + 32768) * 65536 + cy + 32768;
+  const chunks = createMemory(node ? 2000 : 500); // 25 KB each, where there is rock
 
   // { d: distances, glow: lava from 0 to 255, style } or null where the water is open
   function chunkAt(cx, cy) {
-    const key = chunkKey(cx, cy);
-    const known = chunks.get(key);
+    const known = chunks.get(squareKey(cx, cy));
     if (known !== undefined) return known;
     const left = cx * CHUNK, top = cy * CHUNK, mx = left + CHUNK / 2, my = top + CHUNK / 2, reach = CHUNK * 0.7072 + FAR;
     let result = null;
@@ -506,7 +522,7 @@
       }
       if (solid) result = { d, glow, style };
     }
-    return remember(chunks, key, result, node ? 3000 : 700);
+    return chunks.set(squareKey(cx, cy), result);
   }
 
   // How far a point is from the closest surface: negative inside, at most FAR
@@ -534,15 +550,22 @@
   let isBroken = () => false;
   const setBroken = (fn) => { isBroken = fn; };
 
+  // The solid ones in and around a square of the sea. Every creature needs them at every step
+  const SQUARE = 256, WIDEST = 80, WIDEST_OBJECT = 60; // No creature is wider than that, and no object: half of it
+  const solidsBySquare = createMemory(node ? 8000 : 1000);
+  function solidsAround(x, y) {
+    const i = Math.floor(x / SQUARE), j = Math.floor(y / SQUARE);
+    return solidsBySquare.get(squareKey(i, j)) || solidsBySquare.set(squareKey(i, j),
+      Landmarks.objectsNear((i + 0.5) * SQUARE, (j + 0.5) * SQUARE, SQUARE / 2 + WIDEST + WIDEST_OBJECT).filter(o => SOLID[o.kind]));
+  }
+
   // ---------- Bumping into things ----------
   // Moves a creature out of whatever it swam into and takes away the speed that
   // carried it there, so it slides along. True if it touched something
   function collide(thing, radius = thing.radius) {
     let touched = false;
-    for (const o of Landmarks.objectsNear(thing.x, thing.y, radius + 60)) {
-      const share = SOLID[o.kind];
-      if (!share) continue;
-      const dx = thing.x - o.x, dy = thing.y - o.y, dist = Math.hypot(dx, dy), least = o.radius * share + radius;
+    for (const o of solidsAround(thing.x, thing.y)) {
+      const dx = thing.x - o.x, dy = thing.y - o.y, dist = Math.hypot(dx, dy), least = o.radius * SOLID[o.kind] + radius;
       if (dist >= least || isBroken(o.id)) continue;
       const n = dist > 0.01 ? { x: dx / dist, y: dy / dist } : { x: 1, y: 0 };
       thing.x = o.x + n.x * least;

@@ -6,6 +6,7 @@ const Creature = require('./creature');
 const config = require('./config');
 const { accounts, saves, stats, oldCreatures, forgetOldCreatures } = require('./db');
 const { bucket } = require('./gate');
+const Motion = require('./public/motion');
 
 const HOUR = 3600000;
 const HIDDEN_FOR = 3000;              // A hidden tab stands still. After this long its creatures fall asleep
@@ -14,6 +15,9 @@ const GUEST_SLEEP_LIMIT = 2 * HOUR;
 const GUEST_KEPT = 8 * 24 * HOUR;     // Then a guest's colony is forgotten
 const SAVE_EVERY = 5000, SLEEPERS_SAVED_IN = 15; // Seconds for a round of all sleepers
 const MOST_REGIONS = 30000;           // Of the explored map
+const OLDEST = 500;                   // News of a creature can say it was so this long ago, in ms
+const GAINS = 0.06;                   // Speed a creature can gain in a step of its browser by swimming
+const LONGEST_LINE = 150;             // What a slow line is made up for, one way: see strike() in combat.js
 const FASTEST = 800, LEAP = 2500;     // Pixels a second a creature can keep up, about twice what any does, and at once
 
 module.exports = function createPeople(ctx) {
@@ -25,6 +29,7 @@ module.exports = function createPeople(ctx) {
   const playerOf = (name) => Object.values(players).find(p => p.name === name) || null;
   const socketsOf = (name) => [...(windows.get(name) || [])];
   const tell = (name, event, data) => { for (const s of socketsOf(name)) s.emit(event, data); };
+  const coloniesAsleep = () => new Set(Object.values(npcs).filter(n => n.isIdlePlayer).map(n => n.ownerName)).size;
   const sleepersOf = (name) => Object.values(npcs).filter(n => n.isIdlePlayer && n.ownerName === name);
 
   // ---------- Names ----------
@@ -77,7 +82,7 @@ module.exports = function createPeople(ctx) {
   function greet(socket, player, more) {
     const { name } = player;
     socket.data.watches = !!more.isSecondary;
-    socket.emit('init', { id: player.id, you: about(socket.data.me), version: ctx.version, creatures: player.creatures, safeFor: ctx.safeFor(name), ...more });
+    socket.emit('init', { id: player.id, you: about(socket.data.me), version: ctx.version, creatures: player.creatures.map(({ line, ...c }) => c), safeFor: ctx.safeFor(name), ...more });
     if (!maps.has(name)) maps.set(name, new Set(saves.get('map', name) || []));
     if (maps.get(name).size && !more.resumed) socket.emit('restoreExploredRegions', { regions: [...maps.get(name)] });
     ctx.sight.join(socket);
@@ -242,7 +247,21 @@ module.exports = function createPeople(ctx) {
     }
     return (player.mayMove ||= bucket(FASTEST, LEAP))(farthest);
   }
-  // ids: all its creatures in order, if that changed. c: what is new about each
+  // Between two reports its creatures go on as they did. time: of this step of the sea
+  function moveOn(player, time) {
+    const isGoing = ({ line }) => !!line && (line.vx !== 0 || line.vy !== 0 || line.ax !== 0 || line.ay !== 0);
+    for (const c of player.creatures) if (isGoing(c)) Object.assign(c, Motion.onLine(c.line, time));
+    if (isGoing(player)) Object.assign(player, Motion.onLine(player.line, time));
+  }
+  // Something was there when its browser said so, by our clock. By now it is a little further on
+  function put(thing, { s, ax, ay }) {
+    const time = performance.now(), at = Number.isFinite(s) ? Math.min(time, Math.max(time - OLDEST, s)) : time;
+    const gains = Motion.swims(Number.isFinite(ax) ? ax : 0, Number.isFinite(ay) ? ay : 0, GAINS);
+    thing.line = Motion.lineOf(thing.x, thing.y, thing.vx || 0, thing.vy || 0, ...gains, at, Motion.PICTURE);
+    return Object.assign(thing, Motion.onLine(thing.line, time));
+  }
+
+  // ids: all its creatures in order, if that changed. c: what is new about each. s: when that was so
   function report(player, data) {
     if (!data || typeof data !== 'object' || player.isDead) return true;
     const known = new Map(player.creatures.map(c => [c.id, c]));
@@ -252,6 +271,7 @@ module.exports = function createPeople(ctx) {
     const creatures = ids.map(id => {
       const before = known.get(id), told = news.get(id);
       const now = told ? Creature.clean(told, before) : before;
+      if (told && now && (!now.line || 'x' in told || 'y' in told)) put(now, { s: data.s, ax: told.ax, ay: told.ay });
       if (!now) complete = false;
       return now || before;
     }).filter(Boolean);
@@ -273,7 +293,14 @@ module.exports = function createPeople(ctx) {
       if (!player || ![data?.x, data?.y].every(Number.isFinite)) return;
       const nearest = player.creatures.reduce((best, c) => Math.min(best, Math.hypot(c.x - data.x, c.y - data.y)), Infinity);
       if (nearest > 1500 && !mayCheat(socket.data.me)) return;
-      Object.assign(player, { x: data.x, y: data.y, vx: Number(data.vx) || 0, vy: Number(data.vy) || 0, lastSeen: Date.now(), isInactive: false });
+      const speed = (v) => (Number.isFinite(v) ? Math.max(-60, Math.min(60, v)) : 0);
+      put(Object.assign(player, { x: data.x, y: data.y, vx: speed(data.vx), vy: speed(data.vy), lastSeen: Date.now(), isInactive: false }), data);
+    });
+    // What time it is here. trip: how long the quickest of its questions so far took, there and back
+    socket.on('clock', (trip, answer) => {
+      if (typeof answer === 'function') answer(Math.round(performance.now() * 10) / 10);
+      const player = mine();
+      if (player && Number.isFinite(trip)) Object.assign(player, { trip: Math.max(0, Math.min(9999, trip)), lag: Math.max(0, Math.min(LONGEST_LINE, trip / 2)) });
     });
     socket.on('report', (data) => {
       const player = mine();
@@ -406,5 +433,5 @@ module.exports = function createPeople(ctx) {
     ctx.forgotten(name);
   }
 
-  return { arrive, register, restore, close, identify, newGuestNumber, mayCheat, isFree, about, playerOf, socketsOf, tell, sleepersOf, sleeperDied, lastOneDied, tally, countNow, rename, dismiss, forget, isHere: (name) => windows.has(name) && !!playerOf(name) };
+  return { arrive, register, moveOn, restore, close, identify, newGuestNumber, mayCheat, isFree, about, playerOf, socketsOf, tell, sleepersOf, coloniesAsleep, sleeperDied, lastOneDied, tally, countNow, rename, dismiss, forget, isHere: (name) => windows.has(name) && !!playerOf(name) };
 };

@@ -567,7 +567,10 @@ chatInput.addEventListener('keydown', (e) => {
     const input = chatInput.value.trim();
     if (!input) return;
 
-    if (me.cheats || input.startsWith('/tutorial')) runCheat(input);
+    if (input === '/ping') {
+      showPing();
+      chatInput.value = '';
+    } else if (me.cheats || input.startsWith('/tutorial')) runCheat(input);
     if (!chatInput.value) return;
     // The server knows who is speaking. Orders (/kick...) only it can carry out
     socket.emit('chat', { message: input });
@@ -1449,16 +1452,17 @@ function update(deltaTime = 1) {
   }
 
   // Update NPC tails for rendering (NPC behavior is server-controlled)
-  const time = Date.now() / 1000;
+  const time = Date.now() / 1000, seaTime = clock.now();
+  // Everybody else is where they are by now, however old the last news of them is. What a fight does to them comes on top
+  for (const [others, step] of [[npcs, Motion.STEP], [strangers, Motion.PICTURE]]) for (const other of Object.values(others)) {
+    Motion.follow(other, seaTime, step);
+    other.renderX = other.easedX;
+    other.renderY = other.easedY;
+  }
+  if (isSecondaryWindow && mirrored?.creatures.length) mirrorCreatures(mirrored.creatures, seaTime);
   Combat.step();
   Wildlife.step();
   for (let npc of Object.values(npcs)) {
-    driftOn(npc, now);
-    // Drawn where it smoothly catches up with where it is. What a fight does to it comes on top
-    npc.easedX = (npc.easedX ?? npc.x) + (npc.x - (npc.easedX ?? npc.x)) * 0.2;
-    npc.easedY = (npc.easedY ?? npc.y) + (npc.y - (npc.easedY ?? npc.y)) * 0.2;
-    npc.renderX = npc.easedX;
-    npc.renderY = npc.easedY;
 
     // It faces what it strikes at, or the nearest of ours, or when at peace the way it swims
     npc.facing = Combat.aimOf(npc);
@@ -1526,12 +1530,10 @@ function update(deltaTime = 1) {
 
   // Update player tadpoles
   for (let tad of myTadpoles) {
-    // SECONDARY WINDOW: Skip all local movement calculation
-    // Position is synced from server via playerStateUpdate
+    // A second window only shows where they are, see mirrorCreatures
     if (isSecondaryWindow) {
-      // Still update render position for smooth display
-      tad.renderX = tad.easedX = (tad.easedX ?? tad.x) + (tad.x - (tad.easedX ?? tad.x)) * 0.3;
-      tad.renderY = tad.easedY = (tad.easedY ?? tad.y) + (tad.y - (tad.easedY ?? tad.y)) * 0.3;
+      tad.renderX = tad.x;
+      tad.renderY = tad.y;
       Combat.place(tad);
 
       // Update tail animation
@@ -2403,14 +2405,6 @@ function render() {
         let cached = player._creatureRenderCache[creatureId];
         if (!cached) {
           cached = {
-            renderX: creature.x,
-            renderY: creature.y,
-            x: creature.x,
-            y: creature.y,
-            prevX: creature.x, // For velocity estimation
-            prevY: creature.y,
-            vx: 0, // Estimated velocity
-            vy: 0,
             angle: creature.angle || 0,
             // Cache visual properties so they don't regenerate every frame
             wiggleOffset: Math.random() * Math.PI * 2,
@@ -2421,45 +2415,20 @@ function render() {
           player._creatureRenderCache[creatureId] = cached;
         }
 
-        // Frame-rate independent smooth interpolation
-        const targetFPS = 60;
-        const posFactor = 1 - Math.pow(1 - 0.08, renderDeltaTime * targetFPS / 1000);
-        const renderFactor = 1 - Math.pow(1 - 0.25, renderDeltaTime * targetFPS / 1000);
-        const angleFactor = 1 - Math.pow(1 - 0.12, renderDeltaTime * targetFPS / 1000);
-
-        // Store previous position before updating
-        const prevX = cached.x;
-        const prevY = cached.y;
-
-        cached.x += (creature.x - cached.x) * posFactor;
-        cached.y += (creature.y - cached.y) * posFactor;
-        cached.renderX += (cached.x - cached.renderX) * renderFactor;
-        cached.renderY += (cached.y - cached.renderY) * renderFactor;
-        Object.assign(creature, { renderX: cached.renderX, renderY: cached.renderY }); // Whoever attacks it aims there
-
-        // Estimate velocity per frame from position change (for tail animation)
-        // Use smooth interpolation to avoid jerky velocity changes
-        const velFactor = 0.3;
-        const newVx = (cached.x - prevX) * (1000 / 60 / Math.max(renderDeltaTime, 1));
-        const newVy = (cached.y - prevY) * (1000 / 60 / Math.max(renderDeltaTime, 1));
-        cached.vx += (newVx - cached.vx) * velFactor;
-        cached.vy += (newVy - cached.vy) * velFactor;
-
         // Smooth angle interpolation (handle wrap-around, frame-rate independent)
+        const angleFactor = 1 - Math.pow(1 - 0.2, renderDeltaTime * 60 / 1000);
         let angleDiff = (creature.angle || 0) - cached.angle;
         while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
         while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-        cached.angle += Math.max(-0.15, Math.min(0.15, angleDiff * angleFactor));
+        cached.angle += Math.max(-0.25, Math.min(0.25, angleDiff * angleFactor));
 
         // Create a renderable creature object with all needed properties
         const renderCreature = {
           ...creature,
-          x: cached.x,
-          y: cached.y,
-          renderX: cached.renderX,
-          renderY: cached.renderY,
-          vx: cached.vx, // Estimated velocity for tail animation
-          vy: cached.vy,
+          x: creature.easedX,
+          y: creature.easedY,
+          renderX: creature.easedX,
+          renderY: creature.easedY,
           color: player.color || '#4a5a6a',
           name: player.name,
           // Ensure basic properties exist for rendering

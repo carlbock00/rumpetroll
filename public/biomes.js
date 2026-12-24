@@ -3,6 +3,7 @@
 // pattern that the server and every browser compute alike. Loaded before
 // landmarks.js, in the browser as a script and on the server through require().
 (function (root) {
+  const { createMemory, squareKey } = typeof module !== 'undefined' && module.exports ? require('./memory') : root.Memory;
   const SITE = 5200;       // One region per square this size, its centre shifted at random
   const BLEND = 700;       // Neighbouring biomes mix over about this distance
 
@@ -83,38 +84,32 @@
     return list[list.length - 1][0];
   }
 
-  const sites = new Map();
+  const sites = createMemory(3000);
   // How far the straight borders between regions are bent at a point
   const bendX = (y) => Math.sin(y / 900) * 260 + Math.sin(y / 370 + 2) * 90;
   const bendY = (x) => Math.sin(x / 1000 + 4) * 260 + Math.sin(x / 410) * 90;
 
   // The middle of a region: { x, y, biome }, before bending
   function siteAt(cx, cy) {
-    const key = cx + ',' + cy;
-    let site = sites.get(key);
+    let site = sites.get(squareKey(cx, cy));
     if (!site) {
+      const key = cx + ',' + cy;
       const shift = FIRST[key] === 'open' ? 0 : FIRST[key] ? 0.15 : 0.32;
       site = {
         x: (cx + (hash(cx, cy, 1) * 2 - 1) * shift) * SITE, y: (cy + (hash(cx, cy, 2) * 2 - 1) * shift) * SITE,
         biome: FIRST[key] || pick(SHARES, hash(cx, cy, 3))
       };
-      if (sites.size > 3000) sites.clear();
-      sites.set(key, site);
+      sites.set(squareKey(cx, cy), site);
     }
     return site;
   }
 
   // How much each biome counts at a point, adding up to 1: { open: 0.7, ice: 0.3 }.
   // It changes slowly, so it is worked out once for every small square. Not to be changed
-  const SQUARE = 24, mixes = new Map();
+  const SQUARE = 24, mixes = createMemory(20000);
   function mixAt(x, y) {
-    const i = Math.round(x / SQUARE), j = Math.round(y / SQUARE), key = i * 1e6 + j;
-    let mix = mixes.get(key);
-    if (!mix) {
-      if (mixes.size > 30000) mixes.clear();
-      mixes.set(key, mix = workOut(i * SQUARE, j * SQUARE));
-    }
-    return mix;
+    const i = Math.round(x / SQUARE), j = Math.round(y / SQUARE), key = squareKey(i, j);
+    return mixes.get(key) || mixes.set(key, workOut(i * SQUARE, j * SQUARE));
   }
   function workOut(x, y) {
     const wx = x + bendX(y), wy = y + bendY(x);

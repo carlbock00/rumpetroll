@@ -8,6 +8,7 @@ const config = require('./config');
 const { db, backUp } = require('./db');
 const gate = require('./gate');
 const createSessions = require('./sessions');
+const createPulse = require('./pulse');
 const createPeople = require('./people');
 const createSight = require('./sight');
 const createFights = require('./fights');
@@ -24,6 +25,7 @@ const Biomes = require('./public/biomes');
 const Landmarks = require('./public/landmarks');
 const Terrain = require('./public/terrain');
 const Structures = require('./public/structures');
+const Motion = require('./public/motion');
 
 const app = express();
 const server = http.createServer(app);
@@ -42,7 +44,12 @@ const sessions = createSessions();
 app.set('trust proxy', config.online ? 1 : false); // The host's proxy ends the encryption
 app.disable('x-powered-by');
 app.use(gate.headers);
-app.get('/healthz', (req, res) => res.json({ ok: true, version, players: Object.keys(players).length, keepsData: config.keepsData }));
+// busy: percent of a core, held: the longest hold-up in ms. trips: how long the lines of those who play are, there and back
+const pulse = createPulse();
+app.get('/healthz', (req, res) => res.json({
+  ok: true, version, players: Object.keys(players).length, asleep: people.coloniesAsleep(), keepsData: config.keepsData, ...pulse(),
+  trips: Object.values(players).map(p => Math.round(p.trip || 0)).sort((a, b) => a - b)
+}));
 
 // ---------- The world ----------
 const players = {}; // socket id → who plays, see people.js
@@ -761,12 +768,14 @@ function realmOf(player) {
   return { left: realm.left - NOTICE, right: realm.right + NOTICE, top: realm.top - NOTICE, bottom: realm.bottom + NOTICE };
 }
 
-// NPC update loop (runs at ~30fps on server)
-const NPC_UPDATE_INTERVAL = 33; // ~30fps
-setInterval(() => {
+// One step of the sea. time: when it is due, by performance.now(). Browsers go by that clock too (public/motion.js)
+function stepSea(time) {
   const now = Date.now();
   present = Object.values(players);
-  for (const player of present) player.realm = realmOf(player);
+  for (const player of present) {
+    people.moveOn(player, time);
+    player.realm = realmOf(player);
+  }
   sortIntoSquares();
   const bodies = bodiesAsleep();
 
@@ -804,8 +813,20 @@ setInterval(() => {
     if (Terrain.collide(npc, Math.min(npc.radius, 70)) && !npc.isIdlePlayer) npc.moveTarget = null;
   }
   bodies.forEach(holdTogether);
+}
 
-}, NPC_UPDATE_INTERVAL);
+// Steps come when they are due, on average to the millisecond: what browsers make of a
+// creature's speed depends on it. After a hold-up the sea makes up for what it has missed
+const MOST_AT_ONCE = 6;
+let due = performance.now() + Motion.STEP;
+function keepTime() {
+  const now = performance.now();
+  let steps = 0;
+  for (; due <= now && steps < MOST_AT_ONCE; steps++, due += Motion.STEP) stepSea(due);
+  if (steps) sight.look(due - Motion.STEP);
+  if (due <= now) due = now + Motion.STEP; // Too long a hold-up: meanwhile the sea stood still
+  setTimeout(keepTime, Math.max(0, due - performance.now()));
+}
 
 // Players whose surroundings are kept alive
 const wanderers = () => Object.values(players).filter(p => !p.isInactive && !p.isIdle);
@@ -1078,7 +1099,7 @@ const people = createPeople({
   get sight() { return sight; }
 });
 const sight = createSight({ io, players, npcs, food, playerOf: people.playerOf });
-setInterval(sight.look, sight.TICK); // What each browser gets to know
+setTimeout(keepTime, Motion.STEP);
 const fights = createFights({ players, npcs, food, people, sight, expansion, combat, wildlife, colonies, attackRange: ATTACK_RANGE });
 const chat = createChat({ io, people });
 const ranks = createRanks({ people, levelOf: expansion.levelOf });
