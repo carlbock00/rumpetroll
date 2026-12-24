@@ -18,6 +18,7 @@ const RAIDER_BITE = 10, RAIDER_SPEED = 0.85;
 const AWAY_LIMIT = 8 * 3600000;         // Most time caught up on after the server slept
 const FARM_PER_SECOND = 0.03;           // A farming bacterium's food, as in the browser
 const BACTERIA_HOLDS = 30;
+const WORN_OUT = 45000;                 // So long raiders keep at a shield that holds
 const ROUNDS = 15;                      // Of bites in a raid that nobody sees
 const DEFENDER_BITES = 0.5;             // In each of them: strikes of a creature that fights back
 
@@ -104,7 +105,7 @@ module.exports = function createColonies(ctx) {
     if (!away) return;
     const list = (o) => Object.entries(o).filter(([, n]) => n >= 1).map(([k, n]) => `${Math.floor(n)} ${k === 'atp' ? 'ATP' : k}`);
     const report = { raids: away.raids, by: away.by || [], shield: away.shield || '', lost: list(away.lost), made: list(away.made), isDestroyed: !!away.isDestroyed };
-    const wasAttacked = report.raids || report.by.length || report.lost.length || report.isDestroyed;
+    const wasAttacked = report.raids || report.shield || report.by.length || report.lost.length || report.isDestroyed;
     if (wasAttacked) ctx.tell(owner, 'raidReport', report);
     else if (report.made.length) setTimeout(() => say(owner, `Away: ${report.made.map(m => `+${m}`).join(', ')}`, 'level'), 3000);
   }
@@ -194,11 +195,15 @@ module.exports = function createColonies(ctx) {
       npc.provoked = true;
       raids.set(npc.id, owner);
     }
+    if (!ctx.isWatched(owner)) awayOf(owner).raids++;
     say(owner, `${n} raiders`, 'swarm');
   }
 
   function hurtIdle(cell, damage, owner, by) {
-    if (guarded(cell, damage, by)) return;
+    if (guarded(cell, damage, by)) {
+      if (by?.variant === 'raider') by.expiresAt = Math.min(by.expiresAt, Date.now() + WORN_OUT);
+      return;
+    }
     cell.health -= damage;
     cell.lastHit = clock();
     io.emit('npcDamaged', { npcId: cell.id, health: Math.max(0, cell.health), damage, x: cell.x, y: cell.y, ...(by && { angle: Math.atan2(cell.y - by.y, cell.x - by.x) }) });

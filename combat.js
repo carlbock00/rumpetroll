@@ -4,6 +4,7 @@
 // whoever it is aimed at. Between wild creatures it is decided here.
 const Strikes = require('./public/strikes');
 const Terrain = require('./public/terrain');
+const Structures = require('./public/structures');
 
 const DODGE_FAR = { tadpole: 50, cell: 40, bacteria: 24 };
 const DODGE_STEPS = 5;
@@ -48,10 +49,13 @@ module.exports = function createCombat(ctx) {
     }, Strikes.impactOf(style));
   }
 
+  // How far a blow shoves someone: sleepers with a heavy job hardly, and nobody behind a shield
+  const pushOf = (prey) => (prey.shield ? 0 : prey.isIdlePlayer ? Structures.speedOf(prey) : 1);
   function land(npc, prey, damage, crit) {
     const angle = Math.atan2(prey.y - npc.y, prey.x - npc.x);
-    prey.vx += Math.cos(angle);
-    prey.vy += Math.sin(angle);
+    const push = pushOf(prey);
+    prey.vx += Math.cos(angle) * push;
+    prey.vy += Math.sin(angle) * push;
     ctx.hurtWild(prey, damage * weakness(prey), npc, crit);
   }
 
@@ -140,5 +144,5 @@ module.exports = function createCombat(ctx) {
     }
   }
 
-  return { strike, sees, missed, circle, step, weakness, isBusy, isRunning, headStart };
+  return { strike, pushOf, sees, missed, circle, step, weakness, isBusy, isRunning, headStart };
 };

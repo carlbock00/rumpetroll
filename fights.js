@@ -130,8 +130,8 @@ module.exports = function createFights(ctx) {
         colonies.night.rise(npc.ownerName, npc, socket.id);
       }
       const angle = Math.atan2(npc.y - from.y, npc.x - from.x);
-      npc.vx += Math.cos(angle);
-      npc.vy += Math.sin(angle);
+      npc.vx += Math.cos(angle) * combat.pushOf(npc);
+      npc.vy += Math.sin(angle) * combat.pushOf(npc);
       sight.near(npc.x, npc.y, 'npcDamaged', { npcId: npc.id, health: npc.health, damage, crit: !!data.crit, angle, by: player.id, x: npc.x, y: npc.y });
       expansion.onAttack(npc, socket.id, { venom: !!data.venom && !!from.c.perks?.includes('venom'), attackerId: from.c.id });
       if (npc.health <= 0) expansion.kill(npc, from.c.id);

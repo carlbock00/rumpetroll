@@ -133,7 +133,7 @@ module.exports = function createNight(ctx) {
     const r = roused.get(c);
     if (!r) return;
     if (!c.provoked) {
-      if (homeGap(c) < 15 || now > (r.giveUp ||= now + 30000)) roused.delete(c);
+      if (homeGap(c) < 15 || now > (r.giveUp ||= now + 120000)) roused.delete(c);
       else swim(c, r.home, now);
       return;
     }

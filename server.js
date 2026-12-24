@@ -355,6 +355,7 @@ const isTaken = (x, y, radius) => around(x, y, radius).some(n => Math.hypot(n.x 
 function pushApart(npc) {
   for (const other of around(npc.x, npc.y, npc.radius)) {
     if (other === npc || (npc.body && npc.body.id === other.body?.id)) continue; // Joined cells sit closer than others can
+    if (npc.shield && !other.isIdlePlayer) continue; // Nobody shoves those behind a shield
     const dx = npc.x - other.x, dy = npc.y - other.y;
     const distance = Math.sqrt(dx * dx + dy * dy), overlap = npc.radius + other.radius - distance;
     if (overlap <= 0 || distance === 0) continue;
@@ -671,7 +672,7 @@ function updateNPC(npc) {
     const playerRadius = player.radius || 8;
     const minDistance = npc.radius + playerRadius;
 
-    if (distance < minDistance && distance > 0) {
+    if (distance < minDistance && distance > 0 && !npc.shield) {
       const angle = Math.atan2(dy, dx);
       const overlap = minDistance - distance;
       npc.x += Math.cos(angle) * overlap * 0.5;
