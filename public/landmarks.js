@@ -37,11 +37,11 @@
   // creature (its Storage) and moves by the stack.
   const ITEMS = {
     plankton: { name: 'Plankton', about: 'Tiny drifting life that everything out here lives on. Storage upgrades make room for more.', from: 'open water, vents, creatures you kill and farming bacteria', uses: ['every upgrade, ability and job', 'Mitosis', 'Splitting'], stacks: true, color: '150, 255, 225' },
-    lipid: { name: 'Lipid', about: "Fatty molecules that close into bubbles: the first cell membranes.", from: 'vesicles by soup pools and in the Abyss, and cells', color: '245, 190, 90' },
-    silica: { name: 'Silica', about: "Glassy mineral. Good for hard, sharp skeletons.", from: 'ice crystals in Glacial Waters, and floating pumice', color: '150, 215, 245' },
+    lipid: { name: 'Lipid', about: "Fatty molecules that close into bubbles: the first cell membranes.", from: 'vesicles by soup pools and in the Abyss, cells and jellies', color: '245, 190, 90' },
+    silica: { name: 'Silica', about: "Glassy mineral. Good for hard, sharp skeletons.", from: 'ice crystals in Glacial Waters, floating pumice and harpooners', color: '150, 215, 245' },
     pyrite: { name: 'Pyrite', about: "Fool's gold, a mix of iron and sulfur that drives early chemistry.", from: 'pyrite nodules and meteorites', color: '240, 200, 90' },
-    sulfur: { name: 'Sulfur', about: "Volcanic crystals. A key ingredient of toxins.", from: 'crystals round vents and in the Volcanic Rift', color: '255, 235, 70' },
-    lime: { name: 'Lime', about: "Rock laid down layer by layer by ancient bacteria. Makes hard armour.", from: 'stromatolite reefs', color: '215, 210, 175' },
+    sulfur: { name: 'Sulfur', about: "Volcanic crystals. A key ingredient of toxins.", from: 'crystals round vents and in the Volcanic Rift, and bursters', color: '255, 235, 70' },
+    lime: { name: 'Lime', about: "Rock laid down layer by layer by ancient bacteria. Makes hard armour.", from: 'stromatolite reefs and shelled grazers', color: '215, 210, 175' },
     enzyme: { name: 'Enzyme', about: "A protein that speeds up reactions, taken from other creatures.", from: 'creatures you kill, and meteorites', color: '240, 120, 175' },
     nucleotide: { name: 'Nucleotide', about: 'A building block of DNA and RNA. A creature can only hold one.', from: 'cells you kill', uses: ['Mitosis', 'Hibernation', 'Splitting'], max: 1, color: '90, 190, 255' },
     ribozyme: { name: 'Ribozyme', about: 'RNA that can copy itself: the first spark of life.', from: 'the middle of a primordial soup pool, and its phage nest, once the guards are dead', uses: ['Giving birth to bacteria'], color: '190, 130, 255' },

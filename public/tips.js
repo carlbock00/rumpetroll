@@ -48,7 +48,7 @@ const Tips = (() => {
     snack = snack && food[snack.id];
     if (snack && isInView(snack)) return snack;
     const me = myTadpoles[0], away = (f, from = me) => hypot(f.x - from.x, f.y - from.y);
-    const hunters = Object.values(npcs).filter(npc => npc.type === 'cell');
+    const hunters = Object.values(npcs).filter(npc => npc.type === 'cell' && !npc.calm);
     const isUncovered = ([x, y]) => document.elementFromPoint(x, y + 30) === canvas;
     return snack = Object.values(food)
       .filter(f => isInView(f) && away(f) > 45 && !hunters.some(h => away(f, h) < 300) && isUncovered(onScreen(f)))

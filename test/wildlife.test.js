@@ -1,0 +1,183 @@
+const { test, describe, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { startServer, sleep, until } = require('./helpers');
+const Biomes = require('../public/biomes');
+const Terrain = require('../public/terrain');
+
+const KINDS = { calm: ['grazer', 'glimmer', 'bell', 'cleaner'], foes: ['amoeba', 'harpooner', 'snare', 'burster', 'hunter'] };
+const CELL = { type: 'cell', radius: 30, health: 120 }, TADPOLE = { type: 'tadpole', radius: 9, health: 70 };
+
+// A place of its own for every test, all in the same kind of water, and with or without rock
+let lane = 0;
+function somewhere(biome, isGood) {
+  for (let i = 0, y = 40000 + 9000 * lane++; i < 4000; i++) {
+    const at = { x: (i % 80 - 40) * 900, y: y + Math.floor(i / 80) * 160 }; // Lanes far enough apart to be on one's own
+    if ([[0, 0], [700, 0], [-700, 0], [0, 700], [0, -700]].every(([dx, dy]) => Biomes.idAt(at.x + dx, at.y + dy) === biome) && isGood(at.x, at.y)) return at;
+  }
+  throw new Error(`no such place in ${biome}`);
+}
+const isOpenWater = (x, y) => Array.from({ length: 40 }, (_, i) => Terrain.distanceAt(x + Math.cos(i * 2.4) * i * 16, y + Math.sin(i * 2.4) * i * 16)).every(d => d > 70);
+const hasRock = (x, y) => Terrain.distanceAt(x, y) > 40 && Terrain.distanceAt(x, y) < Terrain.FAR - 5;
+
+let server;
+before(async () => { server = await startServer({ env: { CHEATS: 'on' } }); });
+after(() => server.stop());
+
+// A player there, with one creature of this kind, and an animal that comes when it is called
+async function meet(kind, body, { x, y } = somewhere('open', isOpenWater)) {
+  const window = await server.browser().play(), me = { x, y, id: window.me.creatures[0].id, body: { ...body } };
+  const stay = () => window.put(me.x, me.y, me.body), far = (c) => Math.hypot(c.x - me.x, c.y - me.y);
+  stay();
+  const timer = setInterval(stay, 100);
+  await sleep(300);
+  const all = () => [...window.inSight.values()].filter(c => c.variant?.startsWith(kind)).sort((a, b) => far(a) - far(b));
+  const call = async () => {
+    const before = new Set(all().map(c => c.id));
+    window.say('spawnEvent', kind);
+    await until(() => all().some(c => !before.has(c.id)), `a ${kind}`, 10000);
+    return all().find(c => !before.has(c.id));
+  };
+  // When something first came. These tests wait for what has to happen, since a busy computer slows the sea down
+  const times = new Map(), note = (what) => { if (!times.has(what)) times.set(what, Date.now()); };
+  window.ws.on('message', () => {
+    const { event, message } = window.heard.at(-1) || {};
+    if (['strike', 'aim', 'dart', 'burst'].includes(event)) note(`${event} ${message.id}${event === 'strike' ? ` ${strikes().length}` : ''}`);
+    for (const c of window.inSight.values()) if (c.fuse) note(`fuse ${c.id}`);
+  });
+  const strikes = () => window.heard.filter(h => h.event === 'strike' && h.message.to === me.id && h.message.id.startsWith(`npc_${kind}`)).map(h => h.message);
+  const leave = async () => { clearInterval(timer); await window.close(); };
+  return { window, me, all, call, far, strikes, times, leave };
+}
+
+describe('wild animals', { concurrency: true }, () => {
+  test('a hunter keeps coming back to a cell, too often for a plain one, not for one that heals well', async () => {
+    const { call, strikes, times, leave } = await meet('hunter', CELL);
+    await call();
+    await until(() => strikes().length >= 3, 'three bites', 50000);
+    const at = [1, 2, 3].map(n => times.get(`strike ${strikes()[0].id} ${n}`)), every = Math.min(...at.slice(1).map((t, i) => t - at[i])) / 1000;
+    // What the browser makes of it. See takeHit() and the healing in public/game.js
+    const code = fs.readFileSync(path.join(__dirname, '../public/game.js'), 'utf8'), number = (name) => Number(new RegExp(`const ${name} = ([\\d.]+)`).exec(code)[1]);
+    const { damage } = require('../expansion').VARIANTS.hunter, { CRIT, STYLES } = require('../public/strikes');
+    const bite = damage * number('CELL_DAMAGE_RESISTANCE') * (1 + CRIT.chance * (CRIT.times - 1)) * (1 - STYLES.cell.dodge), heals = number('HEALTH_REGEN_RATE') * 60 * (every - 1);
+    assert.ok(every > 4 && every < 8, `one every ${every} s`);
+    assert.ok(heals < bite * 0.8, `a plain cell heals ${heals} of ${bite}`);
+    assert.ok(heals * 1.5 > bite * 0.95, `with Health 2 it heals ${heals * 1.5} of ${bite}`); // Mitochondria and Health 3 do more
+    await leave();
+  });
+
+  test('a hunter does nothing to a tadpole on its own', async () => {
+    const { me, call, far, strikes, leave } = await meet('hunter', TADPOLE), hunter = await call();
+    for (let i = 0; i < 24; i++) { // Even if it comes close
+      await sleep(250);
+      Object.assign(me, { x: me.x + (hunter.x - me.x) * 0.2, y: me.y + (hunter.y - me.y) * 0.2 });
+    }
+    assert.ok(far(hunter) < 300);
+    assert.equal(strikes().length, 0);
+    await leave();
+  });
+
+  test('among anemones a hunter does not notice a cell from afar', async () => {
+    const { me, call, strikes, leave } = await meet('hunter', CELL, somewhere('anemones', isOpenWater)), hunter = await call();
+    for (let i = 0; i < 28; i++) { // In open water this would be close enough
+      Object.assign(me, { x: hunter.x + 330, y: hunter.y });
+      await sleep(250);
+    }
+    assert.equal(strikes().length, 0);
+    await leave();
+  });
+
+  test('only one hunter at a time goes for a cell', async () => {
+    const { call, strikes, leave } = await meet('hunter', CELL);
+    await call();
+    await sleep(1100);
+    await call();
+    await until(() => strikes().length >= 3, 'three bites', 50000);
+    assert.equal(new Set(strikes().map(s => s.id)).size, 1);
+    await leave();
+  });
+
+  test('an amoeba falls apart into two, and those once more', async () => {
+    const { window, me, all, call, leave } = await meet('amoeba', { ...CELL, strengthLevel: 3 }), born = new Map();
+    let prey = await call();
+    const old = new Set(all().map(c => c.id));
+    old.delete(prey.id);
+    const mine = () => all().filter(c => !old.has(c.id));
+    for (const end = Date.now() + 45000; Date.now() < end && [...born.values()].filter(v => v === 'amoebaQuarter').length < 4;) {
+      for (const c of mine()) born.set(c.id, c.variant);
+      prey = mine().find(c => c.variant !== 'amoebaQuarter') || prey;
+      Object.assign(me, { x: prey.x + 40, y: prey.y });
+      window.say('attackNPC', { npcId: prey.id, damage: 60, attackerId: me.id });
+      await sleep(200);
+    }
+    const count = (kind) => [...born.values()].filter(v => v === kind).length;
+    assert.deepEqual([count('amoeba'), count('amoebaHalf'), count('amoebaQuarter')], [1, 2, 4]);
+    await leave();
+  });
+
+  test('a snare holds on to who comes close, until it tears itself away', async () => {
+    const { window, me, call, leave } = await meet('snare', TADPOLE, somewhere('gardens', hasRock)), snare = await call();
+    const near = () => Object.assign(me, { x: snare.x + Math.cos(snare.angle) * 55, y: snare.y + Math.sin(snare.angle) * 55 });
+    near();
+    await until(() => snare.isTense || snare.grip, 'it to tense up', 15000);
+    assert.ok(!snare.grip, 'a warning comes first');
+    await until(() => snare.grip === me.id, 'its grip', 15000);
+    window.say('dodge', { id: me.id, angle: 0 });
+    await until(() => !snare.grip, 'it to let go', 3000);
+    await sleep(1200);
+    assert.ok(!snare.grip); // It has to recover first
+    await leave();
+  });
+
+  test('a burster lights up next to its prey and bursts', async () => {
+    const { window, me, all, call, times, leave } = await meet('burster', TADPOLE), one = await call();
+    Object.assign(me, { x: one.x + 120, y: one.y });
+    const { id, damage, radius } = await window.next('burst', undefined, 25000);
+    assert.ok(times.get(`burst ${id}`) - times.get(`fuse ${id}`) > 800, 'there has to be time to get away');
+    assert.ok(damage > 0 && radius > 60);
+    await until(() => !all().some(c => c.id === id), 'it to be gone');
+    await leave();
+  });
+
+  test('a harpooner shows that it takes aim before it shoots', async () => {
+    const { window, me, call, times, leave } = await meet('harpooner', TADPOLE), one = await call();
+    Object.assign(me, { x: one.x + 280, y: one.y });
+    const aim = await window.next('aim', m => m.to === me.id, 20000), at = times.get(`aim ${aim.id}`), dart = await window.next('dart', m => m.id === aim.id);
+    assert.ok(times.get(`dart ${aim.id}`) - at > 400, 'there has to be time to see it coming');
+    const way = Math.atan2(me.y - dart.y, me.x - dart.x);
+    assert.ok(Math.abs(Math.atan2(Math.sin(dart.angle - way), Math.cos(dart.angle - way))) < 0.15, 'it aims at whom it looks at');
+    await leave();
+  });
+
+  test('grazers never hit back, and the herd flees when one is hurt', async () => {
+    const { window, me, all, call, far, strikes, leave } = await meet('grazer', TADPOLE), old = new Set(all().map(c => c.id)), one = await call();
+    const herd = all().filter(c => !old.has(c.id) && Math.hypot(c.x - one.x, c.y - one.y) < 150);
+    assert.ok(herd.length >= 3);
+    Object.assign(me, { x: one.x + 40, y: one.y });
+    await sleep(300);
+    const start = herd.map(far);
+    window.say('attackNPC', { npcId: one.id, damage: 14, attackerId: me.id });
+    await until(() => herd.every((c, i) => far(c) > start[i] + 70), 'all of them to flee', 20000);
+    assert.equal(strikes().length, 0);
+    await leave();
+  });
+
+  test('cleaners come to who is hurt', async () => {
+    const { me, all, call, far, leave } = await meet('cleaner', { ...TADPOLE, health: 20 }), one = await call();
+    Object.assign(me, { x: one.x + 200, y: one.y });
+    await until(() => all().filter(c => far(c) < 45).length >= 2, 'them to come', 20000);
+    await leave();
+  });
+
+  test('a new colony meets nothing dangerous of this kind in the open ocean, but a cell attracts a hunter', async () => {
+    const { window, me, all, leave } = await meet('hunter', TADPOLE);
+    const seen = (kinds) => [...window.inSight.values()].map(c => c.variant).filter(kind => kinds.includes(kind));
+    await until(() => seen(KINDS.calm).length, 'harmless ones', 20000);
+    await sleep(2500);
+    assert.deepEqual(seen(KINDS.foes), []);
+    Object.assign(me.body, CELL);
+    await until(() => all().length, 'a hunter', 20000);
+    await leave();
+  });
+});

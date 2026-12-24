@@ -17,7 +17,7 @@ const SLACK = 1.5;        // Both sides have moved since the blow was struck
 const MOST_SPLASH = 200;
 
 module.exports = function createFights(ctx) {
-  const { players, npcs, food, people, sight, expansion, combat } = ctx;
+  const { players, npcs, food, people, sight, expansion, combat, wildlife } = ctx;
   const finite = Number.isFinite;
 
   // The creature behind a message, and where it is
@@ -78,7 +78,9 @@ module.exports = function createFights(ctx) {
     // One of its creatures gets out of the way
     socket.on('dodge', (data) => {
       const c = data && mine()?.creatures.find(o => o.id === data.id);
-      if (c && finite(data.angle)) sight.near(c.x, c.y, 'dodge', { id: c.id, angle: data.angle }, socket);
+      if (!c || !finite(data.angle)) return;
+      wildlife.tornLoose(c.id);
+      sight.near(c.x, c.y, 'dodge', { id: c.id, angle: data.angle }, socket);
     });
     // A strike at one of its creatures hit nothing: whoever struck is open for a moment
     socket.on('missed', (data) => {

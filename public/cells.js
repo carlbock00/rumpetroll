@@ -1285,6 +1285,7 @@ const Cells = (() => {
   // The colours of any creature, for what is left of it
   function toneOf(entity, isMe, isNPC) {
     const who = entity || {};
+    if (Wildlife.isOne(who)) return Wildlife.toneOf(who);
     if (who.look) return { light: who.look[0].split(',').map(Number), body: who.look[1].split(',').map(Number) }; // Dickinsonia
     if (who.variant === 'phage') return { light: [223, 242, 180], body: [127, 166, 72] };
     if (who.variant === 'sentinel') return { light: [201, 168, 245], body: [130, 92, 190], core: [60, 34, 100] };
@@ -1297,6 +1298,7 @@ const Cells = (() => {
 
   return {
     toneOf, mito, SPLIT_TIME, BIRTH_TIME, draw, drawSkins, drawBacterium, drawTurning, outline, newborn, emerge, birthAngle, splitAxis, childPlace, report,
-    actOf: (entity) => actOf(entity, lifeOf(entity, entity.renderX || entity.x, entity.renderY || entity.y))
+    actOf: (entity) => actOf(entity, lifeOf(entity, entity.renderX || entity.x, entity.renderY || entity.y)),
+    tools: { SUN, clamp, lerp, rise, rgba, lifeOf, loop, jelly, rim, nucleus, stamp, sheen, plasma, bubble, shine, sparks } // For wildlife.js
   };
 })();

@@ -362,7 +362,7 @@ const Dust = (() => {
   function die(x, y, R, who, isMe, isNPC) {
     if (!near(x, y)) return;
     const look = Cells.toneOf(who, isMe, isNPC), { light, body } = look, facing = who?.angle || 0, variant = who?.variant;
-    const type = variant === 'boss' || variant === 'sentinel' || variant === 'dickinsonia' ? 'cell' : variant === 'phage' ? 'phage' : who?.type || (R > 24 ? 'cell' : 'tadpole');
+    const type = Wildlife.remainsOf(who) || (variant === 'boss' || variant === 'sentinel' || variant === 'dickinsonia' ? 'cell' : variant === 'phage' ? 'phage' : who?.type || (R > 24 ? 'cell' : 'tadpole'));
     const big = type === 'cell' ? min(2, R / 34) : 0.6;
     const inside = (far) => { const way = random() * TAU, d = R * far * sqrt(random()); return [x + cos(way) * d, y + sin(way) * d, way]; };
     // The skin, torn at random places

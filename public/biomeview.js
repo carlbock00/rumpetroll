@@ -248,6 +248,7 @@ function drawDarkness() {
     else if (l.kind === 'soup') light(l, 230, 0.7);
   }
   for (const item of Object.values(looseItems)) light(item, 60, 0.8);
+  for (const { thing, reach, strength } of Wildlife.lights()) light(thing, reach, strength);
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   if (Sea.on) ctx.globalCompositeOperation = 'source-atop'; // The sea has a darkness of its own

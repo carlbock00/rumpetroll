@@ -73,6 +73,7 @@ A browser is only told about what its creatures could see, and only what has cha
 | `sight.js` | What each browser gets to know |
 | `fights.js` | Blows, eating, dying |
 | `combat.js` | How wild creatures strike, circle and dodge |
+| `wildlife.js` | Hunters, amoebas, snares and other wild creatures with ways of their own: where they live and what they do |
 | `gate.js` | Limits, and which messages are let in at all. **A new message has to be listed here** |
 | `auth.js`, `sessions.js`, `mail.js`, `chat.js` | Accounts, logins, mails, chat |
 | `ranks.js` | The ranks, and what others may know about a colony |
@@ -87,6 +88,7 @@ A browser is only told about what its creatures could see, and only what has cha
 | `game.js` | The game loop, input and menus |
 | `groups.js`, `bodies.js`, `jobs.js` | Groups, joined cells, special cells |
 | `combat.js` | Strikes, dodges, wounds |
+| `wildlife.js` | How those creatures look, and what their darts, grips and bursts do |
 | `expansion.js`, `items.js`, `world.js` | Tree, upgrades, items, landmarks |
 | `biomes.js`, `terrain.js`, `landmarks.js`, `structures.js`, `strikes.js` | Rules shared with the server |
 | `sea.js`, `cells.js`, `look.js` and the rest | How it all looks |

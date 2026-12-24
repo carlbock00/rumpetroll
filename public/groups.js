@@ -397,7 +397,7 @@ const isOnErrand = (tad) => !!tasks.get(tad)?.isErrand && !isSteered(tad) && !se
 
 // Tells which places around a spot they can go to by themselves
 function isSafeFor(members, spot) {
-  const guards = Object.values(npcs).filter(n => n.health > 0 && ['phage', 'sentinel', 'boss', 'dickinsonia'].includes(n.variant));
+  const guards = Object.values(npcs).filter(n => n.health > 0 && ['phage', 'sentinel', 'boss', 'dickinsonia', 'snare', 'burster', 'amoeba', 'amoebaHalf'].includes(n.variant));
   // Wild cells leave those alone who come with a cell
   const hunters = members.some(t => t.type === 'cell') ? [] : Object.values(npcs).filter(n => n.type === 'cell' && !n.variant && !n.isIdlePlayer && n.health > 0);
   const vents = hasTech('thermophily') ? [] : Landmarks.landmarksNear(spot.x, spot.y, FIND_RANGE * 1.4).filter(l => l.kind === 'vent');

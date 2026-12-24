@@ -43,7 +43,9 @@ test('nobody loses anything', async () => {
     const second = await enter('second@example.com');
     assert.equal(second.me.you.name, 'mira_2');
     const sleeper = await enter('Sleeper');
-    assert.deepEqual([sleeper.me.creatures[0].x, sleeper.me.creatures[0].items.lime], [500, 1]);
+    const [asleep] = sleeper.me.creatures;
+    assert.ok(Math.abs(asleep.x - 500) < 60, `it sleeps at ${asleep.x}`); // A wild one may have nudged it
+    assert.equal(asleep.items.lime, 1);
     assert.equal((await sleeper.ask('colonyLoad')).colony.level, 7);
     assert.deepEqual((await sleeper.next('restoreExploredRegions')).regions, ['1,1', '1,2']);
     assert.equal((await enter('Player7')).me.creatures[0].food, 4);

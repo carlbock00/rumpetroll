@@ -648,6 +648,7 @@ void main() {
       else if (l.kind === 'reef') add(l, 300, 0.22, 0.35, 0.95, 0.6);
     }
     for (const h of Terrain.heartsNear(camera.x, camera.y, range)) add(h, 330, 0.55 + Math.sin(t * 1.7) * 0.1, 0.5, 1, 0.85);
+    for (const { thing, reach, strength, floor } of Wildlife.lights()) if (floor) add(thing, reach * 2, strength * (0.2 + dark * 0.4), ...floor);
     // Your creatures shed some light of their own
     for (const tad of myTadpoles.slice(0, 4)) if (!isCarried(tad)) add(tad, 300, 0.14 + dark * 0.5, 0.6, 0.85, 1);
     const near = (l) => Math.hypot(l.x - camera.x, l.y - camera.y);

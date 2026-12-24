@@ -19,6 +19,7 @@ const createWorld = require('./world');
 const createItems = require('./items');
 const createGuards = require('./guards');
 const createColonies = require('./colonies');
+const createWildlife = require('./wildlife');
 const Biomes = require('./public/biomes');
 const Landmarks = require('./public/landmarks');
 const Terrain = require('./public/terrain');
@@ -109,6 +110,7 @@ const expansion = createExpansion({
   isClear: (x, y) => world.isClear(x, y),
   guards: () => guards,
   colonies: () => colonies,
+  wildlife: () => wildlife,
   io: crowd,
   players: () => players,
   npcs: () => npcs,
@@ -191,6 +193,28 @@ const colonies = createColonies({
   farmRate: (x, y) => Biomes.valueAt('farm', x, y) * Landmarks.ventFeeding(x, y, items.isBroken),
   moveSpeed: NPC_MOVE_SPEED,
   friction: FRICTION
+});
+
+// Animals with ways of their own (see wildlife.js)
+const wildlife = createWildlife({
+  combat, withCell, around, pushApart,
+  players: () => players,
+  npcs: () => npcs,
+  food: () => food,
+  eat(item) {
+    crowd.emit('foodEaten', { foodId: item.id });
+    delete food[item.id];
+  },
+  spawnVariant: expansion.spawnVariant,
+  damageNPC: expansion.damageNPC,
+  damageOf: (npc) => expansion.npcDamage(npc),
+  radiusOf: (kind) => expansion.VARIANTS[kind].radius,
+  levelOf: expansion.levelOf,
+  isClear: (x, y) => world.isClear(x, y),
+  isSheltered: (x, y, npc) => world.isSheltered(x, y, npc),
+  sightOf, drift: (npc) => world.drift(npc),
+  tellNear: (x, y, event, data) => sight.near(x, y, event, data),
+  cellResistance: CELL_DAMAGE_RESISTANCE
 });
 
 // Initialize NPCs around spawn center
@@ -289,7 +313,7 @@ function withCell(creatures) {
 // Rock hides creatures. A hunter follows what slipped out of its sight for a moment, then gives up
 const TRAIL = 2500;
 const lastSaw = new WeakMap(); // npc → when it last saw what it hunts
-const eyes = new WeakMap();    // npc or player → how clear the water around them is, looked up once a second
+const eyes = new WeakMap();    // Whoever it is → how clear the water around them is, looked up once a second
 function sightOf(who, now) {
   let e = eyes.get(who);
   if (!e || now > e.until) eyes.set(who, e = { clear: Biomes.valueAt('sight', who.x, who.y), until: now + 1000 });
@@ -881,6 +905,7 @@ function tendNeighbourhoods() {
       delete npcs[n.id];
     }
   }
+  wildlife.tend(activePlayers, arriving);
   for (const p of activePlayers) p.lived = { x: p.x, y: p.y };
 }
 setInterval(tendNeighbourhoods, 5000);
@@ -1041,7 +1066,7 @@ const people = createPeople({
 });
 const sight = createSight({ io, players, npcs, food, playerOf: people.playerOf });
 setInterval(sight.look, sight.TICK); // What each browser gets to know
-const fights = createFights({ players, npcs, food, people, sight, expansion, combat, attackRange: ATTACK_RANGE });
+const fights = createFights({ players, npcs, food, people, sight, expansion, combat, wildlife, attackRange: ATTACK_RANGE });
 const chat = createChat({ io, people });
 const ranks = createRanks({ people, levelOf: expansion.levelOf });
 

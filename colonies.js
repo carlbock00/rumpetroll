@@ -91,7 +91,7 @@ module.exports = function createColonies(ctx) {
   }
 
   // ---------- Glands ----------
-  const isFoe = (n) => !n.isIdlePlayer && n.variant !== 'golden' && n.health > 0 && (n.provoked || !!n.variant);
+  const isFoe = (n) => !n.isIdlePlayer && !n.calm && n.variant !== 'golden' && n.health > 0 && (n.provoked || !!n.variant);
   function shoot(gland, foe, sid) {
     shotAt.set(gland.id, Date.now());
     io.emit('glandShot', { x: gland.x, y: gland.y, tx: foe.x, ty: foe.y });
@@ -289,7 +289,7 @@ module.exports = function createColonies(ctx) {
       shoot({ id: gland.id, x: data.x, y: data.y }, foe, p.id);
     });
   }
-  const isFoeOrWild = (n) => !n.isIdlePlayer && n.variant !== 'golden' && n.health > 0;
+  const isFoeOrWild = (n) => !n.isIdlePlayer && !n.calm && n.variant !== 'golden' && n.health > 0;
 
   // A cheat: a raid right now
   function raid(owner) {

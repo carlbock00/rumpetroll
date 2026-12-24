@@ -16,7 +16,19 @@ const VARIANTS = {
   phage: { type: 'tadpole', color: '#b9e07a', radius: 8, health: 60, damage: 7, xp: 4, plankton: 1, life: Infinity },
   sentinel: { type: 'cell', color: '#7a4fb0', radius: 30, health: 600, damage: 32, xp: 25, plankton: 5, life: Infinity },
   // Lives at the heart of a great structure (guards.js)
-  dickinsonia: { type: 'cell', color: '#b98a6a', radius: 34, health: 680, damage: 36, xp: 40, plankton: 5, life: Infinity }
+  dickinsonia: { type: 'cell', color: '#b98a6a', radius: 34, health: 680, damage: 36, xp: 40, plankton: 5, life: Infinity },
+  // Animals with ways of their own (wildlife.js). calm: harms nobody
+  hunter: { type: 'tadpole', color: '#e8895a', radius: 14, health: 70, damage: 12.5, xp: 14, plankton: 2, life: Infinity },
+  amoeba: { type: 'cell', color: '#7fb0a2', radius: 50, health: 190, damage: 26, xp: 8, plankton: 0, life: Infinity },
+  amoebaHalf: { type: 'cell', color: '#7fb0a2', radius: 34, health: 85, damage: 17, xp: 5, plankton: 1, life: Infinity },
+  amoebaQuarter: { type: 'cell', color: '#7fb0a2', radius: 22, health: 36, damage: 10, xp: 3, plankton: 2, life: Infinity },
+  harpooner: { type: 'cell', color: '#c86a9a', radius: 18, health: 58, damage: 14, xp: 14, plankton: 2, life: Infinity },
+  snare: { type: 'cell', color: '#d8a05a', radius: 20, health: 90, damage: 4.5, xp: 12, plankton: 3, life: Infinity },
+  burster: { type: 'tadpole', color: '#e0b040', radius: 15, health: 26, damage: 30, xp: 8, plankton: 1, life: Infinity },
+  grazer: { type: 'cell', color: '#9c8f78', radius: 18, health: 260, damage: 0, xp: 8, plankton: 5, life: Infinity, calm: true },
+  glimmer: { type: 'tadpole', color: '#8fe8ff', radius: 5.5, health: 8, damage: 0, xp: 1, plankton: 1, life: Infinity, calm: true },
+  bell: { type: 'cell', color: '#a9b8ff', radius: 44, health: 300, damage: 0, xp: 9, plankton: 7, life: Infinity, calm: true },
+  cleaner: { type: 'tadpole', color: '#5ad0e8', radius: 6, health: 14, damage: 0, xp: 1, plankton: 1, life: Infinity, calm: true }
 };
 const KILL_XP = { tadpole: 6, cell: 20, bacteria: 6 };
 const EVENT_KINDS = ['bloom', 'golden', 'swarm', 'boss'];
@@ -178,6 +190,7 @@ module.exports = function createExpansion(ctx) {
       variant,
       expiresAt: Date.now() + v.life,
       color: v.color,
+      calm: v.calm,
       radius: v.radius,
       health: v.health,
       maxHealth: v.health,
@@ -341,6 +354,11 @@ module.exports = function createExpansion(ctx) {
       return true;
     }
 
+    if (!['golden', 'swarm', 'boss'].includes(npc.variant)) {
+      ctx.wildlife().step(npc, now);
+      return true;
+    }
+
     const near = nearestPlayer(npc);
 
     if (npc.variant === 'golden') {
@@ -441,9 +459,10 @@ module.exports = function createExpansion(ctx) {
     const v = VARIANTS[npc.variant];
     if (!v) return false;
     ctx.guards().died(npc);
+    ctx.wildlife().died(npc);
     const spread = 20 + npc.radius;
     for (let i = 0; i < v.plankton; i++) dropFood(npc.x, npc.y, 'plankton', spread, 60000);
-    io.emit('npcDied', { id: npc.id, x: npc.x, y: npc.y, radius: npc.radius });
+    io.emit('npcDied', { id: npc.id, x: npc.x, y: npc.y, radius: npc.radius, splits: ctx.wildlife().splits(npc) });
     delete ctx.npcs()[npc.id];
     return true;
   }
@@ -488,6 +507,7 @@ module.exports = function createExpansion(ctx) {
   // A cheat: this event, now
   function spawnEvent(socketId, kind) {
     const player = ctx.players()[socketId];
+    if (player) ctx.wildlife().call(player, kind);
     if (player && EVENT_KINDS.includes(kind) && !(kind === 'boss' && bossAlive())) startEvent(kind, player);
   }
 
@@ -501,5 +521,6 @@ module.exports = function createExpansion(ctx) {
     }
   }
 
-  return { spawnVariant, damageNPC, dropFood, activePlayers, playerBodies, register, updateVariant, handleVariantDeath, reach, npcDamage, speedOf, onAttack, kill, spawnEvent, save, colonyOf, levelOf, credit, rename, forget };
+  return { VARIANTS, spawnVariant, damageNPC, dropFood, activePlayers, playerBodies, register, updateVariant, handleVariantDeath, reach, npcDamage, speedOf, onAttack, kill, spawnEvent, save, colonyOf, levelOf, credit, rename, forget };
 };
+module.exports.VARIANTS = VARIANTS;

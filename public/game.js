@@ -473,6 +473,7 @@ socket.on('foodEaten', (data) => {
 
 // Fights
 Combat.listen();
+Wildlife.listen();
 
 socket.on('npcDamaged', (data) => {
   const npc = npcs[data.npcId];
@@ -486,7 +487,7 @@ socket.on('npcDamaged', (data) => {
 socket.on('npcDied', (data) => {
   claimSpoils(data.id, data.x, data.y);
   const npc = npcs[data.id];
-  if (!npc?.isIdlePlayer) Dust.die(data.x, data.y, data.radius, npc, false, true); // A sleeper only goes because its owner is back
+  if (!npc?.isIdlePlayer && !data.splits) Dust.die(data.x, data.y, data.radius, npc, false, true); // A sleeper only goes because its owner is back
 
   // Remove the NPC from local state
   delete npcs[data.id];
@@ -1450,6 +1451,7 @@ function update(deltaTime = 1) {
   // Update NPC tails for rendering (NPC behavior is server-controlled)
   const time = Date.now() / 1000;
   Combat.step();
+  Wildlife.step();
   for (let npc of Object.values(npcs)) {
     driftOn(npc, now);
     // Drawn where it smoothly catches up with where it is. What a fight does to it comes on top
@@ -1460,7 +1462,8 @@ function update(deltaTime = 1) {
 
     // It faces what it strikes at, or the nearest of ours, or when at peace the way it swims
     npc.facing = Combat.aimOf(npc);
-    if (npc.facing !== null) npc.angle = (npc.angle || 0) + wrapAngle(npc.facing - (npc.angle || 0)) * 0.3;
+    if (Wildlife.isOne(npc)) Wildlife.face(npc, time);
+    else if (npc.facing !== null) npc.angle = (npc.angle || 0) + wrapAngle(npc.facing - (npc.angle || 0)) * 0.3;
     else if (npc.type !== 'tadpole' || npc.provoked) {
       // Find nearest target (player's tadpoles)
       let nearestDist = Infinity;
@@ -1486,7 +1489,7 @@ function update(deltaTime = 1) {
       }
     }
     Combat.place(npc);
-    if (npc.type === 'tadpole') updateTail(npc, time);
+    if (npc.type === 'tadpole' && !Wildlife.isOne(npc)) updateTail(npc, time);
 
   }
 
@@ -2562,6 +2565,7 @@ function render() {
   Scenery.drawAbove();
   for (const bar of healthBars.splice(0)) drawBar(...bar);
   Combat.draw();
+  Wildlife.drawOver();
 
   // Over all of them, so no rim or neighbour hides which ones are selected
   myTadpoles.forEach(tad => { if ((tad.type === 'cell' || tad.body) && selectedTadpoles.has(tad.id)) Cells.outline(tad); });
@@ -2671,11 +2675,13 @@ function drawEntity(entity, isMe, isNPC, isSelected = false) {
   }
 
   // Only initialize tail for tadpoles
-  if (entity.type === 'tadpole' && !entity.tail) {
+  if (entity.type === 'tadpole' && !entity.tail && !Wildlife.isOne(entity)) {
     initializeTadpole(entity);
   }
 
-  if (entity.variant === 'dickinsonia') {
+  if (Wildlife.isOne(entity)) {
+    Wildlife.draw(entity, x, y);
+  } else if (entity.variant === 'dickinsonia') {
     drawDickinsonia(entity, x, y);
   } else if (entity.variant === 'phage' || entity.variant === 'sentinel') {
     drawGuard(entity, x, y);
@@ -2849,6 +2855,7 @@ function isExplored(worldX, worldY) {
 // On a narrow phone it leaves room for the creature card beside it
 const minimapSide = () => Math.min(150, view.width - 248);
 
+const CALM_DOT = 'rgba(130, 225, 200, 0.75)'; // Animals that harm nobody, on the maps
 function drawMinimap() {
   const minimapSize = minimapSide();
   const minimapPadding = 20;
@@ -2889,6 +2896,7 @@ function drawMinimap() {
 
   // Draw entities on minimap (only if in explored region)
   const drawOnMinimap = (entity) => {
+    if (Wildlife.isHidden(entity)) return;
     // Fog of war check - only show entities in explored regions
     if (!isExplored(entity.x, entity.y)) return;
 
@@ -2916,7 +2924,7 @@ function drawMinimap() {
         }
       }
       ctx.closePath();
-      ctx.fillStyle = 'rgba(255, 100, 100, 0.9)'; // Red for enemy cells
+      ctx.fillStyle = entity.calm ? CALM_DOT : 'rgba(255, 100, 100, 0.9)'; // Red for enemy cells
       ctx.fill();
       ctx.restore();
     } else if (entity.type === 'bacteria') {
@@ -3070,8 +3078,8 @@ function drawFullMap() {
 
   // Draw NPCs
   Object.values(npcs).forEach(npc => {
-    if (npc.health <= 0) return;
-    const color = npc.isIdlePlayer ? 'rgba(255, 200, 100, 0.8)' :
+    if (npc.health <= 0 || Wildlife.isHidden(npc)) return;
+    const color = npc.isIdlePlayer ? 'rgba(255, 200, 100, 0.8)' : npc.calm ? CALM_DOT :
                   npc.type === 'cell' ? 'rgba(255, 100, 100, 0.8)' : 'rgba(255, 150, 150, 0.8)';
     drawEntity(npc, color, npc.type === 'cell' ? 5 : 3);
   });

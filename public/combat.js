@@ -247,6 +247,7 @@ const Combat = (() => {
     lead.vy *= SLIP.drag;
     slips(lead.id, angle, spotOf(lead));
     socket.emit('dodge', { id: lead.id, angle });
+    Wildlife.slipped(lead);
   }
   const slips = (id, angle, { x, y }) => Object.assign(fighterOf(id), { slip: { at: Date.now(), angle, x, y }, foughtAt: Date.now() });
 
@@ -278,7 +279,8 @@ const Combat = (() => {
 
   // Which way: where the player steers, else to the side of what is coming, else around the foe
   function wayFor(tad) {
-    const lead = anchorOf(tad), at = spotOf(lead), s = threatTo(lead), far = slipFar(lead) || SLIP.cell;
+    const lead = anchorOf(tad), at = spotOf(lead), s = threatTo(lead), far = slipFar(lead) || SLIP.cell, holder = Wildlife.holdsOf(lead);
+    if (holder) return atan2(at.y - holder.y, at.x - holder.x);
     const kx = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0);
     const ky = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0);
     const steered = (kx || ky) && isSteered(lead) ? atan2(ky, kx) : null, who = s && find(s.id);
@@ -298,7 +300,7 @@ const Combat = (() => {
 
   // Whom SPACE is for, of those able to: the selected ones that something is about to hit, or else all of them
   function whoDodges(able) {
-    const picked = unitsOf(myTadpoles.filter(t => selectedTadpoles.has(t.id))).filter(able), threatened = picked.filter(threatTo);
+    const picked = unitsOf(myTadpoles.filter(t => selectedTadpoles.has(t.id))).filter(able), threatened = picked.filter(t => threatTo(t) || Wildlife.holdsOf(t));
     return threatened.length ? threatened : picked;
   }
   const isFighting = (tad) => Date.now() - max(fighters.get(tad.id)?.foughtAt || 0, fighters.get(anchorOf(tad).id)?.foughtAt || 0) < FRESH;

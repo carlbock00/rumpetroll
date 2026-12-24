@@ -370,6 +370,7 @@ function attackDamageOf(tad) {
 function regenFactor(tad) {
   let factor = reefHealFactor(tad) * Biomes.valueAt('heal', tad.x, tad.y);
   if (myTadpoles.some(t => t !== tad && distanceBetween(t, tad) < 200)) factor *= 1 + 0.5 * mutationCount('school');
+  factor *= Wildlife.healing(tad);
   if (hasPerk(tad, 'mito')) factor *= 2.5;
   if (tad.type === 'cell' && (tad.cellHealthLevel || 0) >= 2) factor *= tad.cellHealthLevel === 2 ? 1.5 : 2;
   let aura = 1;
@@ -593,9 +594,9 @@ const canDash = (tad) => hasPerk(tad, 'jet') && tad.type !== 'bacteria' && !tad.
 const canNova = (tad) => tad.type === 'cell' && hasPerk(tad, 'nova') && !tad.isHibernating;
 const selectedCreaturesWith = (test) => myTadpoles.filter(t => selectedTadpoles.has(t.id) && test(t));
 
-// SPACE: a creature gets out of the way, once the colony has the reflex for it. One with a Jet
-// Burst doesn't need that, and goes a good deal further
-const canDodge = () => hasTech('startle');
+// SPACE: a creature gets out of the way, once the colony has the reflex for it. Out of a snare's grip
+// it can always tear itself. One with a Jet Burst doesn't need the reflex, and goes a good deal further
+const canDodge = (tad) => hasTech('startle') || !!Wildlife.holdsOf(tad);
 const canEscape = (tad) => canDodge(tad) || matesOf(tad).some(canDash);
 function useDash() {
   if (isDead || isSecondaryWindow) return;
@@ -675,7 +676,7 @@ function updateExpansion() {
     if (tad.type !== 'bacteria') continue;
     if (hasPerk(tad, 'antibiotic') && now > (tad.antibioticAt || 0)) {
       tad.antibioticAt = now + 1000;
-      const threat = Object.values(npcs).some(n => !n.isIdlePlayer && distanceBetween(n, tad) < 130 + n.radius);
+      const threat = Object.values(npcs).some(n => !n.isIdlePlayer && !n.calm && distanceBetween(n, tad) < 130 + n.radius);
       if (threat) areaAttack(tad, tad.x, tad.y, 130, 8, 'nova');
     }
     if (hasPerk(tad, 'nitro') && tad.isFarming) {
@@ -854,7 +855,7 @@ function renderColonyHud() {
   // Runs every physics step, so only touch the DOM when something changed
   const now = Date.now();
   const abilities = [];
-  const dashers = selectedCreaturesWith(canDash), dodgers = selectedCreaturesWith(t => canDodge(t) && Combat.isFighting(t) && Combat.slipFar(anchorOf(t)) > 0).map(anchorOf);
+  const dashers = selectedCreaturesWith(canDash), dodgers = selectedCreaturesWith(t => Wildlife.holdsOf(t) || canDodge(t) && Combat.isFighting(t) && Combat.slipFar(anchorOf(t)) > 0).map(anchorOf);
   const bombers = selectedCreaturesWith(canNova);
   const readiness = (list, field, cooldown) => {
     const wait = Math.max(0, Math.min(...list.map(t => (t[field] || 0) - now)));

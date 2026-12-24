@@ -19,7 +19,7 @@ function workJobs() {
 }
 
 // Toxin glands shoot whatever wild thing comes for the colony
-const isFoe = (n) => !n.isIdlePlayer && n.variant !== 'golden' && n.health > 0 && (n.provoked || !!n.variant || n.type === 'cell');
+const isFoe = (n) => !n.isIdlePlayer && !n.calm && n.variant !== 'golden' && n.health > 0 && (n.provoked || !!n.variant || n.type === 'cell');
 function fireGlands() {
   if (!isPlaying()) return;
   const now = Date.now();
