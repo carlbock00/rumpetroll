@@ -40,7 +40,7 @@ test('every message a browser sends is let in, and every one that is let in has 
   const names = (files, pattern) => new Set(files.flatMap(f => [...source(f).matchAll(pattern)].map(m => m[1])));
   const list = (dir) => fs.readdirSync(path.join(__dirname, '..', dir)).filter(f => f.endsWith('.js')).map(f => path.join(dir, f));
   const sent = names(list('public'), /socket\.emit\('(\w+)'/g), handled = names(list('.'), /(?:socket\.on|cheat)\('(\w+)'/g);
-  sent.add('playerInactive').add('playerActive'); // Chosen between on the spot (net.js)
+  for (const chosen of ['playerInactive', 'playerActive', 'ranks', 'profile']) sent.add(chosen); // On the spot (net.js, ranks.js)
   const letIn = new Set(Object.keys(require('../gate').MESSAGES));
   assert.deepEqual([...sent].filter(m => !letIn.has(m)), [], 'missing in gate.js');
   assert.deepEqual([...letIn].filter(m => !handled.has(m)), [], 'without a handler');

@@ -232,6 +232,8 @@ const saves = {
 
 // ---------- Numbers ----------
 const COUNTED = ['kills', 'deaths', 'eaten', 'seconds', 'leviathans'];
+// What the ranks can go by, and what decides between equals: last of all, who was here first
+const ORDER = { level: ['level', 'kills', '-user_id'], kills: ['kills', 'level', '-user_id'], creatures: ['stats.creatures', 'level', '-user_id'], seconds: ['seconds', 'level', '-user_id'] };
 const stats = {
   get: (userId) => db.prepare('SELECT * FROM stats WHERE user_id = ?').get(userId) || { kills: 0, deaths: 0, eaten: 0, seconds: 0, leviathans: 0, level: 1, creatures: 1, seen_at: 0 },
   // more: how much to add; level and creatures: the most so far
@@ -241,11 +243,12 @@ const stats = {
         level = max(level, excluded.level), creatures = max(creatures, excluded.creatures), seen_at = excluded.seen_at`)
       .run(userId, ...COUNTED.map(k => Math.round(more[k] || 0)), level, creatures, Date.now());
   },
-  // Its place among all accounts, by level and then kills
-  rank: (userId) => db.prepare(`SELECT 1 + count(*) AS rank FROM stats JOIN users ON users.id = user_id, (SELECT level AS l, kills AS k FROM stats WHERE user_id = ?)
-    WHERE banned_until < ? AND (level > l OR (level = l AND kills > k))`).get(userId, Date.now()).rank,
-  top: (by, n = 50) => db.prepare(`SELECT username AS name, stats.* FROM stats JOIN users ON users.id = user_id
-    WHERE banned_until < ? ORDER BY ${{ level: 'level DESC, kills DESC', kills: 'kills DESC', creatures: 'stats.creatures DESC, level DESC', seconds: 'seconds DESC' }[by] || 'level DESC, kills DESC'}, user_id LIMIT ?`).all(Date.now(), n)
+  // The first `most` accounts by one of the numbers in ORDER
+  top: (by, most) => db.prepare(`SELECT username AS name, stats.* FROM stats JOIN users ON users.id = user_id
+    WHERE banned_until < ? ORDER BY ${ORDER[by].map(key => `${key} DESC`).join(', ')} LIMIT ?`).all(Date.now(), most),
+  // An account's place in that list, counted from 1. 0 if it has no numbers yet
+  place: (userId, by) => db.prepare(`SELECT count(*) AS place FROM stats JOIN users ON users.id = user_id
+    WHERE banned_until < ? AND (${ORDER[by]}) >= (SELECT ${ORDER[by]} FROM stats WHERE user_id = ?)`).get(Date.now(), userId).place
 };
 
 // What an account had saved before colonies were saved by name

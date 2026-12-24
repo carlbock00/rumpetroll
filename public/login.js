@@ -40,6 +40,7 @@ function showWho() {
     box.replaceChildren(info);
   } else box.replaceChildren(button('Log in', 'auth-btn', () => openLogin('login')));
   for (const tad of myTadpoles) tad.name = me.name;
+  window.Ranks?.news();
 }
 
 function openLogin(page) {

@@ -130,7 +130,7 @@ test('deleting an account leaves nothing behind', async () => {
 
 test('every page can be opened, and strange addresses do no harm', async () => {
   const browser = server.browser();
-  for (const where of ['/', '/account', '/leaderboard', '/leaderboard?by=kills', '/leaderboard?by=constructor', '/privacy', '/reset']) assert.equal((await browser.page(where)).status, 200, where);
+  for (const where of ['/', '/account', '/privacy', '/reset']) assert.equal((await browser.page(where)).status, 200, where);
   for (const where of ['/nothing', '/u/nobody', '/u/%3Cscript%3E', '/server.js', '/../config.js', '/.git/config', '/rumpetroll.db']) assert.equal((await browser.page(where)).status, 404, where);
   assert.equal((await browser.page('/u/%E0%A4%A')).status, 400);
 });

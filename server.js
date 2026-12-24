@@ -13,6 +13,7 @@ const createSight = require('./sight');
 const createFights = require('./fights');
 const createCombat = require('./combat');
 const createChat = require('./chat');
+const createRanks = require('./ranks');
 const createExpansion = require('./expansion');
 const createWorld = require('./world');
 const createItems = require('./items');
@@ -1042,11 +1043,12 @@ const sight = createSight({ io, players, npcs, food, playerOf: people.playerOf }
 setInterval(sight.look, sight.TICK); // What each browser gets to know
 const fights = createFights({ players, npcs, food, people, sight, expansion, combat, attackRange: ATTACK_RANGE });
 const chat = createChat({ io, people });
+const ranks = createRanks({ people, levelOf: expansion.levelOf });
 
 io.engine.use(sessions);
 io.use(gate.letIn);
 io.on('connection', (socket) => {
-  for (const part of [people, fights, chat, expansion, items, colonies]) part.register(socket);
+  for (const part of [people, fights, chat, ranks, expansion, items, colonies]) part.register(socket);
 
   // Cheats, for trying things out
   const cheat = (event, run) => socket.on(event, (data) => { if (people.mayCheat(socket.data.me)) run(data); });
@@ -1065,7 +1067,7 @@ io.on('connection', (socket) => {
 
 // ---------- Pages ----------
 app.use('/api', express.json({ limit: '20kb' }), sessions, require('./auth')({ people, levelOf: expansion.levelOf }));
-app.use(require('./pages')({ people, sessions, levelOf: expansion.levelOf, colonyOf: expansion.colonyOf }));
+app.use(require('./pages')({ ranks, sessions }));
 app.use(express.static(publicDir, { index: false }));
 app.use((req, res) => (req.path.startsWith('/api/') ? res.status(404).json({ success: false, error: 'Not found' }) : res.status(404).sendPage('notFound')));
 app.use((error, req, res, next) => {

@@ -1017,7 +1017,7 @@ const Cells = (() => {
     const bodies = new Map(), INNER = 0.72;
     for (const c of creatures) if (c.seams) bodies.set(c.body.id, [...(bodies.get(c.body.id) || []), c]);
     for (const mates of bodies.values()) {
-      const { sway, swell } = breathOf(mates[0]), R = BODY_CELL * swell, mine = myTadpoles.includes(mates[0]), first = mates.find(c => !c.job) || mates[0];
+      const { sway, swell } = breathOf(mates[0]), R = BODY_CELL * swell, mine = mates[0].isPicture || myTadpoles.includes(mates[0]), first = mates.find(c => !c.job) || mates[0];
       const tint = tintOf({ ...first, job: null }, mine, !mine && !!npcs[first.id]), chosen = mine && mates.some(c => selectedTadpoles.has(c.id));
       for (const c of mates) drawGlow(c.renderX + (c.renderX - camera.x) * 0.012 + 4, c.renderY + (c.renderY - camera.y) * 0.012 + 7, BODY_CELL * 1.75, '3, 12, 22', 0.6);
       const path = new Path2D();
@@ -1186,7 +1186,7 @@ const Cells = (() => {
     Combat.drawWounds(entity, x, y, r);
 
     drawNameTag(entity, x, y - r - 20, isMe);
-    if (isMe || entity.isIdlePlayer) drawBar(x, y + r + 8, r * 1.5, (entity.food || 0) / BACTERIA_FOOD_CAPACITY, '150, 235, 170');
+    if ((isMe && !entity.isPicture) || entity.isIdlePlayer) drawBar(x, y + r + 8, r * 1.5, (entity.food || 0) / BACTERIA_FOOD_CAPACITY, '150, 235, 170');
   }
 
   // ---------- Being born ----------

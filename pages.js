@@ -1,4 +1,4 @@
-// The pages around the game: accounts, profiles, the ranks. They are made here;
+// The pages around the game: accounts and profiles. They are made here;
 // public/account.js only sends their forms.
 const express = require('express');
 const fs = require('fs');
@@ -6,22 +6,9 @@ const path = require('path');
 const config = require('./config');
 const html = require('./html');
 const portrait = require('./portrait');
-const { accounts, saves, stats } = require('./db');
+const { accounts } = require('./db');
 
-const count = (n) => Number(n).toLocaleString('en');
 const profile = (name) => `/u/${encodeURIComponent(name)}`; // Old names may hold anything
-const month = (date) => date.toLocaleDateString('en', { month: 'long', year: 'numeric' });
-function duration(seconds) {
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
-  return minutes < 6000 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${count(Math.round(minutes / 60))} h`;
-}
-function ago(at) {
-  const minutes = Math.floor((Date.now() - at) / 60000), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
-  const some = (n, what) => `${n} ${what}${n === 1 ? '' : 's'} ago`;
-  if (minutes < 2) return 'just now';
-  return minutes < 60 ? some(minutes, 'minute') : hours < 24 ? some(hours, 'hour') : days < 60 ? some(days, 'day') : `in ${month(new Date(at))}`;
-}
 
 const page = ({ title, user, script, about }, body) => html`<!DOCTYPE html>
 <html lang="en">
@@ -38,7 +25,7 @@ const page = ({ title, user, script, about }, body) => html`<!DOCTYPE html>
   <header>
     <a class="home" href="/"><img src="/icon.svg" alt="" width="30" height="30">${config.siteName}</a>
     <nav>
-      <a href="/leaderboard">Ranks</a>
+      <a href="/#ranks">Ranks</a>
       <a href="/account">${user ? user.username : 'Log in'}</a>
       <a class="button" href="/">Play</a>
     </nav>
@@ -63,9 +50,7 @@ const form = ({ action, button, done, ask, danger }, ...fields) => html`
         <button class="${danger ? 'danger' : ''}">${button}</button>
       </form>`;
 
-const BY = { level: 'Level', kills: 'Kills', creatures: 'Largest colony', seconds: 'Time played' };
-
-module.exports = function createPages({ people, sessions, levelOf }) {
+module.exports = function createPages({ ranks, sessions }) {
   const router = express.Router();
   const send = (res, options, body) => res.type('html').send(String(page({ user: res.locals.user, ...options }, body)));
 
@@ -128,39 +113,25 @@ module.exports = function createPages({ people, sessions, levelOf }) {
 
   // ---------- Profiles ----------
   router.get('/u/:name', look, (req, res) => {
-    const owner = accounts.byName(req.params.name);
-    if (!owner || accounts.isBanned(owner)) return notFound(res);
-    if (owner.username !== req.params.name) return res.redirect(301, profile(owner.username));
-    const { username: name } = owner, numbers = stats.get(owner.id), isMine = res.locals.user?.id === owner.id;
-    const playing = people.playerOf(name), isHere = !!playing && !playing.isDead;
-    const creatures = isHere ? playing.creatures : saves.get('colony', name)?.creatures || [];
-    const number = (value, what) => html`<div><dt>${what}</dt><dd>${value}</dd></div>`;
-    send(res, { title: name, about: `${name}'s colony in ${config.siteName}: level ${levelOf(name)}, ${count(numbers.kills)} kills` }, html`
+    const owner = ranks.profile(req.params.name);
+    if (!owner) return notFound(res);
+    const { name, numbers, creatures } = owner, isMine = res.locals.user?.id === owner.id;
+    if (name !== req.params.name) return res.redirect(301, profile(name));
+    const [[, level], , [, kills]] = numbers;
+    send(res, { title: name, about: `${name}'s colony in ${config.siteName}: level ${level}, ${kills} kills` }, html`
     <div class="title">
       <h1>${name}</h1>
       ${isMine && html`<a class="button" href="/account">Your account</a>`}
     </div>
-    <p class="seen">${isHere ? html`<b class="here">Playing now</b>` : numbers.seen_at ? `Last played ${ago(numbers.seen_at)}` : 'Has not played yet'} · since ${month(new Date(`${owner.created_at}Z`))}</p>
+    <p class="seen">${owner.isHere ? html`<b class="here">${owner.seen}</b>` : owner.seen} · ${owner.since}</p>
     <figure>${portrait(creatures) || html`<p class="more">No creatures at the moment</p>`}</figure>
-    <dl>
-      ${number(levelOf(name), 'Level')}${numbers.seen_at > 0 && number(`#${count(stats.rank(owner.id))}`, 'Rank')}${number(count(numbers.kills), 'Kills')}${number(count(numbers.leviathans), 'Leviathans')}
-      ${number(count(numbers.creatures), 'Largest colony')}${number(count(numbers.eaten), 'Plankton eaten')}${number(count(numbers.deaths), 'Creatures lost')}${number(duration(numbers.seconds), 'Time played')}
+    <dl>${numbers.map(([what, value, note]) => html`
+      <div><dt>${what}</dt><dd>${value}${note && html` <small>${note}</small>`}</dd></div>`)}
     </dl>`);
   });
 
-  router.get('/leaderboard', look, (req, res) => {
-    const by = Object.hasOwn(BY, req.query.by) ? req.query.by : 'level', rows = stats.top(by);
-    const show = { level: count, kills: count, creatures: count, seconds: duration };
-    send(res, { title: 'Ranks', about: `The strongest colonies in ${config.siteName}` }, html`
-    <h1>Ranks</h1>
-    <nav class="tabs">${Object.entries(BY).map(([key, name]) => html`<a href="/leaderboard?by=${key}" ${key === by && html`class="active" aria-current="page"`}>${name}</a>`)}</nav>
-    ${rows.length ? html`<table>
-      <thead><tr><th>#</th><th>Colony</th>${Object.entries(BY).map(([key, name]) => html`<th class="${key === by ? 'by' : 'other'}">${name}</th>`)}</tr></thead>
-      <tbody>${rows.map((row, i) => html`
-        <tr class="${row.user_id === res.locals.user?.id ? 'mine' : ''}"><td>${i + 1}</td><td><a href="${profile(row.name)}">${row.name}</a>${people.isHere(row.name) && html` <b class="here" title="Playing now"></b>`}</td>${Object.keys(BY).map(key => html`<td class="${key === by ? 'by' : 'other'}">${show[key](row[key])}</td>`)}</tr>`)}
-      </tbody>
-    </table>` : html`<p class="more">Nobody yet. Players with an account appear here.</p>`}`);
-  });
+  // The ranks are a window in the game (public/ranks.js)
+  router.get('/leaderboard', (req, res) => res.redirect('/#ranks'));
 
   router.get('/privacy', look, (req, res) => send(res, { title: 'Privacy' }, html`
     <article class="narrow">

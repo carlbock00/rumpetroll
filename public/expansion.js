@@ -657,9 +657,12 @@ function updateExpansion() {
   rememberTechs();
   syncColony(now);
   if (isSecondaryWindow) return;
-  updateBiome(now);
-  updateLandmarks(now);
-  updatePlaces(now);
+  // What the colony has found and learned is known once the saved one is here
+  if (colonyLoadedFor === me.name) {
+    updateBiome(now);
+    updateLandmarks(now);
+    updatePlaces(now);
+  }
   updateItems(now);
 
   for (const tad of myTadpoles) {
@@ -771,7 +774,7 @@ function drawExpansionWorld() {
 
 // Arrows at the screen edge: your own creatures out of view, and other players nearby
 const PLAYER_ARROW_RANGE = 2000;
-const ARROW_PANELS = ['#creatureList', '#statsDisplay', '#colonyHud', '#selectionMenu', '.overlay-bottom'];
+const ARROW_PANELS = ['#creatureList', '#statsDisplay', '#colonyHud', '#selectionMenu', '.overlay-bottom', '#ranks'];
 
 function drawCreatureArrows() {
   const outOfView = (t) => Math.abs(t.x - camera.x) > view.width / 2 + 10 || Math.abs(t.y - camera.y) > view.height / 2 + 10;
@@ -792,8 +795,8 @@ function drawCreatureArrows() {
 
   const panels = [{ left: 0, top: 0, right: 180, bottom: 180 }]; // The minimap
   for (const panel of ARROW_PANELS) {
-    const r = document.querySelector(panel).getBoundingClientRect();
-    if (r.width) panels.push(r);
+    const r = document.querySelector(panel)?.getBoundingClientRect();
+    if (r?.width) panels.push(r);
   }
   const covered = (x, y) => panels.some(r => x > r.left - 20 && x < r.right + 20 && y > r.top - 16 && y < r.bottom + 16);
 

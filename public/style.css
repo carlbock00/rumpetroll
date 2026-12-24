@@ -1478,6 +1478,80 @@ body.dragging * { cursor: grabbing !important; }
 .menu-item.active { background: rgba(255, 214, 74, 0.2); color: var(--gold); }
 .menu-item.ready { color: var(--gold); }
 
+/* ===== The ranks: a window at the edge of the running game (ranks.js) ===== */
+.ranks {
+  --rank-panel: #091c2f;
+  position: fixed; top: 20px; left: 20px; z-index: 1500; width: 430px; max-height: calc(100dvh - 40px); padding: 18px 0 0;
+  display: flex; flex-direction: column; overflow: hidden; color: var(--text); font-variant-numeric: tabular-nums;
+  background: var(--rank-panel); border: 1px solid var(--edge); border-radius: 24px; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
+  animation: ranks-in 0.24s ease-out;
+}
+.ranks.hidden { display: none; }
+body:has(.ranks:not(.hidden)) :is(.colony-hud, .biome-mark) { visibility: hidden; } /* Behind it, or sticking out from under it */
+.overlay-top:has(#chatInput:focus) { z-index: 1600; } /* Who writes sees what, on a narrow screen too */
+@keyframes ranks-in { from { opacity: 0; transform: translateX(-24px); } }
+@media (prefers-reduced-motion: reduce) { .ranks { animation: none; } }
+.ranks button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+.ranks > header { display: flex; align-items: center; gap: 12px; padding: 0 18px 14px 22px; }
+.ranks h2 { flex: 1; min-width: 0; font-size: 21px; font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; }
+.ranks .round-btn { width: 36px; height: 36px; flex: none; font-size: 22px; line-height: 1; background: var(--tile); border: 1px solid var(--edge); border-radius: 50%; }
+.ranks .round-btn:hover { background: var(--tile-hover); border-color: var(--edge-strong); }
+.ranks .round-btn.hidden, .ranks .login-tabs.hidden { display: none; }
+#ranksBack { margin-left: -6px; padding-bottom: 3px; }
+.ranks .login-tabs { margin: 0 18px 6px; }
+.ranks .login-tab { flex: auto; padding: 8px 4px; font-size: 13px; color: var(--muted); }
+.ranks .login-tab.active { color: #fff; background: var(--tile-hover); }
+.ranks-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 18px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.ranks .here { color: var(--mint); }
+.ranks em.here { display: inline-block; width: 8px; height: 8px; margin-left: 8px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 9px var(--mint); }
+.rank-empty { padding: 34px 0; text-align: center; color: var(--muted); }
+
+/* The first three on their steps, their creatures above them */
+.rank-podium { position: relative; display: grid; grid-template-columns: 1fr 1.18fr 1fr; gap: 5px; height: 254px; margin-bottom: 12px; }
+.rank-stage { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ranks .rank-place { --metal: 224, 160, 112; display: flex; align-items: flex-end; min-width: 0; padding: 0; border-radius: 16px; background: radial-gradient(closest-side at 50% 42%, rgba(var(--metal), 0.17), transparent); }
+.ranks .rank-place.second { --metal: 200, 222, 240; }
+.ranks .rank-place.first { --metal: 255, 213, 74; }
+.rank-place .step { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 70px; padding: 0 8px; font-size: 15px; font-weight: 600; background: linear-gradient(rgba(var(--metal), 0.2), rgba(var(--metal), 0.05)); border-top: 2px solid rgba(var(--metal), 0.85); border-radius: 14px 14px 10px 10px; }
+.rank-place.second .step { height: 80px; }
+.rank-place.first .step { height: 96px; font-size: 17px; }
+.rank-place:hover .step { background: linear-gradient(rgba(var(--metal), 0.32), rgba(var(--metal), 0.1)); }
+.rank-place .step > * { max-width: 100%; }
+.rank-place .step i { font-size: 12px; font-style: normal; color: rgb(var(--metal)); }
+.rank-place .step b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: #fff; }
+.rank-place .step b.me { color: var(--mint); }
+
+.rank-list { list-style: none; margin: 0; padding: 0; }
+.rank-list li:last-child:not(.mine) { padding-bottom: 12px; }
+.ranks .rank-row { display: flex; align-items: center; width: 100%; min-height: 38px; padding: 0 14px 0 6px; font-size: 14px; text-align: left; border-radius: 12px; }
+.ranks button.rank-row:hover { background: var(--tile); }
+.rank-row i { width: 42px; padding-right: 14px; text-align: right; font-style: normal; color: var(--muted); }
+.rank-row b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.rank-row span { margin-left: auto; padding-left: 12px; white-space: nowrap; }
+.rank-gap { color: var(--muted); padding-left: 22px; }
+/* The own place stays in view, wherever the list is */
+.rank-list .mine { position: sticky; top: 0; bottom: 0; margin: 0 -18px; padding: 6px 18px 12px; background: var(--rank-panel); }
+.ranks .mine .rank-row, .ranks .mine button.rank-row:hover { background: rgba(143, 240, 207, 0.16); }
+.rank-list .mine b { color: var(--mint); }
+.ranks .rank-join { margin-left: auto; height: 28px; padding: 0 14px; font-size: 13px; font-weight: 600; color: #fff; background: rgba(70, 170, 130, 0.85); border-radius: 14px; }
+.ranks .rank-join:hover { background: rgb(80, 185, 142); }
+
+/* One colony */
+.rank-seen { padding: 0 4px; font-size: 14px; color: var(--muted); }
+.rank-seen b { font-weight: 600; }
+.rank-seen.here { color: var(--muted); }
+.rank-seen.here b { color: var(--mint); }
+.rank-colony { position: relative; height: 236px; margin: 8px 0 12px; display: grid; place-items: center; font-size: 14px; color: var(--muted); border-radius: 18px; background: radial-gradient(closest-side, rgba(90, 190, 220, 0.2), transparent); }
+.ranks dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-bottom: 18px; }
+.ranks dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 9px 13px; background: var(--tile); border-radius: 12px; }
+.ranks dt { font-size: 13px; color: var(--muted); }
+.ranks dd { font-size: 15px; font-weight: 600; text-align: right; }
+.ranks dl > div:first-child dd { color: var(--gold); }
+.ranks dd small { margin-left: 6px; font-size: 12px; font-weight: 500; color: var(--muted); }
+
+.leaderboard { cursor: pointer; }
+.leaderboard:hover .leaderboard-title { color: var(--text); }
+
 /* ===== Small screens ===== */
 @media (max-width: 1000px) {
   #chatInput { min-width: 0; width: 170px; }
@@ -1491,6 +1565,15 @@ body.dragging * { cursor: grabbing !important; }
   .notice { top: auto; bottom: calc(110px + env(safe-area-inset-bottom)); }
   .cheat-list { display: none; }
   :root { --creatures: 200px; }
+  .ranks { top: max(8px, env(safe-area-inset-top)); left: 8px; right: 8px; width: auto; max-height: calc(100dvh - 16px); }
+  .auth-btn .key { display: none; }
   .biome-mark { top: 138px; left: 180px; }
 }
 .login-container input { font-size: 16px; }
+@media (max-width: 400px) { .ranks dt { font-size: 12px; } .rank-seen { font-size: 13px; } }
+@media (max-height: 500px) { /* A phone lying on its side */
+  .ranks { top: 8px; max-height: calc(100dvh - 16px); padding-top: 10px; }
+  .ranks > header { padding-bottom: 8px; }
+  .rank-podium { height: 206px; }
+  .rank-colony { height: 180px; }
+}

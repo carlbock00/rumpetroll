@@ -75,6 +75,7 @@ A browser is only told about what its creatures could see, and only what has cha
 | `combat.js` | How wild creatures strike, circle and dodge |
 | `gate.js` | Limits, and which messages are let in at all. **A new message has to be listed here** |
 | `auth.js`, `sessions.js`, `mail.js`, `chat.js` | Accounts, logins, mails, chat |
+| `ranks.js` | The ranks, and what others may know about a colony |
 | `pages.js`, `portrait.js`, `html.js` | The pages around the game |
 | `db.js`, `oldsaves.js` | The database; bringing over data of older versions |
 | `world.js`, `items.js`, `guards.js`, `colonies.js`, `expansion.js` | Landmarks, items, guards, raids, events and levels |
@@ -82,6 +83,7 @@ A browser is only told about what its creatures could see, and only what has cha
 | Browser (`public/`) | |
 | --- | --- |
 | `net.js`, `login.js` | The line to the server; logging in |
+| `ranks.js` | The window with the ranks, and with each colony in them |
 | `game.js` | The game loop, input and menus |
 | `groups.js`, `bodies.js`, `jobs.js` | Groups, joined cells, special cells |
 | `combat.js` | Strikes, dodges, wounds |

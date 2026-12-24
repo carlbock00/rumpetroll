@@ -2228,6 +2228,7 @@ function drawDamageTexts() {
 
 // Render loop
 function render() {
+  window.Ranks?.paint();
   ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0); // Before save(): what comes after restore() needs it too
   ctx.save();
   ctx.clearRect(0, 0, view.width, view.height);
@@ -2573,7 +2574,7 @@ function render() {
   if (myTadpoles.length > 0) {
     if (fullMapVisible) {
       drawFullMap();
-    } else {
+    } else if (!window.Ranks?.isOpen()) { // That window lies over it
       drawMinimap();
     }
   }

@@ -318,6 +318,11 @@ module.exports = function createPeople(ctx) {
     if (player.userId) stats.add(player.userId, { ...player.tally, seconds }, { level: ctx.levelOf(player), creatures: player.creatures.length });
     player.tally = {};
   }
+  // Somebody looks at its numbers: up to now, not up to half a minute ago
+  function countNow(name) {
+    const player = playerOf(name);
+    if (player && !player.isDead && Date.now() - (player.countedAt || 0) > 5000) count(player, true);
+  }
   const tally = (playerId, what, n = 1) => { const t = players[playerId]?.tally; if (t) t[what] = (t[what] || 0) + n; };
 
   function saveAll() {
@@ -400,5 +405,5 @@ module.exports = function createPeople(ctx) {
     ctx.forgotten(name);
   }
 
-  return { arrive, register, restore, close, identify, newGuestNumber, mayCheat, isFree, about, playerOf, socketsOf, tell, sleepersOf, sleeperDied, lastOneDied, tally, rename, dismiss, forget, isHere: (name) => windows.has(name) && !!playerOf(name) };
+  return { arrive, register, restore, close, identify, newGuestNumber, mayCheat, isFree, about, playerOf, socketsOf, tell, sleepersOf, sleeperDied, lastOneDied, tally, countNow, rename, dismiss, forget, isHere: (name) => windows.has(name) && !!playerOf(name) };
 };

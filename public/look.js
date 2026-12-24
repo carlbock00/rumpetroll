@@ -182,6 +182,7 @@ const healthRgb = (share) => share > 0.6 ? '110, 225, 160' : share > 0.3 ? '255,
 // Whose creature it is. Every creature says where its name goes; they are written over all of them
 let nameTags = [];
 function drawNameTag(entity, x, y, isMe) {
+  if (entity.isPicture) return; // In the ranks window
   const name = isMe ? me.name : entity.ownerName || entity.name;
   if (entity.pose && !entity.seams) { x -= entity.pose.x; y -= entity.pose.y; } // It stays put while its creature strikes
   if (name) nameTags.push({ name, x, y, body: entity.seams && entity.body?.id, color: isMe ? '#8ff0cf' : entity.isIdlePlayer ? '#9a9ab0' : '#e4f0ff' });
