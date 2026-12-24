@@ -1,6 +1,7 @@
 // Groups: creatures that act together. Orders go to all of them. Without orders they
 // stay around the first of them (the head), collect what lies there, and fight back as one.
-// One on its own fights back too, and then returns to where it was left.
+// One on its own fights back too, and then returns to where it was left. So it does when it
+// has fetched what another one passed to it.
 // tad.group is the id its group shares, or null. A joined body is in it as a whole.
 const ALARM_TIME = 6000;      // How long a hit on one keeps all of them after the attacker
 const ALARM_LEASH = 450;      // They let it go once it is this far from home
@@ -214,9 +215,9 @@ function followUpAttacks() {
 // better, so nobody dithers.
 const PLAN_EVERY = 100;
 const OWN_FOE = 240;          // This much further one goes for a foe that nobody is at yet
-const tasks = new Map();      // creature → { foe, foes } or { find } or { flee: foes }
+const tasks = new Map();      // creature → { foe, foes } or { find, isErrand } or { flee: foes }
 const camps = new Map();      // head → where its group is at home
-const posts = new Map();      // creature that left its place to fight back → that place
+const posts = new Map();      // creature that left its place on its own account → that place
 const lastOrders = new WeakMap(); // creature → when it last had an order
 const stays = new WeakMap();  // creature → how it keeps with its group: { isResting, place }
 let planned = { at: 0, orders: '' };
@@ -251,6 +252,7 @@ function planGroups() {
   const before = new Map(tasks);
   tasks.clear();
   for (const team of teamsOf(groups)) shareFoes(team, before, now);
+  for (const [head, members] of groups) sendOnErrands(head, members, now);
   for (const [head, members] of groups) if (members.length > 1) shareFinds(head, members, before, now);
 }
 
@@ -351,10 +353,14 @@ function shareFoes(team, before, now) {
     left.delete(best.t);
     at.set(best.foe, at.get(best.foe) + 1);
     tasks.set(best.t, { foe: best.foe, foes });
-    if ((!isAlone && !best.t.isFarming) || hasOrders(best.t)) continue;
-    if (!posts.has(best.t)) posts.set(best.t, centreOf(best.t));
-    posts.get(best.t).until = now + 12000; // If the way back takes longer than that, it stays where it is
+    if ((isAlone || best.t.isFarming) && !hasOrders(best.t)) keepPost(best.t, now);
   }
+}
+
+// It comes back to where it is now. If the way back takes too long, it stays where it is
+function keepPost(tad, now) {
+  if (!posts.has(tad)) posts.set(tad, centreOf(tad));
+  posts.get(tad).until = now + 12000;
 }
 
 // ---------- Collecting ----------
@@ -363,6 +369,40 @@ const FIND_RANGE = 380;
 function canGetTo(tad, p) {
   const at = centreOf(tad), girth = girthOf(tad), way = Math.max(0, 1 - girth / (distanceBetween(at, p) || 1));
   return Terrain.sees(at, p) && Terrain.freeLine(at.x, at.y, at.x + (p.x - at.x) * way, at.y + (p.y - at.y) * way, girth < 20 ? 7 : girth);
+}
+
+// What one was passed (see items.js) it gets for itself, as soon as it has nobody to fight. An
+// order from before that waits. After a newer one it still goes, unless that has led it far away
+// (a fight may: from there it comes back anyway)
+const ERRAND_RANGE = 700;
+function sendOnErrands(head, members, now) {
+  for (const t of members) {
+    if (tasks.has(t) || !canAct(t) || isSteered(t) || sentAt(t) || dockOf(t)) continue;
+    const gap = (p) => distanceBetween(centreOf(t), p.item);
+    const mine = passes.filter(p => p.item && !p.item.asked && unitOf(p.to) === t).sort((a, b) => gap(a) - gap(b));
+    const ordered = lastOrders.get(t) || 0, home = posts.get(t) || centreOf(head);
+    const next = mine.find(p => {
+      if (isOnTheWay(t)) return goalOf(t) === p.goal;
+      return ordered <= p.at || (now - ordered > 1000 && isSafeFor(members, p.item)(p.item));
+    });
+    if (!next) continue;
+    if (Math.min(gap(next), distanceBetween(home, next.item)) > ERRAND_RANGE) endPass(next);
+    else {
+      tasks.set(t, { find: { at: next.item, kind: next.kind, worth: 0 }, isErrand: true });
+      if (members.length < 2 && !hasOrders(t)) keepPost(t, now);
+    }
+  }
+}
+const isOnErrand = (tad) => !!tasks.get(tad)?.isErrand && !isSteered(tad) && !sentAt(tad);
+
+// Tells which places around a spot they can go to by themselves
+function isSafeFor(members, spot) {
+  const guards = Object.values(npcs).filter(n => n.health > 0 && ['phage', 'sentinel', 'boss', 'dickinsonia'].includes(n.variant));
+  // Wild cells leave those alone who come with a cell
+  const hunters = members.some(t => t.type === 'cell') ? [] : Object.values(npcs).filter(n => n.type === 'cell' && !n.variant && !n.isIdlePlayer && n.health > 0);
+  const vents = hasTech('thermophily') ? [] : Landmarks.landmarksNear(spot.x, spot.y, FIND_RANGE * 1.4).filter(l => l.kind === 'vent');
+  return (p) => !guards.some(n => distanceBetween(n, p) < 380) && !hunters.some(n => distanceBetween(n, p) < 240) &&
+    !vents.some(l => distanceBetween(l, p) < Landmarks.KINDS.vent.plume + 15);
 }
 
 // What lies around home goes to whoever is there first, one thing each. What a kill or
@@ -375,7 +415,7 @@ function shareFinds(head, members, before, now) {
   const isSpoil = (f) => kills.some(s => distanceBetween(f, s) < SPOILS_RADIUS);
   const finds = [];
   for (const item of Object.values(looseItems)) {
-    if (item.sealed || item.asked || item.owner === socket.id || item.isUnwanted || !canPickUp(item.kind)) continue;
+    if (item.sealed || item.asked || item.pass || item.owner === socket.id || item.isUnwanted || !canPickUp(item.kind)) continue;
     if (distanceBetween(item, camp) < FIND_RANGE * 1.4) finds.push({ at: item, kind: item.kind, worth: 150 });
   }
   for (const f of Object.values(food)) {
@@ -384,14 +424,7 @@ function shareFinds(head, members, before, now) {
   }
   if (!finds.length) return;
 
-  const guards = Object.values(npcs).filter(n => n.health > 0 && ['phage', 'sentinel', 'boss', 'dickinsonia'].includes(n.variant));
-  // Wild cells leave those alone who come with a cell
-  const hunters = members.some(t => t.type === 'cell') ? [] : Object.values(npcs).filter(n => n.type === 'cell' && !n.variant && !n.isIdlePlayer && n.health > 0);
-  const vents = hasTech('thermophily') ? [] : Landmarks.landmarksNear(camp.x, camp.y, FIND_RANGE * 1.4).filter(l => l.kind === 'vent');
-  const isSafe = (p) => !guards.some(n => distanceBetween(n, p) < 380) && !hunters.some(n => distanceBetween(n, p) < 240) &&
-    !vents.some(l => distanceBetween(l, p) < Landmarks.KINDS.vent.plume + 15);
-
-  const pairs = [];
+  const isSafe = isSafeFor(members, camp), pairs = [];
   for (const find of finds) {
     if (!isSafe(find.at)) continue;
     for (const t of free) {
@@ -435,6 +468,7 @@ function groupDuty(tad) {
   if (task?.foe) return isAlive(task.foe) ? { attack: task.foe } : { rest: true };
   if (task?.flee) return wayOut(tad, task.flee);
   if (dock) return dock;
+  if (task?.isErrand) return { swim: { to: task.find.at, through: 1 } };
   const post = posts.get(tad);
   if (post) {
     if (distanceBetween(centreOf(tad), post) > 25 && Date.now() < post.until) return { swim: { to: post } };

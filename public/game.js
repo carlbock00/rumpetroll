@@ -223,7 +223,6 @@ creatureList.addEventListener('click', (e) => {
 
 // Double-click on creature list to center camera on that creature (useful for finding lost ones)
 creatureList.addEventListener('dblclick', (e) => {
-  if (e.target.closest('.inv-slot')) return; // Two quick clicks on an item
   let creatureItem = e.target;
   while (creatureItem && !creatureItem.classList.contains('creature-item')) {
     creatureItem = creatureItem.parentElement;
@@ -1526,7 +1525,7 @@ function update(deltaTime = 1) {
     const carried = isCarried(tad);
 
     // Without an order, a member of a group follows, collects, or defends the others
-    const duty = hasOrders(tad) ? null : groupDuty(tad);
+    const duty = hasOrders(tad) && !isOnErrand(tad) ? null : groupDuty(tad);
     tad.facing = null;
 
     // Auto-collect food (after a kill)
@@ -1862,7 +1861,7 @@ function update(deltaTime = 1) {
     }
 
     // Come to rest, but not while swimming: a cell setting off is slower than this
-    if (dx === 0 && dy === 0) {
+    if (dx === 0 && dy === 0 && !duty?.swim) {
       if (Math.abs(tad.vx) < 0.01) tad.vx = 0;
       if (Math.abs(tad.vy) < 0.01) tad.vy = 0;
     }

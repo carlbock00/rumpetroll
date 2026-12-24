@@ -303,6 +303,11 @@ body {
 .creature-item.selected.along { background: rgba(255, 213, 74, 0.05); border-color: rgba(255, 213, 74, 0.28); }
 .creature-item.pick-source { background: rgba(255, 210, 100, 0.3); border-color: rgba(255, 210, 100, 0.7); }
 .creature-item.pick-target, .creature-item.over { background: rgba(100, 255, 100, 0.25); border-color: rgba(100, 255, 100, 0.7); }
+/* While an item is dragged: who can have it, and why the others can't */
+.creature-item.taker:not(.over) { background: rgba(100, 255, 100, 0.09); border-color: rgba(100, 255, 100, 0.4); }
+.creature-item.no-taker :is(.creature-line > span, .inv-slots) { opacity: 0.4; }
+.creature-item.no-taker .creature-notes { display: none; }
+.creature-item.no-taker .creature-line::after { content: attr(data-why); font-size: 11px; line-height: 17px; color: #ffab9a; }
 .creature-line { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; white-space: nowrap; }
 .creature-notes { font-size: 11px; line-height: 17px; color: #b5cde0; }
 
@@ -1422,10 +1427,9 @@ body:not(.may-cheat) .only-cheats { display: none; }
 
 .menu-title { color: #fff; font-size: 21px; text-align: center; text-transform: none; letter-spacing: 0; margin: 0 0 14px; font-weight: 700; }
 
-/* Items in a creature's row; faint when it is too far away to swap */
+/* Items in a creature's row */
 .top-right { pointer-events: none; }
 .inv-slots { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.creature-item:not(.in-reach) .inv-slots { opacity: 0.45; }
 .inv-slot {
   position: relative; width: 34px; height: 34px; padding: 0; border-radius: 9px;
   background: var(--tile); border: 1px solid var(--edge);
@@ -1439,7 +1443,13 @@ body:not(.may-cheat) .only-cheats { display: none; }
 .inv-slot.stack b { position: static; font-size: 12px; }
 .cost-icon { width: 14px; height: 14px; vertical-align: -3px; margin-right: 2px; }
 
-.inv-slot { display: flex; cursor: pointer; }
+.inv-slot { display: flex; cursor: grab; touch-action: none; -webkit-touch-callout: none; }
+.inv-slot.lifted { opacity: 0.35; }
+/* Lies in the water, and its new owner is on the way to it */
+.inv-slot.coming { cursor: inherit; animation: coming 0.7s ease-in-out infinite alternate; }
+@keyframes coming { from { opacity: 0.25; } to { opacity: 0.65; } }
+.drag-icon { position: fixed; z-index: 100001; left: -19px; top: -19px; width: 38px; height: 38px; pointer-events: none; filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.7)); }
+body.dragging * { cursor: grabbing !important; }
 .inv-slot .inv-drop {
   color: white; cursor: pointer; font-family: inherit;
   position: absolute; top: -7px; right: -7px; width: 17px; height: 17px; padding: 0; border-radius: 50%;

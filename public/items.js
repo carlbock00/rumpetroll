@@ -1,8 +1,11 @@
 // Inventory in the browser: breaking objects, picking up items, the creature list
-// at the top right (select, items), and handing items between creatures.
+// at the top right (select, items), and passing items from one creature to another.
 // Kinds and places come from landmarks.js. Loaded before game.js, sharing its scope.
 const ITEM_CAPACITY = { tadpole: 6, cell: 12, bacteria: 8 };
 const GIVE_TIME = 450;     // How long handing over one item takes
+const TOSS_TIME = 450;     // How long an item sinks away from whoever dropped it
+const PASS_RANGE = 500;    // How near a creature has to be to be passed something
+const PASS_TIME = 40000;   // How long it is kept for that one
 const PULL_RANGE = 130;    // Loose items this close drift to a creature with room
 const FADE_TIME = 10000;   // Loose items blink this long before they dissolve
 const FETCH_TIME = 20000;  // How long an item waits for the creature you sent for it
@@ -12,8 +15,11 @@ let objectStates = {};     // object id → { hp, broken } (only damaged or brok
 let objectShakes = {};     // object id → time of the last hit
 const objectTargets = {};  // object id → what creatures attack (one per object)
 let mouseWorld = null;     // Where the mouse is over the canvas, in screen pixels
-let draggedItem = null;    // { from, kind }
+let pressedSlot = null;    // { from, kind, slot, pointer, x, y }: pressed, but not moved yet
+let draggedItem = null;    // The same once it is dragged, with its icon and the takers there are
 let handovers = [];        // { from, to, kind, startedAt }: under way, or waiting for an earlier one
+let passes = [];           // { to, kind, n, at, goal, item }: dropped for one that is to come and get it
+let tosses = [];           // { kind, x, y, at, pass }: just dropped, and the server is yet to say where it lies
 
 // Plankton is kept in tad.food and the rest in tad.items, but only these few functions care
 const itemCount = (tad) => Object.values(tad.items || {}).reduce((sum, n) => sum + n, 0); // Without plankton
@@ -21,16 +27,18 @@ const itemCap = (tad) => (tad.job === 'storage' ? Structures.STORAGE.items : ITE
 const heldOf = (tad, kind) => (kind === 'plankton' ? Math.floor(tad.food || 0) : tad.items?.[kind] || 0);
 const carriedBy = (tad) => ({ plankton: heldOf(tad, 'plankton'), ...tad.items });
 const kindLimit = (tad, kind) => (kind === 'plankton' ? getFoodCapacity(tad) : Landmarks.ITEMS[kind].max ?? Infinity);
-// How many more of a kind a creature can take. Plankton doesn't use up the room for other items
-function roomFor(tad, kind) {
-  const left = kindLimit(tad, kind) - heldOf(tad, kind);
-  return Math.max(0, kind === 'plankton' ? left : Math.min(left, itemCap(tad) - itemCount(tad)));
-}
-function whyNoRoom(tad, kind) {
-  const limit = kindLimit(tad, kind);
-  return heldOf(tad, kind) < limit ? 'Inventory full' : `Can only carry ${limit === 1 ? 'one' : limit}`;
-}
 const inStacks = (kind) => !!Landmarks.ITEMS[kind].stacks;
+// How many more of a kind a creature can take, besides what is on its way to it.
+// Plankton doesn't use up the room for other items
+const sumOf = (list, isCounted) => list.reduce((sum, p) => sum + (isCounted(p.kind) ? p.n : 0), 0);
+function roomFor(tad, kind, coming = []) {
+  const left = kindLimit(tad, kind) - heldOf(tad, kind) - sumOf(coming, k => k === kind);
+  return Math.max(0, inStacks(kind) ? left : Math.min(left, itemCap(tad) - itemCount(tad) - sumOf(coming, k => !inStacks(k))));
+}
+function whyNoRoom(tad, kind, coming = []) {
+  const limit = kindLimit(tad, kind);
+  return heldOf(tad, kind) + sumOf(coming, k => k === kind) < limit ? 'Inventory full' : `Can only carry ${limit === 1 ? 'one' : limit}`;
+}
 const countText = (kind, n) => `${n} ${Landmarks.ITEMS[kind].name}`;
 
 // Prices are lists of items: { plankton: 12, lipid: 1 }
@@ -97,15 +105,22 @@ function initItems() {
   });
   socket.on('connect', load);
   if (socket.connected) load();
-  socket.on('itemSpawned', (item) => { looseItems[item.id] = { ...item, bornAt: Date.now(), goneAt: Date.now() + item.left }; });
+  socket.on('itemSpawned', (item) => {
+    looseItems[item.id] = { ...item, bornAt: Date.now(), goneAt: Date.now() + item.left };
+    if (item.owner === socket.id) settleToss(looseItems[item.id]);
+  });
   socket.on('itemUnsealed', (id) => { if (looseItems[id]) looseItems[id].sealed = false; });
   socket.on('itemGone', (id) => {
     const item = looseItems[id];
     if (item && Date.now() > item.goneAt - 300) Dust.decay(item); // Its time was up. Otherwise someone took it
+    if (item?.pass) endPass(item.pass);
     delete looseItems[id];
   });
   // Someone took part of a stack
-  socket.on('itemLeft', ({ id, n }) => { if (looseItems[id]) Object.assign(looseItems[id], { n, asked: false }); });
+  socket.on('itemLeft', ({ id, n }) => {
+    if (looseItems[id]) Object.assign(looseItems[id], { n, asked: false });
+    if (looseItems[id]?.pass) looseItems[id].pass.n = n;
+  });
   socket.on('itemDrift', (moved) => {
     for (const [id, x, y] of moved) {
       const item = looseItems[id];
@@ -116,19 +131,16 @@ function initItems() {
 
   canvas.addEventListener('mousemove', (e) => { mouseWorld = { x: e.clientX, y: e.clientY }; });
   canvas.addEventListener('mouseleave', () => { mouseWorld = null; });
-  addEventListener('dragend', () => { draggedItem = null; });
-  // Dragging an item out into the water drops it (plankton: all of it)
-  canvas.addEventListener('dragover', (e) => { if (draggedItem) e.preventDefault(); });
-  canvas.addEventListener('drop', (e) => {
-    e.preventDefault();
-    if (draggedItem) throwItem(draggedItem.from, draggedItem.kind, inStacks(draggedItem.kind) ? Infinity : 1);
-    draggedItem = null;
-  });
+  addEventListener('pointermove', dragTo);
+  addEventListener('pointerup', letGo);
+  for (const event of ['pointercancel', 'blur']) addEventListener(event, stopDragging);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') stopDragging(); });
+  // Letting go over the row it came from is no click on it
+  creatureList.addEventListener('click', (e) => { if (hasJustDragged) e.stopImmediatePropagation(); }, true);
 
   // Anything with data-item gets the tooltip
-  document.addEventListener('mouseover', (e) => showItemTip(e.target.closest?.('[data-item]')));
+  document.addEventListener('mouseover', (e) => showItemTip(draggedItem ? null : e.target.closest?.('[data-item]')));
   document.addEventListener('mouseleave', () => showItemTip(null));
-  addEventListener('dragstart', () => showItemTip(null));
 }
 
 // ---------- Breaking objects ----------
@@ -154,6 +166,7 @@ function hitObject(tad, target, damage) {
 
 // ---------- Picking up ----------
 function updateItems(now) {
+  updatePasses(now);
   for (const item of Object.values(looseItems)) {
     item.puller = null; // glideAll moves it
     if (item.asked || item.sealed || myTadpoles.length === 0) continue;
@@ -164,8 +177,8 @@ function updateItems(now) {
       continue;
     }
 
-    // The creature you sent for it gets it, even if another of yours is closer
-    const sent = now < (item.sentUntil || 0) && myTadpoles.find(t => t.id === item.wantedBy && roomFor(t, item.kind));
+    // The creature it was passed to, or that you sent for it, gets it, even if another of yours is closer
+    const sent = item.pass?.to || (now < (item.sentUntil || 0) && myTadpoles.find(t => t.id === item.wantedBy && roomFor(t, item.kind)));
     let taker = null, best = PULL_RANGE;
     let near = false;
     for (const tad of myTadpoles) {
@@ -181,7 +194,7 @@ function updateItems(now) {
       }
       continue;
     }
-    if (!taker || now - (item.bornAt || 0) < 350) continue;
+    if (!taker || now - (item.bornAt || 0) < (item.pass ? TOSS_TIME + 150 : 350)) continue;
     if (best < taker.radius + 14) {
       item.asked = true;
       takeItem(taker, item);
@@ -212,6 +225,7 @@ function fetchItemAt(x, y) {
     spawnDamageText(tad.x, tad.y - 10, 0, whyNoRoom(tad, item.kind));
     return true;
   }
+  if (item.pass) endPass(item.pass);
   item.owner = null;
   item.isUnwanted = false;
   item.wantedBy = tad.id;
@@ -245,40 +259,98 @@ function dropAllItems(tad) {
   tad.food = 0;
 }
 
-function throwItem(tad, kind, most = 1) {
+// to: the creature that is to come and get it. Without one it stays there until you click it
+function throwItem(tad, kind, most = 1, to = null) {
   const n = Math.min(most, heldOf(tad, kind));
   if (!n) return;
   changeItem(tad, kind, -n);
-  // Clear of all your creatures, so it is easy to see and click
-  const dist = tad.radius + 55, turn = Math.random() * Math.PI * 2;
-  const spots = Array.from({ length: 12 }, (_, i) => ({ x: tad.x + Math.cos(turn + i * Math.PI / 6) * dist, y: tad.y + Math.sin(turn + i * Math.PI / 6) * dist }));
-  const room = (spot) => Math.min(...myTadpoles.map(t => Math.hypot(t.x - spot.x, t.y - spot.y) - t.radius));
-  const { x, y } = spots.reduce((best, spot) => (room(spot) > room(best) + 1 ? spot : best));
+  const at = Date.now(), { x, y } = spotBeside(tad, to);
+  const pass = to && { to, kind, n, at, goal: goalOf(unitOf(to)), item: null };
+  if (pass) passes.push(pass);
+  tosses.push({ kind, x: tad.x, y: tad.y, at, pass });
   socket.emit('dropItems', { x, y, items: { [kind]: n }, thrown: true });
   syncCreaturesToServer();
 }
 
-// ---------- Handing items over ----------
-// Items pass between creatures joined into one body, or linked by a nanotube
-// (see bodies.js), also through others in between. One at a time; plankton all at once
-function giveItem(from, to, kind) {
-  if (!from || !to || !isConnected(from, to)) return false;
-  const queued = handovers.filter(h => h.from === from && h.kind === kind).length;
-  if (heldOf(from, kind) <= (queued && inStacks(kind) ? Infinity : queued)) return true; // Already on its way
-  if (!roomFor(to, kind)) return false;
-  handovers.push({ from, to, kind, startedAt: 0 });
+// Clear of all your creatures, so it is easy to see and click. If it is for another one: on
+// that one's side, and only as far from it as it swims in a few seconds
+function spotBeside(tad, to) {
+  const dist = tad.radius + 55, turn = Math.random() * Math.PI * 2;
+  const spots = Array.from({ length: 12 }, (_, i) => ({ x: tad.x + Math.cos(turn + i * Math.PI / 6) * dist, y: tad.y + Math.sin(turn + i * Math.PI / 6) * dist }));
+  const room = (spot) => Math.min(...myTadpoles.map(t => Math.hypot(t.x - spot.x, t.y - spot.y) - t.radius));
+  if (!to) return spots.reduce((best, spot) => (room(spot) > room(best) + 1 ? spot : best));
+  const unit = unitOf(to), aim = { x: to.x + unit.vx * 36, y: to.y + unit.vy * 36 }; // Where it is when the item is there
+  const reach = 75 + (canAct(unit) && !isSteered(unit) ? topSpeedOf(unit) * 240 : 0); // What lies 75 px away drifts to it
+  const way = distanceBetween(tad, aim), share = (way - reach) / way;
+  const far = { x: tad.x + (aim.x - tad.x) * share, y: tad.y + (aim.y - tad.y) * share };
+  if (way - reach > dist && Terrain.sees(tad, far)) return far;
+  const open = spots.filter(spot => Terrain.sees(tad, spot));
+  const cost = (spot) => distanceBetween(spot, aim) + (room(spot) < 12 ? 150 : 0);
+  return (open.length ? open : spots).reduce((best, spot) => (cost(spot) < cost(best) ? spot : best));
+}
+
+// The server has put it into the sea. Drops of a kind come back in the order they were sent
+function settleToss(item) {
+  const toss = tosses.find(t => t.kind === item.kind);
+  if (!toss) return;
+  tosses.splice(tosses.indexOf(toss), 1);
+  item.flight = { x: toss.x - item.x, y: toss.y - item.y }; // Drawn sinking from there
+  if (!toss.pass) return;
+  item.owner = null;
+  if (!passes.includes(toss.pass)) return; // The one it was for is gone
+  item.pass = toss.pass;
+  toss.pass.item = item;
+}
+
+// ---------- Passing items on ----------
+// Between creatures joined into one body, or linked by a nanotube (see bodies.js), also
+// through others in between, an item is handed over directly. Otherwise it is dropped into
+// the water, and the other one comes and gets it as soon as it can (see groups.js).
+// One at a time; plankton all at once
+function passItem(from, to, kind) {
+  if (whyNotPass(from, to, kind)) return false;
+  if (isConnected(from, to)) handovers.push({ from, to, kind, startedAt: 0 });
+  else throwItem(from, kind, inStacks(kind) ? roomFor(to, kind, comingTo(to)) : 1, to);
   return true;
+}
+
+const comingTo = (tad) => passes.filter(p => p.to === tad);
+
+// What speaks against it, or '' if nothing does
+function whyNotPass(from, to, kind) {
+  if (!myTadpoles.includes(from) || !myTadpoles.includes(to)) return 'Gone';
+  const queued = handovers.filter(h => h.from === from && h.kind === kind).length;
+  if (heldOf(from, kind) <= (queued && inStacks(kind) ? Infinity : queued)) return 'On its way';
+  if (isConnected(from, to)) return roomFor(to, kind) ? '' : whyNoRoom(to, kind);
+  if (distanceBetween(from, to) > PASS_RANGE) return 'Too far away';
+  if (to.isHibernating) return 'Asleep';
+  return roomFor(to, kind, comingTo(to)) ? '' : whyNoRoom(to, kind, comingTo(to));
+}
+
+// What nobody comes for is there for anyone: most likely the one that dropped it takes it back
+function endPass(pass) {
+  passes = passes.filter(p => p !== pass);
+  if (pass.item) pass.item.pass = null;
+}
+
+function updatePasses(now) {
+  tosses = tosses.filter(t => now - t.at < 5000);
+  for (const pass of passes) {
+    const { to, kind, item, at } = pass, isFull = myTadpoles.includes(to) && !roomFor(to, kind);
+    if (item && isFull) spawnDamageText(to.x, to.y - 14, 0, whyNoRoom(to, kind));
+    if (!myTadpoles.includes(to) || isFull || now - at > (item ? PASS_TIME : 5000)) endPass(pass);
+  }
 }
 
 function updateHandovers(now) {
   const occupied = new Set(); // A creature does one handover at a time
   for (const h of [...handovers]) {
     const { from, to, kind } = h;
-    const gone = !myTadpoles.includes(from) || !myTadpoles.includes(to) || !heldOf(from, kind);
-    const problem = gone ? '' : !isConnected(from, to) ? 'Not connected' : roomFor(to, kind) ? '' : whyNoRoom(to, kind);
-    if (gone || problem) {
+    const isOver = !myTadpoles.includes(from) || !myTadpoles.includes(to) || !heldOf(from, kind);
+    if (isOver || !isConnected(from, to) || !roomFor(to, kind)) {
       handovers.splice(handovers.indexOf(h), 1);
-      if (problem) spawnDamageText(to.x, to.y - 14, 0, problem);
+      // They may have come apart meanwhile: then it is dropped for the other one
+      if (!isOver && !passItem(from, to, kind)) spawnDamageText(to.x, to.y - 14, 0, whyNotPass(from, to, kind));
       continue;
     }
     const waiting = occupied.has(from) || occupied.has(to);
@@ -294,7 +366,7 @@ function updateHandovers(now) {
   }
 }
 
-// The item crossing from one to the other
+// The item crossing from one to the other, and who can have what is being dragged
 function drawHandovers() {
   const now = Date.now();
   for (const { from, to, kind, startedAt } of handovers) {
@@ -305,6 +377,90 @@ function drawHandovers() {
     ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill();
     drawItemShape(ctx, kind, x, y, 7.5);
   }
+  for (const tad of draggedItem?.takers || []) {
+    const isOver = tad === draggedItem.over;
+    ctx.strokeStyle = `rgba(130, 255, 150, ${isOver ? 1 : 0.5})`;
+    ctx.lineWidth = isOver ? 3 : 1.5;
+    ctx.beginPath(); ctx.arc(tad.renderX ?? tad.x, tad.renderY ?? tad.y, tad.radius + 9, 0, Math.PI * 2); ctx.stroke();
+  }
+}
+
+// ---------- Dragging an item ----------
+// Onto another creature, in the list or in the sea, to pass it on. Into the water to drop it
+let hasJustDragged = false;
+
+function dragTo(e) {
+  if (e.pointerId !== (pressedSlot || draggedItem)?.pointer) return; // Another finger
+  if (pressedSlot && Math.hypot(e.clientX - pressedSlot.x, e.clientY - pressedSlot.y) > 5) {
+    draggedItem = { ...pressedSlot, icon: new Image(), takers: [], over: null };
+    pressedSlot = null;
+    Object.assign(draggedItem.icon, { src: itemIcon(draggedItem.kind), className: 'drag-icon', alt: '' });
+    draggedItem.slot.classList.add('lifted');
+    document.body.append(draggedItem.icon);
+    document.body.classList.add('dragging');
+    showItemTip(null);
+  }
+  if (!draggedItem) return;
+  Object.assign(draggedItem, { x: e.clientX, y: e.clientY });
+  draggedItem.icon.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
+  markTakers();
+}
+
+// What is under the pointer: { tad } one of yours, in the list or in the sea, or { isWater }
+function dropSpot({ x, y }) {
+  const el = document.elementFromPoint(x, y), row = el?.closest('.creature-item');
+  if (row) return { tad: myTadpoles.find(t => t.id === row.dataset.creatureId) };
+  if (el !== canvas) return {};
+  const at = { x: x - view.width / 2 + camera.x, y: y - view.height / 2 + camera.y };
+  const tad = myTadpoles.filter(t => distanceBetween(t, at) < t.radius + 14).sort((a, b) => distanceBetween(a, at) - distanceBetween(b, at))[0];
+  return tad ? { tad } : { isWater: true };
+}
+
+// Shows who can have it, and why the others can't
+function markTakers() {
+  const { from, kind, x, y } = draggedItem;
+  if (!myTadpoles.includes(from) || !heldOf(from, kind)) return stopDragging();
+  draggedItem.takers = myTadpoles.filter(t => t !== from && !whyNotPass(from, t, kind));
+  draggedItem.over = draggedItem.takers.find(t => t === dropSpot(draggedItem).tad);
+  for (const row of creatureList.querySelectorAll('.creature-item')) {
+    const tad = myTadpoles.find(t => t.id === row.dataset.creatureId);
+    if (tad === from) continue;
+    const isTaker = draggedItem.takers.includes(tad);
+    row.classList.toggle('taker', isTaker);
+    row.classList.toggle('no-taker', !isTaker);
+    row.classList.toggle('over', !!tad && tad === draggedItem.over);
+    row.querySelector('.creature-line').dataset.why = isTaker ? '' : whyNotPass(from, tad, kind);
+  }
+  // A long list moves along at its edges
+  const box = creatureList.getBoundingClientRect();
+  if (x > box.left && x < box.right && y > box.top - 40 && y < box.bottom + 40) creatureList.scrollTop += y < box.top + 24 ? -6 : y > box.bottom - 24 ? 6 : 0;
+}
+
+function letGo(e) {
+  if (e.pointerId !== (pressedSlot || draggedItem)?.pointer) return;
+  pressedSlot = null;
+  if (!draggedItem) return;
+  hasJustDragged = true;
+  setTimeout(() => { hasJustDragged = false; });
+  const { from, kind } = draggedItem, { tad, isWater } = dropSpot(draggedItem);
+  const why = tad && tad !== from && whyNotPass(from, tad, kind);
+  if (why) spawnDamageText(tad.x, tad.y - 14, 0, why);
+  const isPassed = !!tad && tad !== from && passItem(from, tad, kind);
+  if (isWater) throwItem(from, kind, inStacks(kind) ? Infinity : 1);
+  if (isPassed || isWater) draggedItem.icon.remove();
+  stopDragging();
+}
+
+// Its icon returns to where it came from, unless it is somewhere else now
+function stopDragging() {
+  pressedSlot = null;
+  if (!draggedItem) return;
+  const { icon, slot } = draggedItem, home = slot.getBoundingClientRect();
+  draggedItem = null;
+  icon.animate({ transform: `translate(${home.x + home.width / 2}px, ${home.y + home.height / 2}px)`, opacity: 0.3 }, 160).onfinish = () => icon.remove();
+  document.body.classList.remove('dragging');
+  slot.classList.remove('lifted');
+  for (const row of creatureList.querySelectorAll('.creature-item')) row.classList.remove('taker', 'no-taker', 'over');
 }
 
 // ---------- Tooltip: what an item is, where it comes from, what it is for ----------
@@ -346,13 +502,13 @@ function pickState(tad) {
 // nothing under the mouse is replaced
 let liveNumbers = []; // { el, read }
 
-let pressedInList = false; // Rebuilding would break a click in progress
-document.addEventListener('mousedown', (e) => { pressedInList = !!e.target.closest?.('#creatureList'); }, true);
-document.addEventListener('mouseup', () => setTimeout(() => { pressedInList = false; }), true);
+let pressedInList = false; // Rebuilding would break a click or a drag in progress
+document.addEventListener('pointerdown', (e) => { pressedInList = !!e.target.closest?.('#creatureList'); }, true);
+for (const event of ['pointerup', 'pointercancel']) document.addEventListener(event, () => setTimeout(() => { pressedInList = false; }), true);
 
 function renderCreatureList() {
-  if (draggedItem || pressedInList) return;
-  rebuildCreatureList();
+  if (draggedItem) markTakers();
+  else if (!pressedInList) rebuildCreatureList();
   for (const { el, read } of liveNumbers) {
     const text = read();
     if (el.textContent !== text) el.textContent = text;
@@ -367,11 +523,12 @@ function rebuildCreatureList() {
   const shown = myTadpoles.length > 1 || (myTadpoles.length && Object.values(itemsOf(myTadpoles[0])).some(n => n > 0)) ? myTadpoles : [];
   const groups = groupNumbers();
   const rows = shown.map((tad, i) => ({
-    tad, number: i + 1, isMain: tad === main, near: !!main && isConnected(tad, main),
+    tad, number: i + 1, isMain: tad === main,
     selected: shown.length > 1 && selectedTadpoles.has(tad.id), pick: pickState(tad),
     group: groups.get(tad),
     items: itemsOf(tad),
-    giving: handovers.filter(h => h.from === tad).map(h => [h.kind, h.startedAt])
+    giving: handovers.filter(h => h.from === tad).map(h => [h.kind, h.startedAt]),
+    coming: comingTo(tad).map(p => [p.kind, p.n])
   }));
   // Those that act together stand together, held by a chain
   const firstOf = (r) => (r.group ? rows.findIndex(o => o.group === r.group) : r.number - 1);
@@ -400,9 +557,9 @@ function rebuildCreatureList() {
 }
 
 // Clicks on the row itself (select, group) are handled in game.js
-function creatureRow({ tad, number, isMain, near, selected, pick, chain, items, giving }) {
+function creatureRow({ tad, number, isMain, selected, pick, chain, items, giving, coming }) {
   const row = document.createElement('div');
-  row.className = ['creature-item', selected && 'selected', selected && !isMain && 'along', chain && `chained chain-${chain}`, pick && `pick-${pick}`, (isMain || near) && 'in-reach'].filter(Boolean).join(' ');
+  row.className = ['creature-item', selected && 'selected', selected && !isMain && 'along', chain && `chained chain-${chain}`, pick && `pick-${pick}`].filter(Boolean).join(' ');
   row.dataset.creatureId = tad.id;
   row.dataset.creatureIndex = number - 1;
   // Plankton says how full it is on its own slot; the others share one limit
@@ -414,11 +571,11 @@ function creatureRow({ tad, number, isMain, near, selected, pick, chain, items, 
   if (alone) row.classList.add('alone');
   const line = (title, notes) => `<div class="creature-line"><span>${title}</span><span class="creature-notes">${notes}</span></div>`;
   row.innerHTML = !alone ? line(`${kindOf(tad).icon} ${titleOf(tad)}`, [atp, room && `Items ${room}`].filter(Boolean).join(' · ')) : room ? line('Items', room) : '';
-  if (others || items.plankton) {
+  if (others || items.plankton || coming.length) {
     const slots = document.createElement('div');
     slots.className = 'inv-slots';
     for (const id of Object.keys(Landmarks.ITEMS)) if (items[id]) {
-      const slot = itemSlot(tad, id, items[id], isMain, near);
+      const slot = itemSlot(tad, id, items[id]);
       const active = giving.find(([kind, startedAt]) => kind === id && startedAt);
       if (active) {
         const bar = document.createElement('i');
@@ -428,52 +585,40 @@ function creatureRow({ tad, number, isMain, near, selected, pick, chain, items, 
       }
       slots.append(slot);
     }
+    for (const [id, n] of coming) slots.append(comingSlot(id, n));
     row.append(slots);
   }
-  row.addEventListener('dragover', (e) => {
-    if (!draggedItem || !isConnected(draggedItem.from, tad) || !roomFor(tad, draggedItem.kind)) return;
-    e.preventDefault();
-    row.classList.add('over');
-  });
-  row.addEventListener('dragleave', () => row.classList.remove('over'));
-  row.addEventListener('drop', (e) => {
-    e.preventDefault();
-    row.classList.remove('over');
-    if (draggedItem) giveItem(draggedItem.from, tad, draggedItem.kind);
-    draggedItem = null;
-  });
   return row;
 }
 
-function itemSlot(tad, id, count, isMain, near) {
+function itemSlot(tad, id, count) {
   const { name } = Landmarks.ITEMS[id], stack = inStacks(id);
   const slot = document.createElement('div');
   slot.className = stack ? 'inv-slot stack' : 'inv-slot';
-  slot.draggable = true;
   slot.dataset.item = id;
-  const click = isMain ? (myTadpoles.length > 1 ? `Click to give ${stack ? 'all that fits ' : ''}to a connected creature, or drag onto it. ` : '')
-    : near ? `Click to take ${stack ? 'all that fits' : 'one'}. ` : 'Join the two to take it. ';
-  slot.dataset.hint = `${click}× drops one${stack ? ', dragging it into the water drops all' : ''} (click it there to take it back)`;
+  slot.dataset.hint = `Drag it ${myTadpoles.length > 1 ? 'to another creature to pass it on, or ' : ''}into the water to drop it (click it there to take it back)`;
   slot.innerHTML = `<img src="${itemIcon(id)}" alt="${name}" draggable="false"><b>${count}</b><button class="inv-drop" tabindex="-1" aria-label="Drop one ${name}">×</button>`;
   if (stack) liveNumbers.push({ el: slot.querySelector('b'), read: () => `${heldOf(tad, id)}/${kindLimit(tad, id)}` });
   if (isSecondaryWindow) return slot; // Only to look at
   slot.querySelector('.inv-drop').addEventListener('click', (e) => { e.stopPropagation(); throwItem(tad, id); });
-  slot.addEventListener('click', (e) => {
-    const main = activeCreature();
-    // While picking a creature, or on one out of reach, the click counts for the row
-    if (pickState(tad) || e.shiftKey || !main || (tad !== main && !isConnected(tad, main))) return;
-    e.stopPropagation();
-    const dist = (t) => Math.hypot(t.x - tad.x, t.y - tad.y);
-    const takers = tad === main ? myTadpoles.filter(t => isConnected(t, tad)).sort((a, b) => dist(a) - dist(b)) : [main];
-    if (!takers.length) spawnDamageText(tad.x, tad.y - 10, 0, hasTech('adhesion') ? 'Not connected to anyone' : 'Research Cell Adhesion first');
-    else if (!takers.some(t => giveItem(tad, t, id))) spawnDamageText(takers[0].x, takers[0].y - 10, 0, whyNoRoom(takers[0], id));
+  slot.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (e.pointerType === 'touch') return; // A finger resting on it is about to drag it
+    stopDragging();
+    throwItem(tad, id);
   });
-  slot.addEventListener('contextmenu', (e) => { e.preventDefault(); throwItem(tad, id); });
-  slot.addEventListener('dragstart', (e) => {
-    draggedItem = { from: tad, kind: id };
-    pressedInList = false; // A drag ends without a mouseup
-    e.dataTransfer.setData('text/plain', id);
+  slot.addEventListener('pointerdown', (e) => {
+    if (e.button === 0 && !e.target.closest('.inv-drop')) pressedSlot = { from: tad, kind: id, slot, pointer: e.pointerId, x: e.clientX, y: e.clientY };
   });
+  return slot;
+}
+
+// Dropped for this creature, but not there yet
+function comingSlot(id, n) {
+  const slot = document.createElement('div');
+  slot.className = `inv-slot coming${inStacks(id) ? ' stack' : ''}`;
+  slot.dataset.item = id;
+  slot.innerHTML = `<img src="${itemIcon(id)}" alt="${Landmarks.ITEMS[id].name}" draggable="false"><b>${n}</b>`;
   return slot;
 }
 
@@ -600,10 +745,10 @@ function drawItemShape(g, kind, x, y, r) {
 }
 
 // Dropped plankton drifts as a little cloud, the more the bigger
-function drawPlanktonCloud(item, y, t, born) {
+function drawPlanktonCloud(item, x, y, t, born) {
   for (let i = 0; i < Math.min(18, item.n); i++) {
     const a = i * 2.4 + t * 0.25 + Math.sin(t * 0.9 + i * 1.7) * 0.2, d = item.n > 1 ? 5 * Math.sqrt(i + 0.5) * born : 0;
-    drawPlankton({ id: i }, item.x + Math.cos(a) * d, y + Math.sin(a) * d, 2.3 + (i * 7 % 4) * 0.45);
+    drawPlankton({ id: i }, x + Math.cos(a) * d, y + Math.sin(a) * d, 2.3 + (i * 7 % 4) * 0.45);
   }
 }
 
@@ -642,17 +787,18 @@ function drawObjects(t) {
   }
   for (const item of Object.values(looseItems)) {
     if (Math.abs(item.x - camera.x) > range || Math.abs(item.y - camera.y) > range) continue;
-    const born = Math.min(1, (Date.now() - (item.bornAt || 0)) / 250);
-    const y = item.y + Math.sin(t * 2.2 + item.x) * 2;
+    const age = Date.now() - (item.bornAt || 0), born = Math.min(1, age / 250);
+    const off = item.flight ? Math.max(0, 1 - age / TOSS_TIME) ** 2 : 0; // Share of its way down that is left
+    const x = item.x + off * (item.flight?.x || 0), y = item.y + off * (item.flight?.y || 0) + Math.sin(t * 2.2 + item.x) * 2;
     // Blinks and fades over its last 10 seconds
     const left = Math.max(0, (item.goneAt - Date.now()) / FADE_TIME);
     ctx.globalAlpha = left >= 1 ? 1 : (0.25 + 0.75 * left) * (0.65 + 0.35 * Math.cos(t * 9));
-    glow(item.x, y, 20, Landmarks.ITEMS[item.kind].color, 0.35);
-    if (inStacks(item.kind)) drawPlanktonCloud(item, y, t, born);
-    else drawItemShape(ctx, item.kind, item.x, y, 9 * born);
+    glow(x, y, 20, Landmarks.ITEMS[item.kind].color, 0.35);
+    if (inStacks(item.kind)) drawPlanktonCloud(item, x, y, t, born);
+    else drawItemShape(ctx, item.kind, x, y, 9 * born);
     if (item.sealed) { // Under a skin until its guards are dead
       ctx.beginPath();
-      ctx.arc(item.x, y, 16 + Math.sin(t * 2), 0, Math.PI * 2);
+      ctx.arc(x, y, 16 + Math.sin(t * 2), 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(190, 130, 255, 0.18)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(225, 195, 255, 0.8)';
