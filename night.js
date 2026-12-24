@@ -6,6 +6,7 @@ const Shield = require('./public/shield');
 const Creature = require('./creature');
 const Structures = require('./public/structures');
 const Terrain = require('./public/terrain');
+const Idling = require('./public/idling');
 
 const HOUR = 3600;             // Seconds
 const FADES_IN = HOUR / 2;
@@ -16,6 +17,7 @@ const COMES_BACK_WITH = 0.25;  // A broken shield, once it has been quiet
 const RISE_RANGE = 700;        // Sleepers this close to one that was hurt come to its help
 const LEASH = 450;             // They don't follow anyone further than this from where they slept
 const REACH = 80;
+const IDLE_SPEED = 2;            // Pixels per step at most, while they swim about
 
 // ---------- The shield ----------
 // s: { since, hp, left, fade, isUp, hitAt }. left: plankton it may still eat. Times in ms, `seconds` since the last step
@@ -106,14 +108,14 @@ module.exports = function createNight(ctx) {
   const wake = (owner) => { delete state.shields[owner]; };
 
   // ---------- Fighting back ----------
-  const roused = new WeakMap(); // sleeper → { home, foe }: where it slept, and the wild creature it is after
+  const roused = new WeakMap(); // sleeper → { home, foe }: where it belongs, and the wild creature it is after
   // by: the wild creature that did it, or the socket id of a player
   function rise(owner, cell, by) {
     const now = Date.now(), isWild = typeof by === 'object';
     for (const c of ctx.sleepersOf(owner)) {
       if (Math.hypot(c.x - cell.x, c.y - cell.y) > RISE_RANGE) continue;
       const was = roused.get(c);
-      roused.set(c, { home: was?.home || { x: c.x, y: c.y }, foe: isWild ? by : was?.foe });
+      roused.set(c, { home: c.home || was?.home || { x: c.x, y: c.y }, foe: isWild ? by : was?.foe });
       c.provoked = true;
       c.lastAttack = now; // Keeps it awake
       if (!isWild) c.provokedBy = by;
@@ -128,12 +130,25 @@ module.exports = function createNight(ctx) {
     c.vx += Math.cos(course) * speed;
     c.vy += Math.sin(course) * speed;
   }
-  // One step of a sleeper that was roused: after a wild foe, or back to where it slept
-  function stir(c, now) {
+  // It is back, or has found no way there: then it lives here from now on
+  function stayHere(c, r) {
+    roused.delete(c);
+    if (c.home && homeGap(c) > c.home.room && Idling.isFar(c, c.home)) Object.assign(c.home, { x: c.x, y: c.y });
+  }
+  function idle(c, now) {
+    if (!c.home) return;
+    const goal = Idling.goalOf(c.home, now);
+    if (!c.home.room) return;
+    const to = Idling.isFar(c, c.home) ? Terrain.headFor(c, goal, c.radius, 500, now) : goal; // Round any rock in the way
+    Object.assign(c, Idling.drift(c, to, IDLE_SPEED));
+  }
+  // One step of a sleeper: if it was roused, after a wild foe, or back home. isSeen: somebody is
+  // near. Then those left in peace swim about a little; nobody else would notice
+  function stir(c, now, isSeen) {
     const r = roused.get(c);
-    if (!r) return;
+    if (!r) return isSeen && !c.provoked && idle(c, now);
     if (!c.provoked) {
-      if (homeGap(c) < 15 || now > (r.giveUp ||= now + 120000)) roused.delete(c);
+      if (homeGap(c) < Math.max(15, r.home.room || 0) || now > (r.giveUp ||= now + 120000)) stayHere(c, r);
       else swim(c, r.home, now);
       return;
     }

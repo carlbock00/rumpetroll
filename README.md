@@ -102,6 +102,7 @@ A browser is only told about what its creatures could see, and only what it can'
 | `expansion.js`, `items.js`, `world.js` | Tree, upgrades, items, landmarks |
 | `biomes.js`, `terrain.js`, `landmarks.js`, `structures.js`, `shield.js`, `strikes.js` | Rules shared with the server |
 | `motion.js`, `memory.js` | Where others are right now; remembering what was worked out. Also shared |
+| `idling.js`, `away.js` | How creatures swim about while their player is away (the first one is shared); is anybody at the keyboard? |
 | `sea.js`, `cells.js`, `look.js` and the rest | How it all looks |
 | `account.js`, `site.css` | The pages around the game |
 

@@ -460,7 +460,7 @@ function updateBodies() {
     const centre = centreOf(anchor), foe = anchor.strikeTarget, dock = dockOf(anchor);
     const isDocking = !!dock && dock.facing !== null && anchorOf(dock.guest) === anchor;
     const facing = isDocking ? dock.facing : foe && Math.hypot(foe.x - centre.x, foe.y - centre.y) < 380 ? Math.atan2(foe.y - centre.y, foe.x - centre.x) - strike
-      : Math.hypot(anchor.vx, anchor.vy) > 0.15 ? Math.atan2(anchor.vy, anchor.vx) - forward : null;
+      : Math.hypot(anchor.vx, anchor.vy) > 0.15 && !Away.isIdle(anchor) ? Math.atan2(anchor.vy, anchor.vx) - forward : null;
     let heading = headingOf(anchor);
     if (facing !== null) {
       const turn = ((facing - heading + Math.PI * 3) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;

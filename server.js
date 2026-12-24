@@ -366,8 +366,10 @@ function pushApart(npc) {
     const dx = npc.x - other.x, dy = npc.y - other.y;
     const distance = Math.sqrt(dx * dx + dy * dy), overlap = npc.radius + other.radius - distance;
     if (overlap <= 0 || distance === 0) continue;
-    npc.x += dx / distance * overlap * 0.5;
-    npc.y += dy / distance * overlap * 0.5;
+    const isMate = npc.isIdlePlayer && npc.ownerName === other.ownerName, share = isMate ? 0.12 : 0.5; // Of one colony: softly past each other
+    npc.x += dx / distance * overlap * share;
+    npc.y += dy / distance * overlap * share;
+    if (isMate) continue;
     npc.vx += dx / distance * 0.3;
     npc.vy += dy / distance * 0.3;
   }
@@ -394,7 +396,8 @@ function holdTogether(cells) {
 // Creatures of a colony nobody is near rest: as long as nothing moves or hurts them, a look a second is enough
 const restsUntil = new WeakMap();
 let present = []; // The players, as of this step
-const isInRealm = ({ x, y }, { realm }) => x >= realm.left && x <= realm.right && y >= realm.top && y <= realm.bottom;
+const isInRealm = ({ x, y }, { realm }, more = 0) => x >= realm.left - more && x <= realm.right + more && y >= realm.top - more && y <= realm.bottom + more;
+const isOnAScreen = (npc) => present.some(p => isInRealm(npc, p, ON_SCREEN - NOTICE));
 const isResting = (npc, now) => npc.isIdlePlayer && now < (restsUntil.get(npc) || 0) && now - npc.lastHit > 8000 && !present.some(p => isInRealm(npc, p));
 function letRest(npc, now, x, y) {
   if (npc.isIdlePlayer && !npc.provoked && npc.x === x && npc.y === y && npc.health >= npc.maxHealth) restsUntil.set(npc, now + 700 + Math.random() * 600);
@@ -431,10 +434,10 @@ function updateNPC(npc) {
   // Wild cells leave other cells alone until one attacks them. The boss hunts cells too
   const huntsCells = npc.variant === 'boss' || ((npc.type === 'cell' || npc.isIdlePlayer) && npc.provoked);
 
-  // Idle players: no wandering, but chase and fight back when provoked (attacked)
+  // Idle players: they stay around their spot, but chase and fight back when provoked (attacked)
   const isIdlePlayer = npc.isIdlePlayer;
   const idlePlayerProvoked = isIdlePlayer && npc.provoked;
-  if (isIdlePlayer) colonies.night.stir(npc, now);
+  if (isIdlePlayer) colonies.night.stir(npc, now, isOnAScreen(npc));
 
   // Random wandering movement (skip for idle players)
   if (!isIdlePlayer && (!npc.moveTarget || now - npc.targetChangeTime > 3000)) {
@@ -759,6 +762,7 @@ function handleNPCDeath(npc) {
 
 // The water in which wild creatures may notice a player's creatures
 const NOTICE = 700;
+const ON_SCREEN = 1300; // What the widest screens show around them
 function realmOf(player) {
   const realm = { left: player.x, right: player.x, top: player.y, bottom: player.y };
   for (const c of player.creatures) {

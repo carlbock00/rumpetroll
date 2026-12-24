@@ -20,7 +20,7 @@ const NPC = 0, PLAYER = 1, CREATURE = 2;
 // Of the moment: checked every tick. The other fields change rarely and are checked now and then
 const LIVELY = ['health', 'provoked', 'isTired', 'isSprinting', 'venomed', 'angle', 'act', 'grip', 'isTense', 'fuse'];
 // Nobody else's business
-const INTERNAL = new Set(['x', 'y', 'vx', 'vy', 'moveTarget', 'targetChangeTime', 'attackTarget', 'provokedBy', 'lastAttack', 'lastHit', 'lastMoveTime', 'chaseEnergy', 'maxChaseEnergy', 'tiredStartTime', 'expiresAt', 'asleepSince', 'originalCreatureId', 'spikedAt', 'group', 'jobWork', 'jobBusy', 'canHibernate', 'cellCapacityLevel', 'capacityLevel', 'line']);
+const INTERNAL = new Set(['x', 'y', 'vx', 'vy', 'moveTarget', 'targetChangeTime', 'attackTarget', 'provokedBy', 'lastAttack', 'lastHit', 'lastMoveTime', 'chaseEnergy', 'maxChaseEnergy', 'tiredStartTime', 'expiresAt', 'asleepSince', 'originalCreatureId', 'spikedAt', 'group', 'jobWork', 'jobBusy', 'canHibernate', 'cellCapacityLevel', 'capacityLevel', 'line', 'home']);
 
 const isSame = (a, b) => a === b || (typeof a === 'object' && typeof b === 'object' && a && b && JSON.stringify(a) === JSON.stringify(b));
 const short = (v, key) => (typeof v !== 'number' ? v : key === 'health' ? Math.ceil(v) : Math.round(v * 100) / 100);

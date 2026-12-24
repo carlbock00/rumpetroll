@@ -181,10 +181,12 @@ module.exports = function createWorld(ctx) {
     // Hunters (except the Leviathan) leave creatures in a reef alone
     isSheltered: (x, y, npc) => npc.variant !== 'boss' && isInReef(x, y),
     // Currents carry NPCs too
-    drift(npc) {
-      const flow = Landmarks.currentAt(npc.x, npc.y);
+    // home: of a sleeper. Currents take that along, or it would swim against them all night
+    drift(npc, home = npc.home) {
+      const { x, y } = home || npc, flow = Landmarks.currentAt(x, y);
       npc.x += flow.x;
       npc.y += flow.y;
+      if (home) { home.x += flow.x; home.y += flow.y; }
     }
   };
 };

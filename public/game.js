@@ -1509,7 +1509,9 @@ function update(deltaTime = 1) {
     npc.facing = Combat.aimOf(npc);
     if (Wildlife.isOne(npc)) Wildlife.face(npc, time);
     else if (npc.facing !== null) npc.angle = (npc.angle || 0) + wrapAngle(npc.facing - (npc.angle || 0)) * 0.3;
-    else if (npc.type !== 'tadpole' || npc.provoked) {
+    else if (npc.isIdlePlayer && !npc.provoked) { // Asleep: it turns where it swims, and looks at nobody
+      if (npc.type !== 'tadpole' && Math.hypot(npc.vx, npc.vy) > 0.12) npc.angle = wrapAngle((npc.angle || 0) + wrapAngle(Math.atan2(npc.vy, npc.vx) - (npc.angle || 0)) * 0.018);
+    } else if (npc.type !== 'tadpole' || npc.provoked) {
       // Find nearest target (player's tadpoles)
       let nearestDist = Infinity;
       let nearestTarget = null;
@@ -1904,8 +1906,11 @@ function update(deltaTime = 1) {
 
     // Apply movement
     const moveSpeed = MOVE_SPEED * paceOf(tad);
+    const isIdle = !dx && !dy && !carried && (!duty || duty.rest) && !hasOrders(tad) && !autoCollectTarget && Away.idle(tad);
 
-    if (tad.type === 'bacteria' && !bodyOf(tad)) {
+    if (isIdle) {
+      // Nobody is there: it swims about by itself (away.js)
+    } else if (tad.type === 'bacteria' && !bodyOf(tad)) {
       // Bacteria have fixed constant speed - no acceleration/sprint behavior, no coasting
       const bacteriaSpeed = 0.5; // Constant slow pace
       if (dx !== 0 || dy !== 0) {
@@ -1926,13 +1931,13 @@ function update(deltaTime = 1) {
 
     // Friction (skip for bacteria when actively moving - they have fixed speed)
     const isBacteriaActivelyMoving = tad.type === 'bacteria' && !bodyOf(tad) && (dx !== 0 || dy !== 0);
-    if (!isBacteriaActivelyMoving) {
+    if (!isBacteriaActivelyMoving && !isIdle) {
       tad.vx *= FRICTION;
       tad.vy *= FRICTION;
     }
 
     // Come to rest, but not while swimming: a cell setting off is slower than this
-    if (dx === 0 && dy === 0 && !duty?.swim) {
+    if (dx === 0 && dy === 0 && !duty?.swim && !isIdle) {
       if (Math.abs(tad.vx) < 0.01) tad.vx = 0;
       if (Math.abs(tad.vy) < 0.01) tad.vy = 0;
     }

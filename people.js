@@ -7,6 +7,8 @@ const config = require('./config');
 const { accounts, saves, stats, oldCreatures, forgetOldCreatures } = require('./db');
 const { bucket } = require('./gate');
 const Motion = require('./public/motion');
+const Structures = require('./public/structures');
+const Idling = require('./public/idling');
 
 const HOUR = 3600000;
 const HIDDEN_FOR = 3000;              // A hidden tab stands still. After this long its creatures fall asleep
@@ -152,12 +154,14 @@ module.exports = function createPeople(ctx) {
   }
 
   // creatures: cleaned up
+  // They stay around the spot they were left at (home), see public/idling.js
   function putInSea(name, creatures, since, isGuest) {
     const now = Date.now(), key = `${name.replace(/\W/g, '_')}_${since.toString(36)}`;
     creatures.forEach((c, i) => {
-      const id = `idle_${key}_${i}`;
+      const id = `idle_${key}_${i}`, mates = c.body ? creatures.filter(o => o.body?.id === c.body.id) : [c];
       npcs[id] = {
         ...c, id, originalCreatureId: c.id, name, ownerName: name, isIdlePlayer: true, isGuest: !!isGuest, asleepSince: since,
+        home: Idling.settle(c, mates, Structures.speedOf),
         health: Math.max(1, c.health), perks: c.perks || [], items: c.items || {},
         cellSpeedBonus: Creature.speedBonus(c), color: '#a0a0a0', vx: 0, vy: 0, lastHit: 0, lastAttack: 0, lastMoveTime: now,
         moveTarget: null, targetChangeTime: now, provoked: false, provokedBy: null, attackTarget: null,
@@ -176,6 +180,7 @@ module.exports = function createPeople(ctx) {
   // asleep: since when, or 0 while they are played
   const keep = (name, creatures, asleep) => saves.put('colony', name, { asleep, creatures: creatures.map(Creature.forSaving) });
   const asCreatures = (sleepers) => Creature.cleanAll(sleepers.map(n => ({ ...n, id: n.originalCreatureId || n.id })));
+  const atHome = (sleepers) => asCreatures(sleepers).map((c, i) => ({ ...c, x: sleepers[i].home.x, y: sleepers[i].home.y })); // For saving: they don't stray, however often the server starts
 
   // The creatures a name left behind, taken out of the sea. died: they were all killed meanwhile
   function wake(me) {
@@ -195,7 +200,7 @@ module.exports = function createPeople(ctx) {
   // One of the sleepers was killed. Only with the last of them the colony is lost
   function sleeperDied(npc) {
     const name = npc.ownerName, left = sleepersOf(name);
-    if (left.length) return keep(name, asCreatures(left), npc.asleepSince || Date.now());
+    if (left.length) return keep(name, atHome(left), npc.asleepSince || Date.now());
     const user = accounts.byName(name);
     if (user) stats.add(user.id, { deaths: 1 }, { level: ctx.levelOf({ name }) });
     if (windows.has(name)) {
@@ -373,7 +378,7 @@ module.exports = function createPeople(ctx) {
     const names = round.splice(0, all ? Infinity : share);
     if (names.length) saves.together(() => names.forEach(name => {
       const asleep = sleepersOf(name);
-      if (asleep.length) keep(name, asCreatures(asleep), asleep[0].asleepSince);
+      if (asleep.length) keep(name, atHome(asleep), asleep[0].asleepSince);
     }));
   }
   setInterval(saveAll, SAVE_EVERY);
