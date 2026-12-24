@@ -86,7 +86,7 @@ const Farewell = (() => {
   // ---------- The page ----------
   // report: see absence.js. More of it: isDestroyed, at, had (what the colony had reached), left (who lives), isHere (the game was open)
   function open(report) {
-    const { isDestroyed, lost = 0, fallen = [], since, at, had, left, isHere } = report = { story: [], ...report };
+    const { isDestroyed, lost = 0, since, at, had, left, isHere } = report = { story: [], ...report };
     shown = report;
     openedAt = Date.now();
     page.classList.remove('hidden', 'gone');
@@ -134,6 +134,7 @@ const Farewell = (() => {
       const at = `translate(${from.left + from.width / 2 - innerWidth / 2}px, ${from.top + from.height / 2 - innerHeight / 2}px) scale(${from.width / 132})`;
       egg.animate([{ transform: at }, { transform: 'translate(0, 0) scale(1.1)', offset: 0.45, easing: 'ease-in' }, { transform: 'translate(0, 0) scale(9)', opacity: 0 }], { duration: 1500, easing: 'ease-in-out' }).onfinish = () => egg.remove();
     }
+    if (shown.isDestroyed) Sound.play('hatch');
     page.classList.add('gone');
     setTimeout(() => { if (page.classList.contains('gone')) page.classList.add('hidden'); }, 1000);
     go.blur();

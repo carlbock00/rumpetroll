@@ -258,6 +258,7 @@ function takeItem(tad, item) {
     if (fits < n) socket.emit('dropItems', { x, y, items: { [kind]: n - fits } });
     if (!fits) return;
     changeItem(tad, kind, fits);
+    Sound.play('take');
     if (!inStacks(kind)) makeRoom(tad, fits);
     spawnDamageText(tad.x, tad.y - 10, 0, `+${countText(kind, fits)}`);
     syncCreaturesToServer();

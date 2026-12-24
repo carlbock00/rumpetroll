@@ -140,6 +140,7 @@ function giveBirth(cell) {
   };
   if (!asBacteria) initializeTadpole(child);
   myTadpoles.push(child);
+  Sound.play('born');
   birthExtras(cell, child);
   syncCreaturesToServer(); // Immediately sync new creature
   wakeUp(cell);
@@ -604,9 +605,10 @@ function escapeHtml(text) {
 
 // Chat input with cheat commands (console-style, execute on Enter)
 chatInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') return chatInput.blur();
   if (e.key === 'Enter') {
     const input = chatInput.value.trim();
-    if (!input) return;
+    if (!input) return chatInput.blur(); // Back to the sea
 
     if (input === '/ping') {
       showPing();
@@ -1210,6 +1212,10 @@ canvas.addEventListener('contextmenu', (e) => {
 document.addEventListener('keydown', (e) => {
   // Typing in chat or a form must not steer creatures
   if (e.target.closest?.('input, textarea')) return;
+  if (e.key === 'Enter' && !e.target.closest?.('button, a') && !openMenuPage() && !isDead) {
+    e.preventDefault();
+    return chatInput.focus();
+  }
 
   // Secondary windows are view-only - block movement keys
   if (isSecondaryWindow) {
@@ -1344,6 +1350,7 @@ function finishSplit(cell) {
   };
   cell.health = Math.floor((cell.health || CELL_MAX_HEALTH) / 2);
   cell.isSplitting = false;
+  Sound.play('born');
   myTadpoles.push(newCell);
   selectedTadpoles.add(newCell.id);
   syncCreaturesToServer(); // Immediately sync new creature
@@ -1988,6 +1995,7 @@ function update(deltaTime = 1) {
         if (taker) {
           taker.food = Math.min(getFoodCapacity(taker), (taker.food || 0) + eatPlankton(taker));
           eatenThisFrame.add(foodItem.id);
+          Sound.play('eat');
           // Add to vanishing with suck-in animation targeting this tadpole
           vanishingFood.push({
             ...foodItem,
@@ -2159,7 +2167,7 @@ function update(deltaTime = 1) {
         // Update UI to show hibernate button for cell
         updateSelectionCount();
 
-        console.log('Transformation complete! Now a cell.');
+        Sound.play('born');
       }
     }
 
@@ -2240,6 +2248,7 @@ function handleDeath(tad) {
   selectedTadpoles.delete(tad.id);
   socket.emit('creatureDied', { creatureId: tad.id });
   Away.lost(tad);
+  Sound.play(myTadpoles.length ? 'lost' : 'gone');
   if (myTadpoles.length) {
     syncCreaturesToServer();
     updateSelectionCount();

@@ -323,6 +323,7 @@ const Combat = (() => {
   // power: 0 for a scratch, 1 for a deadly one
   function show(c, angle, power, crit = false) {
     if (!isInView(c)) return;
+    Sound.play(own(c.id) ? 'hurt' : 'hit', { power, x: c.x });
     const f = fighterOf(c.id), now = Date.now(), R = c.radius || 9, x = (c.renderX ?? c.x) - cos(angle) * R * 0.85, y = (c.renderY ?? c.y) - sin(angle) * R * 0.85;
     f.flinch = { at: now, angle, k: 0.4 + 0.6 * power };
     f.dents = [...f.dents.filter(d => now - d.at < DENT_TIME), { at: now, a: angle + PI, k: 0.4 + 0.6 * power }].slice(-4);

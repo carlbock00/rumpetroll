@@ -852,6 +852,7 @@ function announce(text, kind) {
   line.className = `chat-message news ${kind}`;
   line.textContent = text;
   showChatLine(line);
+  Sound.news(kind);
 }
 
 function renderColonyHud() {
@@ -1114,6 +1115,7 @@ function initExpansion() {
       const streak = killStreak.count > 1 ? `  ×${killStreak.count} streak` : '';
       spawnDamageText(reward.x, reward.y - 20, 0, `+${xp} XP${streak}`);
     }
+    Sound.play('kill');
     if (reward.variant === 'boss') {
       colony.picks++;
       colonyDirty = true;

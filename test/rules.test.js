@@ -61,3 +61,12 @@ test('every message a browser sends is let in, and every one that is let in has 
   assert.deepEqual([...sent].filter(m => !letIn.has(m)), [], 'missing in gate.js');
   assert.deepEqual([...letIn].filter(m => !handled.has(m)), [], 'without a handler');
 });
+
+test('every biome has a sound of its own', () => {
+  const moods = constant(source('public/sound.js').replace(/\/\/ The page for those.*$/m, ''), 'MOODS'), { BIOMES } = require('../public/biomes');
+  assert.deepEqual(Object.keys(moods).filter(id => id !== 'night').sort(), Object.keys(BIOMES).sort());
+  for (const [id, { root, chords }] of Object.entries(moods)) for (const chord of chords) {
+    assert.equal(chord.length, 4, id);
+    assert.ok(root + Math.min(...chord) >= 33 && root + Math.max(...chord) <= 79, `${id}: neither a growl nor a whistle`);
+  }
+});

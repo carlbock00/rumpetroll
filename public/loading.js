@@ -23,7 +23,7 @@ const Loading = (() => {
     text.textContent = STEPS.find(([name]) => !there.has(name))?.[1] || text.textContent;
   }
 
-  const scripts = 38; // About as many
+  const scripts = 41; // About as many
   let loaded = 0;
   document.addEventListener('load', (e) => { if (e.target.tagName === 'SCRIPT' && ++loaded > scripts / 2) reach('half'); }, true);
   addEventListener('load', () => setTimeout(() => {

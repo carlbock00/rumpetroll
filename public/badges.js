@@ -114,6 +114,7 @@ const Badges = (() => {
     award.classList.remove('shown');
     void award.offsetWidth; // Its animation begins anew
     award.classList.add('shown');
+    Sound.play('badge');
     until = now + SHOWN_FOR;
   }
 

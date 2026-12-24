@@ -58,5 +58,5 @@ const Away = (() => {
     return { isHere: true, since: touchedAt, at: Date.now(), story, lost: fallen.length, fallen: fallen.slice(0, 30), had: { level: colony.level, tech: colony.tech.length } };
   }
 
-  return { time, isAway, idle, isIdle, foeOf, lost, reportOf, forget };
+  return { idle, isIdle, foeOf, lost, reportOf, forget };
 })();
