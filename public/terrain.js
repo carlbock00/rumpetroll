@@ -32,7 +32,8 @@
     spiral: { style: 4, biome: 'abyss', size: 780, small: [270, 370], chance: 0.6, rough: 5, name: 'Obsidian Spiral' },
     labyrinth: { style: 5, biome: 'lostcity', size: 900, small: [380, 480], chance: 0.95, rough: 6, name: 'Chalk Labyrinth' },
     pillows: { style: 6, biome: 'gardens', size: 860, small: [380, 520], chance: 0.95, rough: 5, name: 'Stromatolite Garden' },
-    canyons: { style: 7, biome: 'iron', size: 880, small: [400, 540], chance: 0.9, rough: 4, name: 'Iron Canyons' }
+    canyons: { style: 7, biome: 'iron', size: 880, small: [400, 540], chance: 0.9, rough: 4, name: 'Iron Canyons' },
+    anemone: { style: 8, biome: 'anemones', size: 800, small: [250, 400], chance: 0.6, rough: 3, name: 'Great Anemone' }
   };
   const BY_BIOME = Object.fromEntries(Object.entries(KINDS).map(([kind, k]) => [k.biome, kind]));
 
@@ -338,6 +339,33 @@
         }
       }
       return { solids, heart: { x: 0, y: folds(0) } };
+    },
+
+    // The trunks of a giant anemone, in rings of six, twelve, eighteen... round its mouth. Some have grown together
+    anemone(r, size) {
+      const big = size > 500, apart = big ? 168 : 138, rings = Math.floor((size - 60) / apart), ways = big ? 3 : 1, solids = [];
+      // Winding ways lead whole bodies to the middle. How far a point is from the closest one
+      const offWay = (x, y) => {
+        const far = Math.hypot(x, y), at = Math.atan2(y, x) + 0.9 * far / size + 0.3 * Math.sin(far / 150) - r(3) * TAU;
+        const turn = TAU / ways, apart = at - Math.round(at / turn) * turn;
+        return Math.abs(apart) < Math.PI / 2 ? far * Math.sin(Math.abs(apart)) : far;
+      };
+      for (let k = 1; k <= rings; k++) {
+        const count = 6 * k, ring = Array.from({ length: count }, (_, i) => {
+          const n = 100 * k + i, at = r(1) * TAU + (i + k % 2 / 2 + (r(n) - 0.5) * 0.4) / count * TAU, far = apart * k * (0.94 + r(n + 1000) * 0.12);
+          const x = Math.cos(at) * far, y = Math.sin(at) * far, wide = Math.min(24 + r(n + 2000) * 20, offWay(x, y) - 88);
+          return { x, y, r: wide < 22 ? 0 : wide };
+        });
+        ring.forEach((p, i) => {
+          if (!p.r) return;
+          solids.push({ ...disc(p.x, p.y, p.r), soft: true });
+          const q = ring[(i + 1) % count];
+          if (k === 1 || !q.r || r(3000 + 100 * k + i) > 0.4) return;
+          for (let s = 1; s < 6; s++) if (offWay(p.x + (q.x - p.x) * s / 6, p.y + (q.y - p.y) * s / 6) < 88 + 18) return;
+          solids.push({ ...bar(p.x, p.y, q.x, q.y, 18), soft: true });
+        });
+      }
+      return { solids, heart: { x: 0, y: 0 } };
     }
   };
 
@@ -696,7 +724,8 @@
   // ---------- What is hidden inside ----------
   const LOOT = {
     crater: { silica: 0.6, pyrite: 0.6 }, atoll: { lime: 0.8, lipid: 0.5 }, causeway: { sulfur: 1.4 }, glacier: { silica: 1.4 },
-    spiral: { pyrite: 0.8, enzyme: 0.8, silica: 0.5 }, labyrinth: { lipid: 0.9, lime: 0.7 }, pillows: { lime: 1.3 }, canyons: { pyrite: 1.4 }
+    spiral: { pyrite: 0.8, enzyme: 0.8, silica: 0.5 }, labyrinth: { lipid: 0.9, lime: 0.7 }, pillows: { lime: 1.3 }, canyons: { pyrite: 1.4 },
+    anemone: { sulfur: 0.8, enzyme: 0.5 }
   };
   // Geodes grow against the walls of a structure
   function geodesOf(s) {

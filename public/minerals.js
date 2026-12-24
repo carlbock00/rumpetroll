@@ -759,9 +759,10 @@ void main() {
   // Per style of rock: what grows in its geodes, in the light and in the depth
   const GEODES = [
     [rgb(1, 0.84, 0.58), rgb(0.72, 0.38, 0.16)], [rgb(0.62, 1, 0.90), rgb(0.08, 0.52, 0.50)], [rgb(1, 0.86, 0.40), rgb(0.85, 0.40, 0.06)], [rgb(0.80, 0.94, 1), rgb(0.20, 0.48, 0.80)],
-    [rgb(0.86, 0.66, 1), rgb(0.36, 0.14, 0.72)], [rgb(0.80, 1, 0.86), rgb(0.22, 0.60, 0.44)], [rgb(1, 0.70, 0.90), rgb(0.72, 0.16, 0.52)], [rgb(1, 0.86, 0.56), rgb(0.74, 0.36, 0.12)]
+    [rgb(0.86, 0.66, 1), rgb(0.36, 0.14, 0.72)], [rgb(0.80, 1, 0.86), rgb(0.22, 0.60, 0.44)], [rgb(1, 0.70, 0.90), rgb(0.72, 0.16, 0.52)], [rgb(1, 0.86, 0.56), rgb(0.74, 0.36, 0.12)],
+    [rgb(1, 0.88, 0.96), rgb(0.54, 0.24, 0.80)]
   ];
-  const ROCK_OF = { open: 0, shallows: 1, rift: 2, ice: 3, abyss: 4, lostcity: 5, gardens: 6, iron: 7 };
+  const ROCK_OF = { open: 0, shallows: 1, rift: 2, ice: 3, abyss: 4, lostcity: 5, gardens: 6, iron: 7, anemones: 8 };
 
   const MODELS = {
     sulfur(o, roll, R) {

@@ -122,10 +122,13 @@ window.Ranks = (() => {
   // in a frame, and copied over here before the sea covers them again
   const brush = stage.getContext('2d');
   let scene = [], before = []; // Colonies: { x, y, scale, groups }, and those of the last drawing
-  let frame = 0;
+  let frame = 0, fade;
   function fitStage() {
     stage.width = Math.round(stage.clientWidth * view.dpr);
     stage.height = Math.round(stage.clientHeight * view.dpr);
+    fade = brush.createLinearGradient(0, 0, 0, 16 * view.dpr);
+    fade.addColorStop(0, '#000');
+    fade.addColorStop(1, 'transparent');
   }
 
   // Each goes out from the middle in another direction, as the seeds of a sunflower do, to the first
@@ -222,8 +225,11 @@ window.Ranks = (() => {
       camera = sea;
       Object.assign(view, size);
     }
-    brush.clearRect(0, 0, width, height);
+    brush.globalCompositeOperation = 'copy';
     brush.drawImage(canvas, 0, 0, width, height, 0, 0, width, height);
+    brush.globalCompositeOperation = 'destination-out'; // The light that falls on farmers comes from above the picture
+    brush.fillStyle = fade;
+    brush.fillRect(0, 0, width, 16 * view.dpr);
   }
 
   // ---------- Opening and closing ----------

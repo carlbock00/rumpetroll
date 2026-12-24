@@ -14,7 +14,8 @@ const Scenery = (() => {
   const LIVES = {
     open: { fronds: 4, globe: 2, spiral: 1.5, springs: 2 }, shallows: { fronds: 5, spiral: 2.5, globe: 1.5 }, rift: { worms: 1 },
     ice: { sponges: 4, finger: 2.5, globe: 1.5 }, abyss: { sponges: 4, fronds: 3, lake: 1.5 }, lostcity: { fronds: 2, globe: 1.5, spiral: 1.5, lake: 2 },
-    gardens: { fronds: 4, springs: 3 }, iron: { spiral: 3, globe: 1.5, fronds: 1.5 }
+    gardens: { fronds: 4, springs: 3 }, iron: { spiral: 3, globe: 1.5, fronds: 1.5 },
+    anemones: { spiral: 2, globe: 1.5, springs: 2 }
   };
   const ROOM = { fronds: 130, globe: 130, spiral: 150, sponges: 140, worms: 90, lake: 300, finger: 170, springs: 90 };
 
@@ -69,7 +70,7 @@ const Scenery = (() => {
   const before = new WeakMap();
   function lookRound(passed) {
     swimmers = [];
-    const add = (c) => {
+    const add = (c, isMine) => {
       const x = c.renderX ?? c.x, y = c.renderY ?? c.y;
       if (!(abs(x - camera.x) < view.width * 0.7 + 100 && abs(y - camera.y) < view.height * 0.7 + 100)) return;
       let was = before.get(c);
@@ -78,11 +79,11 @@ const Scenery = (() => {
       was.vx += ((far ? 0 : (x - was.x) / (passed || 1)) - was.vx) * k;
       was.vy += ((far ? 0 : (y - was.y) / (passed || 1)) - was.vy) * k;
       was.x = x; was.y = y;
-      swimmers.push({ x, y, r: c.radius || 10, vx: was.vx, vy: was.vy, speed: hypot(was.vx, was.vy) });
+      swimmers.push({ x, y, r: c.radius || 10, vx: was.vx, vy: was.vy, speed: hypot(was.vx, was.vy), isMine });
     };
-    for (const tad of myTadpoles) if (!isCarried(tad)) add(tad);
-    Object.values(npcs).forEach(add);
-    for (const p of Object.values(players)) Object.values(p._creatureRenderCache || {}).forEach(add);
+    for (const tad of myTadpoles) if (!isCarried(tad)) add(tad, true);
+    for (const npc of Object.values(npcs)) add(npc, false);
+    for (const p of Object.values(players)) for (const c of Object.values(p._creatureRenderCache || {})) add(c, false);
   }
 
   // ---------- Fronds ----------
@@ -159,8 +160,8 @@ void main() {
   let gl = null, ribbon = null;
   const corners = new Float32Array(64000);
   function ribbonOf() {
-    if (ribbon?.gl === gl && gl.isBuffer(ribbon.data)) return ribbon;
-    ribbon = { gl, shape: gl.createVertexArray(), data: gl.createBuffer() };
+    if (ribbon?.life === Sea.life) return ribbon; // (Asking the graphics card itself would make it stop for an answer)
+    ribbon = { life: Sea.life, shape: gl.createVertexArray(), data: gl.createBuffer() };
     gl.bindVertexArray(ribbon.shape);
     gl.bindBuffer(gl.ARRAY_BUFFER, ribbon.data);
     gl.bufferData(gl.ARRAY_BUFFER, corners.byteLength, gl.DYNAMIC_DRAW);
@@ -1138,7 +1139,9 @@ void main() {
     for (const thing of layers) KINDS[thing.kind].over(thing, false);
   }
   function drawAbove() {
-    if (Sea.on) for (const thing of layers) KINDS[thing.kind].over(thing, true);
+    if (!Sea.on) return;
+    for (const thing of layers) KINDS[thing.kind].over(thing, true);
+    Anemones.drawAbove(swimmers);
   }
 
   // What can be seen now. Called once per frame, while the sea is drawn
@@ -1158,6 +1161,7 @@ void main() {
       if (kind.over) layers.push(thing);
       shown.push({ far: hypot(thing.x - camera.x, thing.y - camera.y), floor: kind.floor && (() => kind.floor(thing, t)), body: kind.body && (() => kind.body(thing, t)) });
     }
+    shown.push(...Anemones.near(passed, gl, swimmers));
     return shown;
   }
   // ---------- Finding one ----------

@@ -19,7 +19,8 @@ const Sea = (() => {
     abyss: { low: [14, 10, 28], high: [58, 46, 92], ripple: 0.35, crack: 0.35, sun: 0, fog: 0.6, glow: [70, 70, 255] },
     lostcity: { low: [40, 66, 72], high: [176, 190, 176], ripple: 0.4, crack: 0.4, sun: 0.35, fog: 0.46, glow: [60, 150, 120] },
     gardens: { low: [54, 32, 66], high: [140, 98, 136], ripple: 0.6, crack: 0, sun: 0.72, fog: 0.44, glow: [0, 0, 0] },
-    iron: { low: [66, 44, 28], high: [170, 112, 66], ripple: 0.8, crack: 0.12, sun: 0.38, fog: 0.48, glow: [0, 0, 0] }
+    iron: { low: [66, 44, 28], high: [170, 112, 66], ripple: 0.8, crack: 0.12, sun: 0.38, fog: 0.48, glow: [0, 0, 0] },
+    anemones: { low: [44, 46, 84], high: [198, 170, 156], ripple: 0.6, crack: 0, sun: 0.78, fog: 0.42, glow: [0, 0, 0] }
   };
 
   const VERTEX = `#version 300 es
@@ -194,6 +195,17 @@ void rock(int kind, vec2 p, float deep, float inside, vec2 out2, out vec3 tone, 
     tone = mix(vec3(.62, .24, .12), vec3(.33, .33, .37), smoothstep(.42, .58, bands));
     tone = mix(tone, vec3(.82, .50, .22), smoothstep(.82, .95, bands) * .35 + smoothstep(.6, .75, m.r) * .18);
     tone *= .78 + .4 * mix1;
+  } else if (kind == 8) { // The skin of a giant anemone: warts down its trunks, a violet spot on top
+    if (deep > 0.) {
+      float wart = max(textureLod(uCells, p / 300., level(300.)).b, textureLod(uCells, p.yx / 260. + .4, level(260.)).b);
+      tone = mix(vec3(.72, .56, .60), vec3(.44, .32, .46), deep) * (.80 + .34 * smoothstep(.3, .7, sin(layer * 3.) * .5 + .5));
+      tone = mix(tone, vec3(.98, .95, .90), wart * .75);
+    } else {
+      tone = mix(vec3(.90, .62, .60), vec3(1.18, .92, .72), smoothstep(0., 12., inside)) * (.96 + .05 * sin(inside * 1.9 + n.r * 4.));
+      tone = mix(tone, vec3(.68, .31, .95), smoothstep(8., 25., inside + (m.r - .5) * 7.) * .9) * (1. - .30 * smoothstep(27., 38., inside));
+      bumps = bumps * .35 + out2 * smoothstep(34., 0., inside) * 1.3;
+      shine = vec3(.09, .03, .14) * smoothstep(12., 28., inside);
+    }
   } else { // Grey-brown rubble of a crater
     tone = mix(vec3(.30, .28, .29), vec3(.64, .57, .49), smoothstep(.3, .72, mix1));
     float stone = textureLod(uCells, p / 280., level(280.)).g;
@@ -436,7 +448,7 @@ void main() {
 }`;
 
   let gl = null, board = null, program = null, at = {}, textures = {}, quality = 0;
-  const api = { on: false, LEAN, SHARED, MAX_FALLS, draw, init, resize, get quality() { return QUALITY[quality]; } };
+  const api = { on: false, life: 0, LEAN, SHARED, MAX_FALLS, draw, init, resize, get quality() { return QUALITY[quality]; }, get board() { return board; } };
 
   function build(fragment) {
     const p = gl.createProgram();
@@ -497,9 +509,11 @@ void main() {
     setUp();
   }
 
+  // Whatever was given to the graphics card before is gone. `life` tells the others so
   function setUp() {
+    api.life++;
     try {
-      gl = board.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
+      gl = board.getContext('webgl2', { alpha: false, antialias: false, depth: true, powerPreference: 'high-performance' });
       if (!gl || gl.isContextLost()) return;
       const corners = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, corners);

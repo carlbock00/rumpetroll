@@ -116,7 +116,8 @@ const GROWTH = [
   { colors: ['110, 226, 255', '196, 120, 255'], count: 5, long: 30, sway: 0.9, wide: 1.5, tips: true },
   { colors: ['214, 240, 226', '160, 216, 194'], count: 6, long: 21, sway: 1.2, wide: 1.5 },
   { colors: ['240, 130, 200', '172, 110, 226', '130, 220, 160'], count: 7, long: 21, sway: 0.8, wide: 2.2 },
-  { colors: ['226, 142, 74', '186, 94, 48'], count: 6, long: 24, sway: 0.7, wide: 1.8 }
+  { colors: ['226, 142, 74', '186, 94, 48'], count: 6, long: 24, sway: 0.7, wide: 1.8 },
+  { colors: ['236, 206, 214', '190, 128, 236'], count: 5, long: 13, sway: 1.1, wide: 2.4 }
 ];
 
 function tuftIn(cx, cy) {
@@ -319,7 +320,8 @@ const DICKINSONIA_COLORS = { // light, body, edge
   open: ['214, 196, 160', '150, 122, 92', '74, 58, 52'], shallows: ['244, 226, 160', '196, 156, 84', '104, 78, 44'],
   rift: ['255, 176, 110', '178, 74, 42', '72, 26, 24'], ice: ['226, 246, 255', '126, 176, 206', '48, 84, 118'],
   abyss: ['176, 150, 255', '74, 54, 134', '22, 16, 52'], lostcity: ['232, 255, 240', '132, 190, 166', '48, 92, 84'],
-  gardens: ['255, 190, 236', '176, 72, 146', '74, 26, 74'], iron: ['255, 196, 130', '176, 88, 40', '70, 32, 20']
+  gardens: ['255, 190, 236', '176, 72, 146', '74, 26, 74'], iron: ['255, 196, 130', '176, 88, 40', '70, 32, 20'],
+  anemones: ['255, 232, 206', '196, 140, 176', '84, 50, 96']
 };
 const DICKINSONIA_RIBS = 13;
 
@@ -383,7 +385,7 @@ function drawDickinsonia(npc, x, y) {
 
 // ---------- Rock without WebGL ----------
 // Browsers that can't draw the sea (sea.js) get plain rock, one cached picture per stretch
-const ROCK_COLORS = [[92, 88, 92], [206, 186, 140], [58, 54, 66], [170, 204, 224], [52, 40, 86], [196, 216, 200], [150, 92, 128], [150, 78, 44]];
+const ROCK_COLORS = [[92, 88, 92], [206, 186, 140], [58, 54, 66], [170, 204, 224], [52, 40, 86], [196, 216, 200], [150, 92, 128], [150, 78, 44], [206, 176, 190]];
 const rockPictures = new Map();
 
 function drawPlainRock() {

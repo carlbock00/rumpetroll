@@ -62,7 +62,7 @@ function drawWater() {
 
 // ---------- Scenery (world space, under everything else). Decoration only ----------
 const SCENERY_CELL = 420;
-const SCENERY = { shallows: drawAlgae, rift: drawEmbers, ice: drawSnow, abyss: drawLures, gardens: drawMats, lostcity: drawWarmth, iron: drawRust };
+const SCENERY = { shallows: drawAlgae, rift: drawEmbers, ice: drawSnow, abyss: drawLures, gardens: drawMats, lostcity: drawWarmth, iron: drawRust, anemones: drawPlainAnemones };
 
 function drawScenery() {
   const t = Date.now() / 1000;
@@ -122,6 +122,17 @@ function drawAlgae(x, y, r, t) {
     count: 6 + Math.floor(r(4) * 7), spread: 50 + r(5) * 70, tall: 0.95, wide: 6, alpha: 0.62,
     colors: [['22, 84, 62', '116, 214, 132'], ['28, 96, 80', '86, 200, 150'], ['60, 104, 48', '176, 220, 110']]
   });
+}
+
+// Only where the graphics card can't grow the real ones (see anemones.js)
+function drawPlainAnemones(x, y, r, t) {
+  if (Sea.on) return;
+  for (let i = 0; i < 5; i++) {
+    const px = x + (r(5 + i) - 0.5) * 400, py = y + (r(15 + i) - 0.5) * 400;
+    if (Terrain.distanceAt(px, py) > 40) drawRibbons(px, py, (salt) => r(salt + 100 * i), t, {
+      count: 10, spread: 34, tall: 1, wide: 5, alpha: 0.8, colors: i % 3 ? [['84, 62, 84', '214, 170, 206']] : [['98, 62, 36', '236, 190, 120']]
+    });
+  }
 }
 
 // Purple threads, and bubbles of oxygen from the mats

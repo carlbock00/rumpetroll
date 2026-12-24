@@ -37,6 +37,8 @@ function drawShade(entity, x, y) {
   if (entity.body) return; // Bodies are shaded as a whole
   const size = entity.radius * (entity.type === 'cell' ? 1.75 : 2.3);
   drawGlow(x + (x - camera.x) * 0.012 + 3, y + (y - camera.y) * 0.012 + 5, size, '3, 12, 22', 0.62);
+  const among = Anemones.thicknessAt(x, y); // Tentacles are right below: there it is wider, so you still find yourself
+  if (among > 0.05) drawGlow(x, y, entity.radius * 1.6 + 46, '5, 6, 24', among);
 }
 
 // Halo (so many times as wide as the body), clear body with a rim, bright heart

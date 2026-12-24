@@ -55,14 +55,19 @@
       name: 'The Iron Sea', marks: ['sight', 'danger', 'loot'], water: [30, 42, 20], map: '150, 125, 50',
       landmarks: { current: 0.55, vent: 0.3, soup: 0.15 }, objects: { pyrite: 0.75, meteorite: 0.25 },
       speed: 1, heal: 1, farm: 1, food: 0.8, tadpoles: 8, cells: 4, loot: 1.2, danger: 1.25, dark: 0.18, sight: 0.55
+    },
+    anemones: {
+      name: 'Anemone Forest', marks: ['sight', 'speed', 'food'], water: [20, 34, 70], map: '228, 186, 150',
+      landmarks: { current: 0.3, reef: 0.5, soup: 0.2 }, objects: { vesicles: 0.6, pumice: 0.4 },
+      speed: 0.9, heal: 1, farm: 1, food: 1.3, tadpoles: 12, cells: 3, loot: 1, danger: 1, dark: 0, sight: 0.35
     }
   };
   // Colonies start in the open, with a different biome on each side
   const FIRST = {
     '0,0': 'open', '1,0': 'shallows', '-1,0': 'rift', '0,1': 'ice', '0,-1': 'abyss',
-    '1,1': 'gardens', '1,-1': 'lostcity', '-1,1': 'iron', '-1,-1': 'open'
+    '1,1': 'gardens', '1,-1': 'lostcity', '-1,1': 'iron', '-1,-1': 'anemones'
   };
-  const SHARES = [['open', 0.16], ['shallows', 0.12], ['rift', 0.12], ['ice', 0.12], ['abyss', 0.12], ['lostcity', 0.12], ['gardens', 0.12], ['iron', 0.12]];
+  const SHARES = [['open', 0.12], ['shallows', 0.11], ['rift', 0.11], ['ice', 0.11], ['abyss', 0.11], ['lostcity', 0.11], ['gardens', 0.11], ['iron', 0.11], ['anemones', 0.11]];
 
   function hash(a, b, salt) {
     let h = Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(salt, 83492791);

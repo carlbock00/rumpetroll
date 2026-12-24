@@ -289,10 +289,10 @@ function withCell(creatures) {
 // Rock hides creatures. A hunter follows what slipped out of its sight for a moment, then gives up
 const TRAIL = 2500;
 const lastSaw = new WeakMap(); // npc → when it last saw what it hunts
-const eyes = new WeakMap();    // npc → how clear the water around it is, looked up once a second
-function sightOf(npc, now) {
-  let e = eyes.get(npc);
-  if (!e || now > e.until) eyes.set(npc, e = { clear: Biomes.valueAt('sight', npc.x, npc.y), until: now + 1000 });
+const eyes = new WeakMap();    // npc or player → how clear the water around them is, looked up once a second
+function sightOf(who, now) {
+  let e = eyes.get(who);
+  if (!e || now > e.until) eyes.set(who, e = { clear: Biomes.valueAt('sight', who.x, who.y), until: now + 1000 });
   return e.clear;
 }
 
@@ -464,7 +464,7 @@ function updateNPC(npc) {
     const cellCanAttack = npc.type === 'cell' && hasVulnerableCreature; // Cells can attack even when tired
     const isAggressive = npc.provoked || cellCanChase;
     const canAttackWhileTired = npc.provoked || cellCanAttack; // Allow attacking even when tired
-    const spotRange = (npc.type === 'cell' ? 400 : 300) * sightOf(npc, now);
+    const spotRange = (npc.type === 'cell' ? 400 : 300) * Math.min(sightOf(npc, now), sightOf(player, now)); // Dive into a thicket, and those outside lose you too
     const target = { x: targetX, y: targetY };
     const inSight = dist < spotRange && Terrain.sees(npc, target);
     if (inSight && isAggressive) lastSaw.set(npc, now);

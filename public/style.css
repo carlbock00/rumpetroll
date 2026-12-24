@@ -1201,6 +1201,7 @@ body:not(.may-cheat) .only-cheats { display: none; }
 .chat-message.news.biome-lostcity, .biome-lostcity strong { color: #c9f0dc; }
 .chat-message.news.biome-gardens, .biome-gardens strong { color: #f0a6dc; }
 .chat-message.news.biome-iron, .biome-iron strong { color: #e8b27a; }
+.chat-message.news.biome-anemones, .biome-anemones strong { color: #f4d8bb; }
 .chat-message.news.strand { color: #a8ffdc; }
 
 .bottom-stack {
@@ -1481,7 +1482,7 @@ body.dragging * { cursor: grabbing !important; }
 /* ===== The ranks: a window at the edge of the running game (ranks.js) ===== */
 .ranks {
   --rank-panel: #091c2f;
-  position: fixed; top: 20px; left: 20px; z-index: 1500; width: 430px; max-height: calc(100dvh - 40px); padding: 18px 0 0;
+  position: fixed; top: 20px; left: 20px; z-index: 1500; width: min(430px, 50vw - 60px); max-height: calc(100dvh - 40px); padding: 18px 0 0; /* The own creature, in the middle, stays in view */
   display: flex; flex-direction: column; overflow: hidden; color: var(--text); font-variant-numeric: tabular-nums;
   background: var(--rank-panel); border: 1px solid var(--edge); border-radius: 24px; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
   animation: ranks-in 0.24s ease-out;

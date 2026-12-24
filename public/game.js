@@ -2539,6 +2539,7 @@ function render() {
   });
 
   Scenery.drawAbove();
+  for (const bar of healthBars.splice(0)) drawBar(...bar);
   Combat.draw();
 
   // Over all of them, so no rim or neighbour hides which ones are selected
@@ -2599,6 +2600,7 @@ function drawVignette() {
   ctx.fillRect(0, 0, view.width, view.height);
 }
 
+const healthBars = []; // Drawn over all creatures and whatever grows around them
 function drawEntity(entity, isMe, isNPC, isSelected = false) {
   const x = entity.renderX || entity.x;
   const y = entity.renderY || entity.y;
@@ -2673,7 +2675,7 @@ function drawEntity(entity, isMe, isNPC, isSelected = false) {
   const maxHealth = entity.maxHealth || (isNPC ? NPC_MAX_HEALTH : MAX_HEALTH);
   if (entity.health < maxHealth) {
     const { share, before } = Combat.healthShown(entity), off = entity.seams ? Combat.CALM : entity.pose || Combat.CALM; // It stays put during a strike
-    drawBar(x - off.x, (isNPC ? (y - entity.radius - 12) : (y + entity.radius + 8)) - off.y, Math.max(22, entity.radius * 2), share, healthRgb(share), before);
+    healthBars.push([x - off.x, (isNPC ? (y - entity.radius - 12) : (y + entity.radius + 8)) - off.y, Math.max(22, entity.radius * 2), share, healthRgb(share), before]);
   }
 }
 
