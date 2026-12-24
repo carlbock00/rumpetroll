@@ -86,7 +86,8 @@ A browser is only told about what its creatures could see, and only what it can'
 | `ranks.js` | The ranks, and what others may know about a colony |
 | `pages.js`, `portrait.js`, `html.js` | The pages around the game |
 | `db.js`, `oldsaves.js` | The database; bringing over data of older versions |
-| `night.js` | What protects a colony: the first hours, the shield while its owner is away, sleepers that fight back |
+| `night.js` | What protects a colony: the first hour, the shield while its owner is away, sleepers that fight back |
+| `absence.js`, `looks.js` | The story of what happened to a colony while its owner was away; what creatures look like, for pictures of them |
 | `world.js`, `items.js`, `guards.js`, `colonies.js`, `expansion.js` | Landmarks, items, guards, raids, events and levels |
 
 | Browser (`public/`) | |
@@ -98,7 +99,8 @@ A browser is only told about what its creatures could see, and only what it can'
 | `groups.js`, `bodies.js`, `jobs.js` | Groups, joined cells, special cells |
 | `combat.js` | Strikes, dodges, wounds |
 | `wildlife.js` | How those creatures look, and what their darts, grips and bursts do |
-| `safety.js`, `tips.js` | Safe to sleep, raid reports, how shields look; the first steps |
+| `safety.js`, `tips.js` | Safe to sleep, how shields look; the first steps |
+| `farewell.js`, `portraits.js` | The page for creatures that died while their player was away; living pictures of creatures, for it and the ranks |
 | `expansion.js`, `items.js`, `world.js` | Tree, upgrades, items, landmarks |
 | `biomes.js`, `terrain.js`, `landmarks.js`, `structures.js`, `shield.js`, `strikes.js` | Rules shared with the server |
 | `motion.js`, `memory.js` | Where others are right now; remembering what was worked out. Also shared |

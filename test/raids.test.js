@@ -23,7 +23,7 @@ function sea(creatures, savedAt) {
   const sleepersOf = (name) => Object.values(npcs).filter(c => c.ownerName === name);
   const colonies = createColonies({
     io: { emit() {} }, npcs: () => npcs, players: () => ({}), activePlayers: () => [], tell: (...what) => told.push(what), tellNear() {}, strike() {},
-    beginnerTime: 0, shieldDelay: 60000, isWatched: () => false, sleepersOf, farmRate: () => 1,
+    beginnerTime: 0, shieldDelay: 60000, sleepersOf, farmRate: () => 1,
     handleNPCDeath(c) { delete npcs[c.id]; colonies.sleeperLost(c); if (!sleepersOf('A').length) colonies.colonyLost('A'); }
   });
   return { colonies, cells: () => sleepersOf('A') };
@@ -79,7 +79,8 @@ async function raided(isShielded, look) {
     window = await browser.play();
     const report = await window.next('raidReport');
     assert.equal(window.me.creatures.length, c.length);
-    assert.equal(report.raids, 1);
+    assert.equal(report.story.length, 1);
+    assert.equal(report.story[0].who, ''); // Wild ones
     return { report, moved: window.me.creatures.map((o, i) => Math.hypot(o.x - c[i].x, o.y - c[i].y)) };
   } finally { await server.stop(); }
 }
@@ -91,12 +92,12 @@ test('raiders at a shield hurt and move nobody, and its owner hears of it', { co
         await until(() => other.heard.filter(h => h.event === 'shieldHit').length > 8, 'bites at the shield', 60000);
         assert.ok(colony().every(o => o.health === o.maxHealth));
       });
-      assert.equal(report.shield, 'held');
-      assert.ok(Math.max(...moved) < 5, `moved ${moved.map(Math.round)}`);
+      assert.deepEqual([report.story[0].held, report.lost, report.left], [true, 0, 7]);
+      assert.ok(Math.max(...moved) < 65, `moved ${moved.map(Math.round)}`); // They swim about a little by themselves, but nobody shoves them
     }),
     t.test('without one they are fought off', async () => {
       const { report } = await raided(false, ({ raiders }) => until(() => !raiders().length, 'the raiders to lose', 100000));
-      assert.deepEqual([report.shield, report.lost], ['', []]);
+      assert.deepEqual([report.story[0].held, report.lost], [undefined, 0]);
     })
   ]);
 });

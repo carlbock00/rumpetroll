@@ -26,6 +26,7 @@
   const speedOf = (c) => jobOf(c)?.speed ?? 1;
   const healthTimes = (c) => jobOf(c)?.health ?? 1;
   const isSolid = (c) => !!jobOf(c)?.solid;
+  const kindOf = (c) => c.job || (c.hasProtector && 'protector') || (c.hasSword && 'sword') || (c.hasCellTail && 'tail') || c.type; // In a word, for the story of who was lost
   const atpRoom = (c) => (ATP_HELD[c.job] || 0) - (c.atp || 0);
   const planktonIn = (c) => c.food || 0; // Kept apart from the other items
   const itemsIn = (c) => Object.values(c.items || {}).reduce((n, k) => n + (k > 0 ? k : 0), 0);
@@ -155,7 +156,7 @@
 
   const api = {
     JOBS, JOB_ORDER, STORAGE, ATP_HELD, GLAND_RANGE, GLAND_DAMAGE, GLAND_COOLDOWN, SPIKE_DAMAGE,
-    jobOf, speedOf, healthTimes, isSolid, itemsIn, wants, shareStep, pushOut,
+    jobOf, speedOf, healthTimes, isSolid, kindOf, itemsIn, wants, shareStep, pushOut,
     SIDES, ring, ARMOUR, guardOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

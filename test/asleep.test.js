@@ -57,17 +57,20 @@ test('a sleeping colony can be raided, one creature after the other', async () =
   window = await browser.play();
   assert.deepEqual(window.me.creatures.map(c => c.id), [first.id]); // The other one is left
   assert.equal(window.me.died, false);
+  const report = await window.next('raidReport');
+  assert.deepEqual([report.lost, report.left, report.story.map(c => c.who)], [1, 1, [raider.me.you.name]]);
   await window.close();
 
   await sleep(1500); // Until the raider can strike again
   await kill(0);
   window = await browser.play();
-  assert.equal(window.me.died, true);
+  assert.deepEqual(window.me.died.story.map(c => [c.who, c.fallen]), [[raider.me.you.name, ['tadpole']]]);
   const again = await browser.play();
   assert.equal(again.me.isSecondary, true);
-  await closeAll(window, again);
-  window = await browser.play();
-  assert.equal(window.me.isNew, true); // A new life
+  await again.close();
+  window.say('startAgain');
+  assert.equal((await window.next('init')).isNew, true); // A new life
+  await window.close();
   await closeAll(window, raider);
 });
 
@@ -170,7 +173,7 @@ test('it dies with them too when they are killed asleep', async () => {
   for (let i = 0; i < 3; i++) raider.say('attackNPC', { npcId: victim.id, damage: 30, attackerId: raider.me.creatures[0].id, attackerX: 60, attackerY: y });
   await raider.next('idlePlayerDied', d => d.id === victim.id);
   window = await browser.play();
-  assert.equal(window.me.died, true);
+  assert.deepEqual([window.me.died.had.level, window.me.died.had.tech], [1, 2]); // Only a memory of it
   assert.equal((await window.ask('colonyLoad')).colony, null);
   await Promise.all([window, raider].map(w => w.close()));
 });

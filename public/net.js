@@ -94,6 +94,7 @@ socket.on('init', ({ id, you, version, creatures, isSecondary, resumed, died, sa
   if (takeIdentity(you) || isSwitching) { // Somebody else's colony
     isDead = false;
     deathScreen.classList.add('hidden');
+    Farewell.close();
     myTadpoles = [];
     exploredRegions.clear();
     forgetColony();
@@ -103,13 +104,13 @@ socket.on('init', ({ id, you, version, creatures, isSecondary, resumed, died, sa
   Safety.setSafeFor(safeFor);
   if (!isSecondary) playedOn = socket.id;
   tellAll();
-  if (died) return showDeath('You Died While Inactive', 'The last of your creatures was killed while you were away.');
+  if (died) return showDeath(died); // While nobody was here
   if (document.hidden && !isSecondary) socket.emit('playerInactive'); // Opened in the background
   if (isDead || (resumed && myTadpoles.length)) return; // Nothing has happened to them meanwhile
 
   wakeUpWith(creatures);
 });
-socket.on('diedWhileInactive', () => showDeath('You Died While Inactive', 'The last of your creatures was killed while you were away.'));
+socket.on('diedWhileInactive', (died) => showDeath(died));
 
 // Our creatures as the server kept them, while this page was gone, hidden or cut off. Those we
 // still have go on where they are now; those that are gone were killed
@@ -135,7 +136,11 @@ function wakeUpWith(records) {
   moveTarget = attackTarget = null;
   for (const id of selectedTadpoles) if (!myTadpoles.some(t => t.id === id)) selectedTadpoles.delete(id);
   if (!selectedTadpoles.size) selectedTadpoles.add(myTadpoles[0].id);
-  if (!before.size) initializeParticles(myTadpoles[0].x, myTadpoles[0].y);
+  if (!before.size) {
+    const { x, y } = myTadpoles[0];
+    initializeParticles(x, y);
+    Object.assign(camera, { x, y, targetX: x, targetY: y });
+  }
   updateSelectionCount();
 }
 

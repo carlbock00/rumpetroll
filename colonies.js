@@ -9,6 +9,8 @@ const Biomes = require('./public/biomes');
 const Terrain = require('./public/terrain');
 const { saves } = require('./db');
 const createNight = require('./night');
+const Absence = require('./absence');
+const Shield = require('./public/shield');
 
 const RAID_GRACE = 8 * 60000;           // Before the first one, once a colony is worth it
 const RAID_GAP = 10 * 60000, RAID_VARIES = 5 * 60000;
@@ -23,7 +25,7 @@ const DEFENDER_BITES = 0.5;             // In each of them: strikes of a creatur
 
 module.exports = function createColonies(ctx) {
   const { io } = ctx;
-  // at: when the server last ran. away: what happened to whom since they left. nextRaid: owner → when
+  // at: when the server last ran. away: what happened to whom since they left (absence.js). nextRaid: owner → when
   const state = { at: Date.now(), away: {}, nextRaid: {}, ...saves.get('work', '*') };
   function save() {
     state.at = Date.now();
@@ -69,8 +71,16 @@ module.exports = function createColonies(ctx) {
     return map;
   }
   const say = (owner, text, kind = 'base') => ctx.tell(owner, 'colonyNews', { text, kind });
-  const awayOf = (owner) => (state.away[owner] ||= { made: {}, lost: {}, raids: 0 });
-  const listIn = (away, key) => (away[key] ||= []); // Older saves have none
+  function awayOf(owner) {
+    let away = state.away[owner];
+    if (!away?.story) away = state.away[owner] = { ...Absence.newAbsence(), ...(away && { made: away.made || {} }) }; // Older saves have none
+    if (!away.since) {
+      const cells = ctx.sleepersOf(owner);
+      away.since = cells[0]?.asleepSince || clock();
+      away.hours = cells.some(c => c.hasProtector) ? Shield.hoursFor(Shield.holds(cells)) : 0; // What the shield can live on
+    }
+    return away;
+  }
 
   // Cells of one owner, body by body
   function bodies(cells) {
@@ -91,43 +101,41 @@ module.exports = function createColonies(ctx) {
     c.food = Math.min(Creature.roomForFood(c), (c.food || 0) + rate);
   }
   function workAway(owner, cells, now = Date.now()) {
-    night.step(owner, cells, now, 1);
     const away = awayOf(owner);
+    if (night.step(owner, cells, now, 1)) Absence.faded(away, now);
     for (const c of cells) farm(c);
     for (const group of bodies(cells)) Structures.shareStep(group, away.made, (c) => Biomes.valueAt('atp', c.x, c.y));
   }
 
-  function welcomeBack(owner) {
+  // cells: those who are left
+  function welcomeBack(owner, cells) {
     const away = state.away[owner];
     delete state.away[owner];
-    if (!away) return;
-    const list = (o) => Object.entries(o).filter(([, n]) => n >= 1).map(([k, n]) => `${Math.floor(n)} ${k === 'atp' ? 'ATP' : k}`);
-    const report = { raids: away.raids, by: away.by || [], shield: away.shield || '', lost: list(away.lost), made: list(away.made), isDestroyed: !!away.isDestroyed };
-    const wasAttacked = report.raids || report.shield || report.by.length || report.lost.length || report.isDestroyed;
-    if (wasAttacked) ctx.tell(owner, 'raidReport', report);
-    else if (report.made.length) setTimeout(() => say(owner, `Away: ${report.made.map(m => `+${m}`).join(', ')}`, 'level'), 3000);
+    if (!away?.story) return;
+    const report = Absence.reportOf(away);
+    if (report.story.some(c => !c.faded)) ctx.tell(owner, 'raidReport', { ...report, left: cells.length });
+    else if (report.made.length) setTimeout(() => say(owner, `Away: ${report.made.map(([what, n]) => `+${n} ${what === 'atp' ? 'ATP' : what}`).join(', ')}`, 'level'), 3000);
   }
 
   // ---------- Attacks on sleepers ----------
   // A blow at one of them. by: a wild creature, or a player. Returns true if the shield took it
   function guarded(cell, damage, by) {
-    const owner = cell.ownerName, away = awayOf(owner);
-    if (by?.name && !by.isIdlePlayer && !listIn(away, 'by').includes(by.name) && away.by.length < 20) away.by.push(by.name);
-    if (!night.takes(cell, damage, clock())) return false;
-    away.shield = night.shieldOf(owner).isUp ? away.shield || 'held' : 'broken';
+    const owner = cell.ownerName, away = awayOf(owner), who = by?.isIdlePlayer ? '' : by?.name;
+    cell.hurtBy = who;
+    if (!night.takes(cell, damage, clock())) {
+      Absence.attack(away, clock(), who);
+      return false;
+    }
+    Absence[night.shieldOf(owner).isUp ? 'held' : 'broke'](away, clock(), who);
     return true;
   }
-  function sleeperLost(cell) {
-    const away = awayOf(cell.ownerName), name = cell.job ? Structures.JOBS[cell.job].name.toLowerCase() : cell.hasProtector ? 'Protector' : cell.type;
-    away.lost[name] = (away.lost[name] || 0) + 1;
-  }
-  // Its last creature died. The next one of that name starts from nothing
-  function colonyLost(owner) {
-    night.forget(owner);
-    delete state.nextRaid[owner];
-    if (!state.away[owner]) return;
-    state.away[owner].isDestroyed = true;
-    if (ctx.isWatched(owner)) welcomeBack(owner);
+  const sleeperLost = (cell) => Absence.fell(awayOf(cell.ownerName), clock(), cell, cell.hurtBy);
+  // Its last creature died. The next one of that name starts from nothing. had: what it had reached.
+  // Returns what its owner should hear of it, if they were away
+  function colonyLost(owner, had) {
+    const away = state.away[owner], born = state.born[owner], at = clock();
+    forget(owner);
+    return away?.story ? { ...Absence.reportOf(away), isDestroyed: true, at, had: { ...had, born } } : null;
   }
 
   // ---------- Glands ----------
@@ -193,7 +201,7 @@ module.exports = function createColonies(ctx) {
       npc.provoked = true;
       raids.set(npc.id, owner);
     }
-    if (!ctx.isWatched(owner)) awayOf(owner).raids++;
+    if (cells[0].isIdlePlayer) Absence.attack(awayOf(owner), Date.now());
     say(owner, `${n} raiders`, 'swarm');
   }
 
@@ -211,8 +219,7 @@ module.exports = function createColonies(ctx) {
 
   // Nobody there to see it: work out how the raid went
   function resolveRaid(owner, cells) {
-    const away = awayOf(owner);
-    away.raids++;
+    Absence.attack(awayOf(owner), clock());
     let threat = raidSize(cells) * 45;
     const shield = night.shieldOf(owner);
     if (shield?.isUp) { // They wear themselves out on it, or break it
@@ -306,7 +313,7 @@ module.exports = function createColonies(ctx) {
     for (const [owner, { online, cells }] of owners()) {
       if (online) {
         night.wake(owner);
-        if (wasAway.delete(owner) || state.away[owner]) welcomeBack(owner);
+        if (wasAway.delete(owner) || state.away[owner]) welcomeBack(owner, cells);
         continue;
       }
       wasAway.add(owner);

@@ -107,7 +107,7 @@ const Tips = (() => {
       save([...seen, id]);
       if (shown?.id === id) restUntil = now + REST;
     }
-    const isCalm = !isDead && !openMenuPage() && !myTadpoles.some(t => Date.now() - t.lastHit < 4000);
+    const isCalm = !isDead && !Farewell.isOpen() && !openMenuPage() && !myTadpoles.some(t => Date.now() - t.lastHit < 4000);
     const next = (isCalm && TIPS.find(tip => !seen.includes(tip.id) && tip.isDue())) || null;
     const key = next && (next.id === 'eat' ? snack.id : next.id);
     if (key !== coming) {

@@ -102,7 +102,7 @@ module.exports = function createPeople(ctx) {
     };
     if (isNew) ctx.colonyBegan(me.name);
     lead(player);
-    greet(socket, player, { isNew, died: !!died });
+    greet(socket, player, { isNew, died: died || false });
     if (!died) ctx.arrived?.(player);
   }
   const watch = (socket, playing) => greet(socket, playing, { isSecondary: true });
@@ -182,16 +182,13 @@ module.exports = function createPeople(ctx) {
   const asCreatures = (sleepers) => Creature.cleanAll(sleepers.map(n => ({ ...n, id: n.originalCreatureId || n.id })));
   const atHome = (sleepers) => asCreatures(sleepers).map((c, i) => ({ ...c, x: sleepers[i].home.x, y: sleepers[i].home.y })); // For saving: they don't stray, however often the server starts
 
-  // The creatures a name left behind, taken out of the sea. died: they were all killed meanwhile
+  // The creatures a name left behind, taken out of the sea. died: they were all killed meanwhile, and how
   function wake(me) {
     const asleep = sleepersOf(me.name);
     const saved = saves.get('colony', me.name);
     let creatures = asCreatures(asleep);
     for (const n of asleep) delete npcs[n.id];
-    if (!creatures.length && saved?.died) {
-      saves.drop('colony', me.name);
-      return { creatures: [], died: true };
-    }
+    if (!creatures.length && saved?.died) return { creatures: [], died: saved.died };
     if (!creatures.length) creatures = Creature.cleanAll(saved ? saved.creatures : me.userId && oldCreatures(me.userId));
     if (me.userId) forgetOldCreatures(me.userId);
     return { creatures };
@@ -203,11 +200,9 @@ module.exports = function createPeople(ctx) {
     if (left.length) return keep(name, atHome(left), npc.asleepSince || Date.now());
     const user = accounts.byName(name);
     if (user) stats.add(user.id, { deaths: 1 }, { level: ctx.levelOf({ name }) });
-    if (windows.has(name)) {
-      saves.drop('colony', name);
-      tell(name, 'diedWhileInactive');
-    } else saves.put('colony', name, { died: true });
-    ctx.colonyLost(name);
+    const died = ctx.colonyLost(name) || true;
+    saves.put('colony', name, { died }); // Until its owner has read it, see startAgain
+    tell(name, 'diedWhileInactive', died);
   }
 
   // The last creature of somebody who is playing was killed. The highest level stays in the account's numbers
@@ -324,6 +319,14 @@ module.exports = function createPeople(ctx) {
       else if (!socket.data.watches) {
         settle(socket);
       }
+    });
+    // Somebody whose colony is gone begins anew
+    socket.on('startAgain', () => {
+      const { name } = socket.data.me, player = playerOf(name);
+      if (player && !(player.isDead && player.id === socket.id)) return;
+      if (player) remove(player);
+      if (saves.get('colony', name)?.died) saves.drop('colony', name);
+      begin(socket);
     });
     // Newly explored parts of the map
     socket.on('syncExploredRegions', (data) => {

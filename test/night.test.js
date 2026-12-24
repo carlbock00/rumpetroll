@@ -96,7 +96,9 @@ describe('in the sea', () => {
     assert.equal(raider.sees(c => c.id === victim.id).health, victim.health);
     const window = await browser.play(), report = await window.next('raidReport');
     assert.equal(window.me.creatures.length, 2);
-    assert.deepEqual([report.by, report.shield, report.lost], [[raider.me.you.name], 'held', []]);
+    assert.deepEqual(report.story.map(c => [c.who, c.held, c.broke, c.times]), [[raider.me.you.name, true, undefined, 1]]);
+    assert.deepEqual([report.lost, report.left], [0, 2]);
+    assert.ok(report.hours === 6 && Date.now() - report.since < 60000, `${report.hours}`); // A cell holds 30 plankton
     await window.close();
     await raider.close();
   });
@@ -120,9 +122,22 @@ describe('in the sea', () => {
     raider.put(at, victim.y);
     for (let i = 0; i < 3; i++) strike(raider, victim, at, victim.y);
     await raider.next('idlePlayerDied', d => d.id === victim.id);
-    const window = await browser.play(), report = await window.next('raidReport');
-    assert.equal(window.me.died, true);
-    assert.deepEqual([report.isDestroyed, report.by, report.lost], [true, [raider.me.you.name], ['1 tadpole']]);
+    let window = await browser.play();
+    const report = window.me.died, { story: [chapter], fallen } = report;
+    assert.deepEqual([report.isDestroyed, report.hours, report.lost, report.had.level], [true, 0, 1, 1]);
+    assert.deepEqual([chapter.who, chapter.fallen, fallen], [raider.me.you.name, ['tadpole'], [{ radius: 9, type: 'tadpole' }]]);
+    assert.ok(report.since <= chapter.at && chapter.until <= report.at);
+    await window.close();
+    window = await browser.play(); // It can be read again, until its owner goes on
+    assert.deepEqual(window.me.died, report);
+    window.say('startAgain');
+    const next = await window.next('init');
+    assert.deepEqual([next.died, next.isNew, next.creatures.length], [false, true, 1]);
+    window.put(50, y, { food: 2 });
+    await sleep(100);
+    await window.close();
+    window = await browser.play();
+    assert.deepEqual([window.me.died, window.me.creatures[0].food], [false, 2]);
     await window.close();
     await raider.close();
   });

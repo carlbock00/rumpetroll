@@ -83,13 +83,16 @@ module.exports = function createNight(ctx) {
 
   // ---------- Shields ----------
   const shieldOf = (owner) => (Object.hasOwn(state.shields, owner) ? state.shields[owner] : null);
+  // Returns true if the shield is gone now because it had eaten everything
   function step(owner, cells, now, seconds) {
-    if (!cells.length) return;
+    if (!cells.length) return false;
     const since = cells[0].asleepSince || now;
     let s = shieldOf(owner);
     if (!s || s.since !== since) s = state.shields[owner] = newShield(cells, since);
+    const wasFed = s.fade > 0;
     stepShield(s, cells, now, seconds, delay);
     show(s, cells);
+    return wasFed && s.fade <= 0;
   }
   // Everybody near sees how strong it is
   function show(s, cells) {

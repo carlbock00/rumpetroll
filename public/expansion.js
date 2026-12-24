@@ -438,6 +438,7 @@ function takeHit(tad, from, damage, { pierce, crit, angle } = {}) {
   }
   victim.health -= damage;
   victim.lastHit = Date.now();
+  victim.hurtBy = Away.foeOf(from);
   Combat.feel(victim, from, damage, crit, angle);
   if (crit || damage > 0.3 * maxHealthOf(victim)) spawnDamageText(victim.x, victim.y - victim.radius - 36, damage, null, true);
   return victim;

@@ -1,7 +1,7 @@
 // How far everybody has come: the list of all colonies that have an account, and what others
 // may know about one. The window in the game asks for both (public/ranks.js); the page of a
 // profile (pages.js) shows the same.
-const { TYPES } = require('./creature');
+const { looksOf } = require('./looks');
 const { accounts, saves, stats } = require('./db');
 
 const MOST_ROWS = 100;
@@ -23,27 +23,6 @@ function ago(at) {
   return minutes < 60 ? some(minutes, 'minute') : hours < 24 ? some(hours, 'hour') : days < 60 ? some(days, 'day') : `in ${month(new Date(at))}`;
 }
 const BY = { level: count, kills: count, creatures: count, seconds: duration }; // What a list can go by, and how it is written
-
-// What its creatures look like, the finest first. Not where they are or what they carry
-const LOOKS = ['type', 'job', 'healthLevel', 'strengthLevel', 'hasSword', 'hasCellTail', 'hasProtector', 'isFarming', 'perks', 'body'];
-function looksOf(creatures, most) {
-  const groups = new Map(); // Joined ones stay together
-  for (const c of creatures) {
-    if (!Object.hasOwn(TYPES, c.type)) continue;
-    const key = c.body?.id || c.id;
-    groups.set(key, [...(groups.get(key) || []), c]);
-  }
-  const worth = (group) => group.reduce((sum, c) => sum + TYPES[c.type].radius * (1 + ((c.healthLevel || 0) + (c.strengthLevel || 0)) / 10), 0);
-  const shown = [];
-  for (const group of [...groups.values()].sort((a, b) => worth(b) - worth(a))) {
-    if (!shown.length || shown.length + group.length <= most) shown.push(...group);
-  }
-  return shown.map(c => {
-    const look = { radius: TYPES[c.type].radius };
-    for (const key of LOOKS) if (c[key]) look[key] = c[key];
-    return look;
-  });
-}
 
 module.exports = function createRanks({ people, levelOf }) {
   function creaturesOf(name) {

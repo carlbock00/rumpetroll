@@ -461,17 +461,22 @@ function updateStatsDisplay() {
   renderCreatureList();
 }
 
-// The run is over: every creature is gone, and what the colony has learned
-function showDeath(title = 'You Died', text = '') {
+// The run is over: every creature is gone, and what the colony has learned. away: what happened, if
+// nobody was there to see it (farewell.js)
+function showDeath(away) {
   isDead = true;
   myTadpoles = [];
   selectedTadpoles.clear();
   forgetColony();
   renderColonyHud();
-  document.getElementById('deathTitle').textContent = title;
-  document.getElementById('deathText').textContent = text;
-  deathScreen.classList.remove('hidden');
+  if (away) Farewell.show({ ...away, isDestroyed: true });
+  else deathScreen.classList.remove('hidden');
   updateSelectionCount();
+}
+// A new life, right here
+function startAgain() {
+  isSwitching = true; // Whoever comes with the next `init` is somebody new, see net.js
+  socket.emit('startAgain');
 }
 
 // Food event handlers
@@ -1267,7 +1272,7 @@ farmBtn.addEventListener('click', () => {
   }
 });
 
-restartBtn.addEventListener('click', () => location.reload());
+restartBtn.addEventListener('click', startAgain);
 
 // Test mode button handler
 testModeBtn.addEventListener('click', () => {
@@ -2234,13 +2239,15 @@ function handleDeath(tad) {
   myTadpoles = myTadpoles.filter(t => t !== tad);
   selectedTadpoles.delete(tad.id);
   socket.emit('creatureDied', { creatureId: tad.id });
+  Away.lost(tad);
   if (myTadpoles.length) {
     syncCreaturesToServer();
     updateSelectionCount();
     return;
   }
   socket.emit('playerDied');
-  showDeath();
+  showDeath(Away.reportOf());
+  Away.forget();
 }
 
 function spawnDamageText(x, y, damage, customText = null, isTaken = false) {
@@ -2304,7 +2311,8 @@ function drawDamageTexts() {
 
 // Render loop
 function render() {
-  window.Ranks?.paint();
+  Portraits.paint();
+  if (Farewell.isCovering()) return; // Nobody sees the sea
   ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0); // Before save(): what comes after restore() needs it too
   ctx.save();
   ctx.clearRect(0, 0, view.width, view.height);

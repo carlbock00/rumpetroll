@@ -200,7 +200,6 @@ const colonies = createColonies({
   dropItems: items.dropAll,
   beginnerTime: config.beginnerTime, shieldDelay: config.shieldDelay,
   sleepersOf: (name) => people.sleepersOf(name),
-  isWatched: (name) => people.socketsOf(name).length > 0,
   tellNear: (x, y, event, data) => sight.near(x, y, event, data),
   farmRate: (x, y) => Biomes.valueAt('farm', x, y) * Landmarks.ventFeeding(x, y, items.isBroken),
   moveSpeed: NPC_MOVE_SPEED,
@@ -1096,7 +1095,11 @@ const people = createPeople({
   levelOf: (player) => expansion.levelOf(player.name),
   xpOf: (name) => { const c = expansion.colonyOf(name); return c ? c.xp + c.level - 1 : 0; },
   renamed(from, to) { expansion.rename(from, to); colonies.rename(from, to); },
-  colonyLost(name) { expansion.forget(name); colonies.colonyLost(name); },
+  colonyLost(name) {
+    const had = { level: expansion.levelOf(name), tech: expansion.colonyOf(name)?.tech.length || 0 };
+    expansion.forget(name);
+    return colonies.colonyLost(name, had);
+  },
   colonyBegan: colonies.night.colonyBegan,
   safeFor: colonies.night.safeFor, // Its research, level and discoveries die with it
   forgotten(name) { expansion.forget(name); colonies.forget(name); },

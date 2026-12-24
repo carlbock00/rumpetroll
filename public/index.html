@@ -114,12 +114,30 @@
   </div>
 
   <div id="deathScreen" class="death-screen hidden">
-    <h1 id="deathTitle">You Died</h1>
-    <p id="deathText"></p>
+    <h1>You Died</h1>
     <button id="restartBtn">Restart</button>
   </div>
 
-  <!-- What happened to the colony while its owner was away (safety.js) -->
+  <!-- For creatures that died while their player was away (farewell.js) -->
+  <div id="farewell" class="farewell hidden" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="farewellTitle">
+    <div class="night" aria-hidden="true"><i class="moon"></i><i class="ray"></i><i class="ray"></i><i class="ray"></i><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
+    <main>
+      <div id="fallen" class="fallen"></div>
+      <h1 id="farewellTitle"></h1>
+      <p id="farewellWhen" class="when"></p>
+      <div id="farewellFacts" class="facts"></div>
+      <div class="parts">
+        <section><h2>What happened</h2><ol id="farewellStory" class="story"></ol></section>
+        <section><h2>Next time</h2><p id="farewellAdvice"></p></section>
+        <div class="on">
+          <div id="farewellEgg" class="nest" aria-hidden="true"></div>
+          <div><button id="farewellGo"></button><small id="farewellNote"></small></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- The same if nobody was lost -->
   <div id="raidReport" class="raid-report hidden" role="status">
     <strong>While you were away</strong>
     <div id="raidLines"></div>
@@ -330,6 +348,8 @@
   <script src="wildlife.js"></script>
   <script src="dust.js"></script>
   <script src="away.js"></script>
+  <script src="portraits.js"></script>
+  <script src="farewell.js"></script>
   <script src="safety.js"></script>
   <script src="tips.js"></script>
   <script src="ranks.js"></script>

@@ -1,9 +1,8 @@
 // Safe to sleep: how ready the colony is for its owner to leave (the moon below the colony tree),
-// one word of warning for those who leave too early, the report about raids afterwards, and how a
-// shield looks. The rules are in shield.js and night.js. Loaded before game.js, sharing its scope.
+// one word of warning for those who leave too early, and how a shield looks. The rules are in shield.js and night.js. Loaded before game.js, sharing its scope.
 const Safety = (() => {
   const byId = (id) => document.getElementById(id);
-  const button = byId('nightBtn'), panel = byId('nightPanel'), warning = byId('nightWarning'), reportBox = byId('raidReport');
+  const button = byId('nightBtn'), panel = byId('nightPanel'), warning = byId('nightWarning');
   const MOONS = ['🌑', '🌒', '🌓', '🌕'];
   const LONGEST = 48; // Hours. Then a colony leaves the sea until its owner is back
 
@@ -65,22 +64,6 @@ const Safety = (() => {
     setTimeout(() => { warning.classList.add('hidden'); button.classList.remove('hinted'); }, 9000);
   }
 
-  // ---------- What happened meanwhile ----------
-  const SHIELDS = { held: 'Your shield held.', broken: 'Your shield was broken.' };
-  function show({ raids, by, shield, lost, made, isDestroyed }) {
-    const lines = [
-      raids && `${raids} raid${raids > 1 ? 's' : ''} by wild raiders`,
-      by.length && `Attacked by ${by.join(', ')}`,
-      SHIELDS[shield],
-      lost.length ? `Lost: ${lost.join(', ')}` : !isDestroyed && 'Nobody was lost',
-      made.length && `Made: ${made.join(', ')}`,
-      isDestroyed && 'The colony was destroyed, and its research with it.'
-    ].filter(Boolean);
-    if (isDead) return byId('deathText').replaceChildren(...lines.flatMap(line => [line, document.createElement('br')]));
-    byId('raidLines').replaceChildren(...lines.map(textContent => Object.assign(document.createElement('p'), { textContent })));
-    reportBox.classList.remove('hidden');
-  }
-
   // ---------- Shields in the sea ----------
   const hits = new Map(); // sleeper → { at, isBroken }
   function draw() {
@@ -108,9 +91,8 @@ const Safety = (() => {
 
   function init() {
     button.addEventListener('click', () => { toggle(); button.blur(); render(); });
-    byId('raidClose').addEventListener('click', () => reportBox.classList.add('hidden'));
     document.documentElement.addEventListener('mouseleave', (e) => { if (e.clientY <= 0) warn(); });
-    socket.on('raidReport', show);
+    Farewell.listen();
     socket.on('shieldHit', ({ id, isBroken }) => hits.set(id, { at: Date.now(), isBroken }));
     setInterval(render, 500);
   }
