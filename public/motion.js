@@ -12,7 +12,8 @@
   const SURE = 1000, FADE = 500;   // So long it goes on as it did without news. Then it comes to rest
   const REFRESH = 450;             // Even if all is as expected, what moves is told again after so long
   const FAR = 260;                 // This far off is no surprise but another place: no sliding there
-  const SLIDE = 0.75;              // What is left of a surprise after every step in the browser
+  const SLIDE = 0.75;              // What is left of a surprise after every step in the browser,
+  const GENTLY = 0.92;             // and with animals that harm nobody. Nobody has to know so exactly where those are
 
   // ---------- Lines ----------
   // Where it was at a time, how fast it swam, in pixels a ms, and how much faster every ms.
@@ -56,8 +57,9 @@
     c.y = y;
     c.vx = vx;
     c.vy = vy;
-    c.slideX = abs(c.slideX) < 0.05 ? 0 : c.slideX * SLIDE;
-    c.slideY = abs(c.slideY) < 0.05 ? 0 : c.slideY * SLIDE;
+    const left = c.calm ? GENTLY : SLIDE;
+    c.slideX = abs(c.slideX) < 0.05 ? 0 : c.slideX * left;
+    c.slideY = abs(c.slideY) < 0.05 ? 0 : c.slideY * left;
     c.easedX = x + c.slideX;
     c.easedY = y + c.slideY;
   }

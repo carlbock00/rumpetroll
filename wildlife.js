@@ -47,7 +47,7 @@ const SNARE = { reach: 76, tense: 380, hold: 5200, rest: 3600, far: 170 };
 // It stops to swell up. A tadpole is slow to get going, but if it leaves within a second, it gets away
 const BURST = { sees: 430, loses: 640, speed: 98, near: 94, fuse: 1800, radius: 100, wild: 46, chain: 700 };
 const GRAZE = { speed: 24, flee: 122, panic: 5500, spread: 95, bite: 5000, full: 52000 };
-const SHOAL = { speed: 34, shy: 115 };
+const SHOAL = { speed: 34, shy: 115, flight: 270, gains: 0.42 }; // gains: how much faster it can get in a step
 const CLEAN = { sees: 330, below: 0.9, scared: 9000 };
 
 const between = ([from, to]) => from + random() * (to - from);
@@ -166,6 +166,13 @@ module.exports = function createWildlife(ctx) {
     npc.vy += (sin(angle) * speed * STEP - npc.vy) * grip;
   }
   const swimTo = (npc, goal, speed, grip, now) => steer(npc, angleTo(npc, Terrain.headFor(npc, goal, npc.radius, 500, now)), speed, grip);
+  // The same towards a speed along x and y. most: what it can gain in a step. Whoever watches from
+  // far away sees where it will be, but no sudden leap can be foreseen (public/motion.js)
+  function glide(npc, vx, vy, grip, most) {
+    const gx = (vx * STEP - npc.vx) * grip, gy = (vy * STEP - npc.vy) * grip, k = min(1, most / max(1e-9, hypot(gx, gy)));
+    npc.vx += gx * k;
+    npc.vy += gy * k;
+  }
   function coast(npc, drag = 0.94) {
     npc.vx *= drag;
     npc.vy *= drag;
@@ -443,20 +450,27 @@ module.exports = function createWildlife(ctx) {
     steer(npc, angleTo(npc, m.goal), GRAZE.speed * (0.65 + 0.35 * sin(now / 900 + m.seed)), 0.04);
   }
 
-  // A shoal parts for whoever swims through, and closes again behind them
+  // A shoal parts for whoever swims through, and closes again behind them. Everyone has a place in
+  // it. Where somebody is in the way, the place itself moves aside: or they would flee and come
+  // back, flee and come back, many times a second
   function glimmer(npc, m, now) {
     const g = m.group;
+    m.place ??= g.places = (g.places || 0) + 1;
     if (g.movedAt !== now) {
       wander(g, g, now, 40);
       g.x += cos(g.way) * SHOAL.speed * STEP;
       g.y += sin(g.way) * SHOAL.speed * STEP;
       g.movedAt = now;
     }
-    const { angle, fright } = awayFrom(npc, SHOAL.shy);
-    if (fright > 0) return steer(npc, angle, 130 + 170 * fright, 0.28);
-    const i = g.members.indexOf(npc.id), far = 15 + 13 * sqrt(i + 1), a = i * 2.4 + now / 2300;
-    const goal = { x: g.x + cos(a) * far * 1.25, y: g.y + sin(a) * far }, dist = distanceBetween(npc, goal);
-    steer(npc, angleTo(npc, goal), min(150, 14 + dist * 2.2), 0.1);
+    const far = 15 + 13 * sqrt(m.place), a = m.place * 2.4 + now / 2300, goal = { x: g.x + cos(a) * far * 1.25, y: g.y + sin(a) * far };
+    nearest(goal, SHOAL.shy + 60, (c) => {
+      const room = SHOAL.shy + (c.radius || 9) * 0.6, dx = goal.x - c.x, dy = goal.y - c.y, dist = hypot(dx, dy) || 1;
+      if (dist < room) Object.assign(goal, { x: c.x + dx / dist * room, y: c.y + dy / dist * room });
+      return false;
+    });
+    const { angle: off, fright } = awayFrom(npc, SHOAL.shy), k = fright * fright * (3 - 2 * fright);
+    const to = angleTo(npc, goal), speed = min(150, 14 + distanceBetween(npc, goal) * 2.2) * (1 - k);
+    glide(npc, cos(to) * speed + cos(off) * SHOAL.flight * k, sin(to) * speed + sin(off) * SHOAL.flight * k, 0.1 + 0.18 * k, SHOAL.gains);
   }
 
   // Large and slow. It swims in beats
