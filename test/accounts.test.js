@@ -161,3 +161,15 @@ test('logging out also stops the other windows of this browser, but not those el
   assert.ok(away.isOpen);
   await away.close();
 });
+
+test('the highest level stays in the numbers of an account whose colony died', async () => {
+  await server.stop();
+  server = await startServer({ env: { CHEATS: 'on' } });
+  const browser = await member('Climber'), window = await browser.play();
+  window.say('colonySync', { level: 12, xp: 3, picks: 2, tech: ['nucleus'], mutations: {}, found: [] });
+  window.say('playerDied');
+  assert.equal((await window.ask('colonyLoad')).colony, null);
+  await window.close();
+  const mine = await (await browser.fetch('/api/auth/export')).json();
+  assert.deepEqual([mine.level, mine.numbers.level], [1, 12]);
+});

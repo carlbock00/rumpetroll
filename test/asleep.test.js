@@ -127,3 +127,50 @@ test('joined cells of a sleeping colony stay one body, whoever bumps into it or 
   isWhole('struck');
   await guest.close();
 });
+
+const TREE = { level: 1, xp: 0, picks: 0, tech: ['nucleus', 'adhesion'], mutations: { bigger: 1 }, found: ['place:arch'] };
+
+test('what a colony has researched dies with its last creature, not before', async () => {
+  const browser = server.browser();
+  await browser.ask('session');
+  let window = await browser.play();
+  const first = window.me.creatures[0].id;
+  window.say('report', { ids: [first, 'second'], c: [{ id: first, x: 0, y: FAR + 120000 }, { id: 'second', type: 'tadpole', x: 60, y: FAR + 120000 }] });
+  window.say('colonySync', TREE);
+  window.say('creatureDied', { creatureId: first });
+  assert.deepEqual((await window.ask('colonyLoad')).colony.tech, TREE.tech);
+  window.say('creatureDied', { creatureId: 'second' });
+  window.say('playerDied');
+  window.say('colonySync', TREE); // Too late
+  assert.equal((await window.ask('colonyLoad')).colony, null);
+  await window.close();
+  await server.restart();
+  window = await browser.play();
+  assert.equal(window.me.isNew, true);
+  assert.equal((await window.ask('colonyLoad')).colony, null);
+  await window.close();
+});
+
+test('it dies with them too when they are killed asleep', async () => {
+  const browser = server.browser(), y = FAR + 150000;
+  await browser.ask('session');
+  let window = await browser.play();
+  const name = window.me.you.name;
+  window.put(0, y, { health: 40, food: 3 });
+  window.say('colonySync', TREE);
+  await sleep(100);
+  await window.close();
+  window = await browser.play();
+  assert.deepEqual((await window.ask('colonyLoad')).colony.tech, TREE.tech); // Only slept
+  await window.close();
+
+  const raider = await server.browser().play();
+  raider.put(60, y);
+  const victim = await until(() => raider.sees(c => c.isIdlePlayer && c.ownerName === name), 'the sleeper');
+  for (let i = 0; i < 3; i++) raider.say('attackNPC', { npcId: victim.id, damage: 30, attackerId: raider.me.creatures[0].id, attackerX: 60, attackerY: y });
+  await raider.next('idlePlayerDied', d => d.id === victim.id);
+  window = await browser.play();
+  assert.equal(window.me.died, true);
+  assert.equal((await window.ask('colonyLoad')).colony, null);
+  await Promise.all([window, raider].map(w => w.close()));
+});

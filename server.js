@@ -1034,6 +1034,7 @@ const people = createPeople({
   levelOf: (player) => expansion.levelOf(player.name),
   xpOf: (name) => { const c = expansion.colonyOf(name); return c ? c.xp + c.level - 1 : 0; },
   renamed(from, to) { expansion.rename(from, to); colonies.rename(from, to); },
+  colonyLost(name) { expansion.forget(name); }, // Its research, level and discoveries die with it
   forgotten(name) { expansion.forget(name); colonies.forget(name); },
   get sight() { return sight; }
 });

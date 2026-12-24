@@ -191,11 +191,20 @@ module.exports = function createPeople(ctx) {
     const name = npc.ownerName, left = sleepersOf(name);
     if (left.length) return keep(name, asCreatures(left), npc.asleepSince || Date.now());
     const user = accounts.byName(name);
-    if (user) stats.add(user.id, { deaths: 1 });
+    if (user) stats.add(user.id, { deaths: 1 }, { level: ctx.levelOf({ name }) });
+    ctx.colonyLost(name);
     if (windows.has(name)) {
       saves.drop('colony', name);
       tell(name, 'diedWhileInactive');
     } else saves.put('colony', name, { died: true });
+  }
+
+  // The last creature of somebody who is playing was killed. The highest level stays in the account's numbers
+  function lastOneDied(player) {
+    count(player, true);
+    player.isDead = true;
+    saves.drop('colony', player.name);
+    ctx.colonyLost(player.name);
   }
 
   // After a start: whoever was here lately lies in the sea again
@@ -391,5 +400,5 @@ module.exports = function createPeople(ctx) {
     ctx.forgotten(name);
   }
 
-  return { arrive, register, restore, close, identify, newGuestNumber, mayCheat, isFree, about, playerOf, socketsOf, tell, sleepersOf, sleeperDied, tally, rename, dismiss, forget, isHere: (name) => windows.has(name) && !!playerOf(name) };
+  return { arrive, register, restore, close, identify, newGuestNumber, mayCheat, isFree, about, playerOf, socketsOf, tell, sleepersOf, sleeperDied, lastOneDied, tally, rename, dismiss, forget, isHere: (name) => windows.has(name) && !!playerOf(name) };
 };

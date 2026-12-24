@@ -470,7 +470,7 @@ module.exports = function createExpansion(ctx) {
       const player = ctx.players()[socket.id];
       const username = ctx.usernameOf(socket.id);
       const colony = cleanColony(data);
-      if (!player || !colony || !username) return;
+      if (!player || player.isDead || !colony || !username) return;
       if (colony.level === 1 && !colony.xp && !colony.tech.length && !colonyOf(username)) return; // Nothing yet
       if (!ctx.mayCheat(socket)) keepHonest(username, colony);
       colonies[username] = colony;

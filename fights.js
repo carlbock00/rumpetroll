@@ -4,7 +4,6 @@
 const Creature = require('./creature');
 const Structures = require('./public/structures');
 const Strikes = require('./public/strikes');
-const { saves } = require('./db');
 
 const HARDEST = 3.15;     // The most one blow can be, times its normal damage (lucky, at full speed, in a pack)
 const BLOW_TIME = 700;    // In this time a creature deals STEADY times its normal damage at most,
@@ -167,8 +166,7 @@ module.exports = function createFights(ctx) {
     socket.on('playerDied', () => {
       const player = mine();
       if (!player) return;
-      player.isDead = true;
-      saves.drop('colony', player.name);
+      people.lastOneDied(player);
       for (const npc of Object.values(npcs)) {
         if (npc.provokedBy === socket.id) { npc.provoked = false; npc.provokedBy = null; }
         if (npc.attackTarget === socket.id) npc.attackTarget = null;

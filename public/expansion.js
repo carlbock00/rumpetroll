@@ -554,17 +554,8 @@ function applyColonyTech(tad) {
   if (tad.type === 'cell' && tad.hasCellTail && !tad.cellTail) tad.cellTail = []; // Filled in by updateCellTail
 }
 
-// When a run is over (showDeath).
-// The colony remembers its tree. Lost are the creatures, what they carried and
-// the progress towards the next level
-function resetColony() {
-  colony.xp = 0;
-  if (colonyLoadedFor && !isSecondaryWindow) socket.emit('colonySync', colony); // Never before the saved one is here
-  colonyDirty = false;
-  renderColonyHud();
-}
-
-// Somebody else is going to play in this window
+// The last creature died, and all research, levels and discoveries with it (the server drops them
+// too), or somebody else is going to play in this window
 function forgetColony() {
   colony = newColony();
   colonyLoadedFor = null;

@@ -405,12 +405,13 @@ function updateStatsDisplay() {
   renderCreatureList();
 }
 
-// The run is over: every creature is gone. The colony keeps its tree
+// The run is over: every creature is gone, and what the colony has learned
 function showDeath(title = 'You Died', text = '') {
   isDead = true;
   myTadpoles = [];
   selectedTadpoles.clear();
-  resetColony();
+  forgetColony();
+  renderColonyHud();
   document.getElementById('deathTitle').textContent = title;
   document.getElementById('deathText').textContent = text;
   deathScreen.classList.remove('hidden');
