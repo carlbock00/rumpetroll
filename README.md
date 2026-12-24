@@ -91,6 +91,7 @@ A browser is only told about what its creatures could see, and only what it can'
 
 | Browser (`public/`) | |
 | --- | --- |
+| `loading.js` | The egg that covers the game until everything is there. Loaded first |
 | `net.js`, `login.js` | The line to the server and its clock; logging in |
 | `ranks.js` | The window with the ranks, and with each colony in them |
 | `game.js` | The game loop, input and menus |

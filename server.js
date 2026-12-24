@@ -1126,7 +1126,11 @@ io.on('connection', (socket) => {
 
 // ---------- Pages ----------
 app.use('/api', express.json({ limit: '20kb' }), sessions, require('./auth')({ people, levelOf: expansion.levelOf }));
-app.use(require('./pages')({ ranks, sessions }));
+app.use(require('./pages')({ ranks, sessions, version }));
+app.use((req, res, next) => { // Asked for by version, a file never changes
+  if (config.online && req.query.v === version) res.set('Cache-Control', 'public, max-age=31536000, immutable');
+  next();
+});
 app.use(express.static(publicDir, { index: false }));
 app.use((req, res) => (req.path.startsWith('/api/') ? res.status(404).json({ success: false, error: 'Not found' }) : res.status(404).sendPage('notFound')));
 app.use((error, req, res, next) => {

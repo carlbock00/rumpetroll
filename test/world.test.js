@@ -146,6 +146,21 @@ test('online, nobody gets across the sea in one leap', async () => {
   }
 });
 
+test('browsers keep the files of a version, and never an old page', async () => {
+  const live = await startServer({ env: { NODE_ENV: 'production' } });
+  try {
+    const page = await fetch(live.url), html = await page.text(), script = /src="(game\.js\?v=\w+)"/.exec(html)?.[1];
+    assert.match(page.headers.get('cache-control'), /no-cache/);
+    assert.ok(script && /href="style\.css\?v=/.test(html) && /src="loading\.js\?v=/.test(html));
+    const kept = async (what) => /immutable/.test((await fetch(`${live.url}/${what}`)).headers.get('cache-control'));
+    assert.ok(await kept(script));
+    assert.ok(!await kept('game.js'));
+    assert.ok(!await kept('game.js?v=old'));
+  } finally {
+    await live.stop();
+  }
+});
+
 test('a swarm hunts and bites without being provoked', async () => {
   const wild = await startServer({ env: { CHEATS: 'on' } });
   try {

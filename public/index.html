@@ -19,6 +19,20 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- Covers the game until the sea is there (loading.js) -->
+  <div id="loading" class="loading" role="status">
+    <div class="egg" aria-hidden="true">
+      <i class="speck"></i><i class="speck"></i><i class="speck"></i>
+      <div class="swim"><div class="tail"></div><div class="head"></div></div>
+    </div>
+    <div class="loading-words">
+      <strong>Rumpetroll</strong>
+      <p id="loadingText">Filling the sea</p>
+      <div class="beads" aria-hidden="true"><i class="full"></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+  </div>
+  <script src="loading.js"></script>
+
   <canvas id="gameCanvas"></canvas>
   <div id="notice" class="notice hidden" role="status"></div>
 

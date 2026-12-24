@@ -448,20 +448,30 @@ void main() {
 }`;
 
   let gl = null, board = null, program = null, at = {}, textures = {}, quality = 0;
-  const api = { on: false, life: 0, LEAN, SHARED, MAX_FALLS, draw, init, resize, get quality() { return QUALITY[quality]; }, get board() { return board; } };
+  let starting = null; // Programs the graphics card is still working on: { maker, picture }
+  // isReady: all there is to see at the start can be drawn, or nothing ever will be
+  const api = { get isReady() { return !starting && (!api.on || !Minerals.isBusy()); }, on: false, life: 0, LEAN, SHARED, MAX_FALLS, prepare, draw, init, resize, get quality() { return QUALITY[quality]; }, get board() { return board; } };
 
+  // The graphics card builds them in the background. Asking how it went would make everything wait
   function build(fragment) {
     const p = gl.createProgram();
-    for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, fragment]]) {
+    p.parts = [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, fragment]].map(([type, source]) => {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, source);
       gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) || 'shader');
       gl.attachShader(p, shader);
-    }
+      return shader;
+    });
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'program');
     return p;
+  }
+  function isBuilt(p) {
+    const sooner = gl.getExtension('KHR_parallel_shader_compile');
+    return !sooner || gl.getProgramParameter(p, sooner.COMPLETION_STATUS_KHR);
+  }
+  function check(p) {
+    if (gl.getProgramParameter(p, gl.LINK_STATUS)) return p;
+    throw new Error(gl.getProgramInfoLog(p) || p.parts.map(s => gl.getShaderInfoLog(s)).join(' ') || 'program');
   }
 
   // Where a program takes in what all of them share, and handing it over each frame
@@ -512,9 +522,20 @@ void main() {
   // Whatever was given to the graphics card before is gone. `life` tells the others so
   function setUp() {
     api.life++;
+    api.on = false;
+    starting = null;
+    board.style.display = 'none';
+    gl = board.getContext('webgl2', { alpha: false, antialias: false, depth: true, powerPreference: 'high-performance' });
+    if (!gl || gl.isContextLost()) return;
+    starting = { maker: build(NOISE), picture: build(PICTURE) };
+    Minerals.setUp(gl);
+  }
+  // Once the programs are there. Asked for with every picture
+  function finish() {
+    if (!isBuilt(starting.maker) || !isBuilt(starting.picture)) return;
+    const { maker, picture } = starting;
+    starting = null;
     try {
-      gl = board.getContext('webgl2', { alpha: false, antialias: false, depth: true, powerPreference: 'high-performance' });
-      if (!gl || gl.isContextLost()) return;
       const corners = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, corners);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -522,7 +543,8 @@ void main() {
       gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
       // The noise is drawn by the graphics card itself
-      const maker = build(NOISE), frame = gl.createFramebuffer();
+      const frame = gl.createFramebuffer();
+      check(maker);
       gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
       gl.useProgram(maker);
       gl.viewport(0, 0, 512, 512);
@@ -542,10 +564,9 @@ void main() {
       pieces.clear();
       tiles.fill(null);
 
-      program = build(PICTURE);
+      program = check(picture);
       at = socketsOf(program);
       for (const name of ['uFalls', 'uFalling', 'uGiant', 'uGait', 'uGlow']) at[name] = gl.getUniformLocation(program, name);
-      Minerals.setUp(gl);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       api.on = true;
       resize();
@@ -670,7 +691,7 @@ void main() {
   function mindSpeed(now) {
     const took = now - lastAt;
     lastAt = now;
-    if (took > 250 || document.hidden) return; // Was away
+    if (took > 250 || document.hidden || !Loading.isOver) return; // Was away, or everything is still getting ready
     frameCount++;
     if (took > 24) slowFrames++;
     if (frameCount < 90) return;
@@ -689,7 +710,13 @@ void main() {
     frameCount = slowFrames = 0;
   }
 
+  // Takes in what the graphics card has got ready
+  function prepare() {
+    if (starting) finish();
+    if (api.on) Minerals.prepare();
+  }
   function draw() {
+    prepare();
     if (!api.on) return false;
     const now = performance.now(), t = now / 1000;
     mindSpeed(now);

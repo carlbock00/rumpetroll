@@ -50,7 +50,7 @@ const form = ({ action, button, done, ask, danger }, ...fields) => html`
         <button class="${danger ? 'danger' : ''}">${button}</button>
       </form>`;
 
-module.exports = function createPages({ ranks, sessions }) {
+module.exports = function createPages({ ranks, sessions, version }) {
   const router = express.Router();
   const send = (res, options, body) => res.type('html').send(String(page({ user: res.locals.user, ...options }, body)));
 
@@ -61,6 +61,8 @@ module.exports = function createPages({ ranks, sessions }) {
     const { mtimeMs } = fs.statSync(gameFile);
     if (mtimeMs === changedAt) return game;
     game = fs.readFileSync(gameFile, 'utf8').replaceAll('Rumpetroll', () => String(html`${config.siteName}`)).replaceAll('SITE_URL', config.siteUrl);
+    // Online, browsers keep its files until there is a new version (see server.js)
+    if (config.online) game = game.replace(/(src|href)="([\w-]+\.(?:js|css))"/g, `$1="$2?v=${version}"`);
     changedAt = mtimeMs;
     return game;
   };

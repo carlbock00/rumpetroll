@@ -17,9 +17,9 @@ async function askServer(path, body) {
 
 // Also makes a guest known to the server, so that a reload finds the same colony
 async function checkSession() {
-  for (;;) {
+  for (let asked = Loading.session; ; asked = null) {
     try {
-      const { user, name } = await askServer('session');
+      const { user, name } = await (asked || askServer('session'));
       currentUser = user;
       me.name = name;
       return showWho();

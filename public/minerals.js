@@ -895,7 +895,8 @@ void main() {
   const SOCKETS = ['uBox', 'uAxis', 'uThing', 'uHow', 'uStand', 'uPart', 'uMore', 'uParts', 'uTone', 'uTone2', 'uGlow', 'uStain', 'uCut', 'uFace'];
   // Scenery brings shapes of its own, made of the same parts (see scenery.js). They can wait
   const LEARNT = {}, learn = (shapes) => Object.assign(LEARNT, shapes);
-  const api = { on: false, setUp, draw, draws, tones, programs, learn, use, box, DEPTH, EYE, MAX_PARTS, FOLLOW };
+  const isBusy = () => waiting.length > 0;
+  const api = { on: false, setUp, isBusy, prepare, draw, draws, tones, programs, learn, use, box, DEPTH, EYE, MAX_PARTS, FOLLOW };
 
   // The browser translates them in the background; until one is ready its things are drawn flat
   function setUp(context) {
@@ -925,17 +926,24 @@ void main() {
     return { name, p, parts };
   }
 
+  // Takes in one that is ready. Returns false if there is none
   function finishOne() {
     const i = waiting.findIndex(w => !sooner || gl.getProgramParameter(w.p, sooner.COMPLETION_STATUS_KHR));
-    if (i < 0) return;
+    if (i < 0) return false;
     const [{ name, p, parts }] = waiting.splice(i, 1);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
       console.warn(`No ${name} in the sea:`, gl.getProgramInfoLog(p), ...parts.map(s => gl.getShaderInfoLog(s)));
-      return;
+      return true;
     }
     const at = Sea.socketsOf(p);
     for (const socket of SOCKETS) at[socket] = gl.getUniformLocation(p, socket);
     programs[name] = { p, at, frame: -1 };
+    return true;
+  }
+
+  // Not too many in one picture
+  function prepare() {
+    for (const from = performance.now(); waiting.length && performance.now() - from < 8 && finishOne(););
   }
 
   // Is this kind of thing drawn here, or does it need its flat version?
@@ -1076,7 +1084,6 @@ void main() {
 
   function draw(t) {
     if (!api.on) return;
-    if (waiting.length) finishOne();
     if (!programs.shadow || !programs.halo) return;
     frame++;
     const passed = Math.min(0.1, t - lastAt);

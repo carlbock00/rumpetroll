@@ -3174,10 +3174,12 @@ function gameLoop() {
 
   if (!isDrawn) for (let i = 0; i < 30; i++) ctx.restore(); // The last picture broke off halfway
   isDrawn = false;
-  render();
+  if (Loading.isBlind) Sea.prepare();
+  else render();
   isDrawn = true;
   updateStatsDisplay();
-  Tips.update();
+  if (Loading.isOver) Tips.update();
+  else Loading.look();
 }
 
 initExpansion();
