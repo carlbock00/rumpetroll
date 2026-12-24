@@ -15,14 +15,30 @@ const constant = (text, name) => {
 test('what upgrades and types of creatures are worth', () => {
   const game = source('public/game.js'), { tables: t, TYPES } = Creature;
   const same = (value, name) => assert.deepEqual(value, constant(game, name), name);
-  same(t.HEALTH, 'HEALTH_BONUSES'); same(t.STRENGTH, 'STRENGTH_BONUSES'); same(t.CAPACITY, 'FOOD_CAPACITY_BONUSES');
+  same(t.HEALTH, 'HEALTH_BONUSES'); same(t.STRENGTH, 'STRENGTH_BONUSES'); same(t.CAPACITY, 'CAPACITY_BONUSES');
   same(t.CELL_HEALTH, 'CELL_HEALTH_BONUSES'); same(t.CELL_STRENGTH, 'CELL_STRENGTH_BONUSES'); same(t.CELL_CAPACITY, 'CELL_CAPACITY_BONUSES'); same(t.CELL_SPEED, 'CELL_SPEED_BONUSES');
   same(TYPES.tadpole.health, 'MAX_HEALTH'); same(TYPES.cell.health, 'CELL_MAX_HEALTH'); same(TYPES.bacteria.health, 'BACTERIA_MAX_HEALTH');
   same(TYPES.tadpole.radius, 'TADPOLE_RADIUS'); same(TYPES.cell.radius, 'CELL_RADIUS'); same(TYPES.bacteria.radius, 'BACTERIA_RADIUS');
-  same(Creature.mostFood({ type: 'tadpole' }), 'TADPOLE_BASE_FOOD_CAPACITY'); same(Creature.mostFood({ type: 'cell' }), 'CELL_FOOD_CAPACITY'); same(Creature.mostFood({ type: 'bacteria' }), 'BACTERIA_FOOD_CAPACITY');
+  same(Object.fromEntries(Object.entries(TYPES).map(([type, { room }]) => [type, room])), 'ROOM');
   same(Creature.damage({ type: 'tadpole' }), 'ATTACK_DAMAGE');
-  const holds = constant(source('public/items.js'), 'ITEM_CAPACITY');
-  for (const type in TYPES) assert.equal(TYPES[type].items, holds[type], type);
+});
+
+// Plankton and items share one room, so a price is only fair if all of it fits in at once
+test('whatever there is to buy, a creature can hold the price', () => {
+  const game = source('public/game.js'), expansion = source('public/expansion.js'), { tables: t, TYPES } = Creature, Structures = require('../public/structures');
+  const abilities = constant(expansion, 'CREATURE_ABILITIES'), bonuses = { HEALTH: t.HEALTH, STRENGTH: t.STRENGTH };
+  const tracks = new Function('HEALTH_BONUSES', 'STRENGTH_BONUSES', 'CAPACITY_BONUSES', 'CELL_HEALTH_BONUSES', 'CELL_STRENGTH_BONUSES', 'CELL_CAPACITY_BONUSES', 'CELL_SPEED_BONUSES',
+    `${/function creatureTracks\(tad\) \{[\s\S]*?\n\}/.exec(expansion)[0]}; return creatureTracks`)(bonuses.HEALTH, bonuses.STRENGTH, t.CAPACITY, t.CELL_HEALTH, t.CELL_STRENGTH, t.CELL_CAPACITY, t.CELL_SPEED);
+  const sum = (price) => Object.values(price).reduce((a, b) => a + b, 0), most = { tadpole: TYPES.tadpole.room + t.CAPACITY.at(-1), cell: TYPES.cell.room + t.CELL_CAPACITY.at(-1), bacteria: TYPES.bacteria.room };
+  for (const type in TYPES) {
+    const prices = [...abilities[type].map(a => [a.name, a.cost]), ...tracks({ type }).flatMap(track => track.costs.map((cost, i) => [`${track.name} ${i + 1}`, cost]))];
+    if (type === 'cell') prices.push(['Splitting', { plankton: constant(game, 'SPLIT_COST'), nucleotide: 1 }], ...Object.values(Structures.JOBS).map(job => [job.name, job.cost]));
+    if (type === 'tadpole') prices.push(['Mitosis', { plankton: constant(game, 'MITOSIS_COST'), nucleotide: 1 }]);
+    for (const [name, price] of prices) assert.ok(sum(price) <= most[type], `${type}: ${name} takes ${sum(price)}, and it holds ${most[type]}`);
+    // Storage itself, and the first step of everything, without any Storage upgrade
+    for (const [name, price] of prices) if (/ 1$/.test(name)) assert.ok(sum(price) <= TYPES[type].room, `${type}: ${name}`);
+    for (const a of abilities[type]) if (!a.needs && !a.needsAny) assert.ok(sum(a.cost) <= TYPES[type].room, `${type}: ${a.name}`);
+  }
 });
 
 test('how much XP a level takes', () => {

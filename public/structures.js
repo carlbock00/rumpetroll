@@ -7,7 +7,7 @@
   // speed: share of a plain cell's speed. health: times a plain cell's.
   // takes/makes: per round of `time` ms. solid: wild creatures can't swim through it.
   const JOBS = {
-    storage: { name: 'Vacuole', icon: '🫙', effect: 'Stores 150 plankton, 24 other items and 60 ATP for its body', tech: 'differentiation', cost: { plankton: 10, lipid: 1 }, speed: 0.35, health: 2 },
+    storage: { name: 'Vacuole', icon: '🫙', effect: 'Stores 150 plankton and items, and 60 ATP, for its body', tech: 'differentiation', cost: { plankton: 10, lipid: 1 }, speed: 0.35, health: 2 },
     wall: { name: 'Cell wall', icon: '🧱', effect: '3× health, and nothing wild swims through it. Barely moves', tech: 'differentiation', cost: { plankton: 6 }, speed: 0.1, health: 3, solid: true },
     spikes: { name: 'Spine cell', icon: '🌵', effect: 'A wall that hurts whatever touches it', tech: 'spines', cost: { plankton: 10, silica: 1 }, speed: 0.1, health: 2.5, solid: true },
     power: { name: 'Powerhouse', icon: '⚡', effect: 'Burns 2 plankton into 1 ATP every 30 s', tech: 'powerhouse', cost: { plankton: 12, pyrite: 1 }, speed: 0.3, health: 1.2, takes: { plankton: 2 }, makes: { atp: 1 }, time: 30000 },
@@ -15,7 +15,8 @@
     gland: { name: 'Toxin gland', icon: '🧪', effect: 'Shoots enemies nearby, 1 ATP a shot', tech: 'toxinGland', cost: { plankton: 15, sulfur: 1 }, speed: 0.3, health: 1.4 }
   };
   const JOB_ORDER = ['storage', 'wall', 'spikes', 'power', 'ribo', 'gland'];
-  const STORAGE = { plankton: 150, items: 24, atp: 60 };
+  const STORAGE = { room: 150, atp: 60 }; // room: for plankton and items alike, as in every creature
+  const KEPT_FREE = 10;                   // Room a body's plankton leaves in there for what else it makes
   const ATP_HELD = { power: 3, ribo: 6, gland: 8, storage: STORAGE.atp };
   const GLAND_RANGE = 330, GLAND_DAMAGE = 15, GLAND_COOLDOWN = 1200;
   const SPIKE_DAMAGE = 8;        // A second, to whatever touches a spine cell
@@ -58,8 +59,7 @@
   function storageRoom(c, kind) {
     if (c.job !== 'storage') return 0;
     if (kind === 'atp') return STORAGE.atp - (c.atp || 0);
-    if (kind === 'plankton') return STORAGE.plankton - planktonIn(c);
-    return STORAGE.items - itemsIn(c);
+    return Math.max(0, STORAGE.room - planktonIn(c) - itemsIn(c) - (kind === 'plankton' ? KEPT_FREE : 0));
   }
 
   // One second of a body's work: its jobs work, and what they make goes round.

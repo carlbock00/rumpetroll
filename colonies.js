@@ -17,7 +17,6 @@ const RAID_MIN_JOBS = 4;                // Not worth raiding below this
 const RAIDER_BITE = 10, RAIDER_SPEED = 0.85;
 const AWAY_LIMIT = 8 * 3600000;         // Most time caught up on after the server slept
 const FARM_PER_SECOND = 0.03;           // A farming bacterium's food, as in the browser
-const BACTERIA_HOLDS = 30;
 const WORN_OUT = 45000;                 // So long raiders keep at a shield that holds
 const ROUNDS = 15;                      // Of bites in a raid that nobody sees
 const DEFENDER_BITES = 0.5;             // In each of them: strikes of a creature that fights back
@@ -86,17 +85,16 @@ module.exports = function createColonies(ctx) {
 
   // ---------- Work while away ----------
   function farm(c) {
-    if (c.type !== 'bacteria' || !c.isFarming || (c.food || 0) >= BACTERIA_HOLDS) return;
+    if (c.type !== 'bacteria' || !c.isFarming || (c.food || 0) >= Creature.roomForFood(c)) return;
     const perks = c.perks || [];
     const rate = FARM_PER_SECOND * ctx.farmRate(c.x, c.y) * (perks.includes('chloro') ? 3 : 1) * (perks.includes('thylakoid') ? 2 : 1);
-    c.food = Math.min(BACTERIA_HOLDS, (c.food || 0) + rate);
+    c.food = Math.min(Creature.roomForFood(c), (c.food || 0) + rate);
   }
   function workAway(owner, cells, now = Date.now()) {
     night.step(owner, cells, now, 1);
     const away = awayOf(owner);
     for (const c of cells) farm(c);
     for (const group of bodies(cells)) Structures.shareStep(group, away.made, (c) => Biomes.valueAt('atp', c.x, c.y));
-    for (const c of cells) if (c.job === 'storage') c.food = Math.min(c.food || 0, Structures.STORAGE.plankton);
   }
 
   function welcomeBack(owner) {

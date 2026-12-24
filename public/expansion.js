@@ -144,7 +144,7 @@ function creatureTracks(tad) {
   if (tad.type === 'tadpole') return [
     { field: 'healthLevel', icon: '❤️', name: 'Health', max: HEALTH_BONUSES.length, costs: [{ plankton: 4 }, { plankton: 6 }, { plankton: 9, lime: 1 }, { plankton: 13, lime: 1 }, { plankton: 18, lime: 2 }] },
     { field: 'strengthLevel', icon: '⚡', name: 'Damage', max: STRENGTH_BONUSES.length, costs: [{ plankton: 4 }, { plankton: 6 }, { plankton: 9, pyrite: 1 }, { plankton: 13, pyrite: 1 }, { plankton: 18, pyrite: 2 }] },
-    { field: 'capacityLevel', icon: '🥚', name: 'Storage', max: FOOD_CAPACITY_BONUSES.length, costs: [{ plankton: 3 }, { plankton: 5 }, { plankton: 8 }] }
+    { field: 'capacityLevel', icon: '🥚', name: 'Storage', max: CAPACITY_BONUSES.length, costs: [{ plankton: 3 }, { plankton: 5 }, { plankton: 8 }] }
   ];
   if (tad.type === 'cell') return [
     { field: 'cellHealthLevel', icon: '❤️', name: 'Health', max: CELL_HEALTH_BONUSES.length, costs: [{ plankton: 8 }, { plankton: 12, lipid: 1 }, { plankton: 18, lipid: 2, flavin: 1 }] },
@@ -160,14 +160,14 @@ function trackGain(tad, track) {
   const measure = {
     Health: () => maxHealthOf(tad),
     Damage: () => attackDamageOf(tad),
-    Storage: () => getFoodCapacity(tad),
+    Storage: () => storageOf(tad),
     Speed: () => (tad.cellSpeedLevel ? CELL_SPEED_BONUSES[tad.cellSpeedLevel - 1] : 0) * 100
   }[track.name];
   const before = measure();
   tad[track.field] = (tad[track.field] || 0) + 1;
   const after = measure();
   tad[track.field] -= 1;
-  const unit = { Health: 'health', Damage: 'damage', Storage: 'max plankton', Speed: '% speed' }[track.name];
+  const unit = { Health: 'health', Damage: 'damage', Storage: 'storage', Speed: '% speed' }[track.name];
   return `+${Math.round(after - before)}${unit.startsWith('%') ? '' : ' '}${unit}`;
 }
 
@@ -200,7 +200,8 @@ function renderCreatureUpgrades(tad) {
 
   const add = (parent, className, html = '') => parent.appendChild(Object.assign(document.createElement('div'), { className, innerHTML: html }));
   const job = Structures.jobOf(tad)?.name || fighterTrack(tad);
-  add(box, 'creature-head', `<strong>${titleOf(tad)}</strong><span data-item="plankton"><img class="cost-icon" src="${itemIcon('plankton')}" alt="">Plankton ${heldOf(tad, 'plankton')}/${getFoodCapacity(tad)}</span>`);
+  add(box, 'creature-head', `<strong>${titleOf(tad)}</strong><span class="purse">${Object.entries(carriedBy(tad)).filter(([kind, n]) => n > 0 || kind === 'plankton')
+    .map(([kind, n]) => `<span data-item="${kind}"><img class="cost-icon" src="${itemIcon(kind)}" alt="${Landmarks.ITEMS[kind].name}">${n}</span>`).join('')}<small>${storedIn(tad)}/${storageOf(tad)}</small></span>`);
 
   const levels = add(box, 'creature-levels');
   for (const track of tracks) if (track.name !== 'Storage' || tad.job !== 'storage') levels.append(levelRow(tad, track)); // A vacuole holds as much as it can
@@ -688,6 +689,7 @@ function updateExpansion() {
           .sort((a, b) => distanceBetween(a, tad) - distanceBetween(b, tad))[0];
         if (taker) {
           changeItem(taker, 'nucleotide', 1);
+          makeRoom(taker, 1);
           tad.nitroAt = now + NITRO_INTERVAL;
           spawnDamageText(taker.x, taker.y, 0, '+1 Nucleotide');
         }
@@ -874,7 +876,7 @@ function renderColonyHud() {
   document.getElementById('colonyXpFill').style.width = `${(colony.xp / xpNeeded(colony.level)) * 100}%`;
 
   const treeButton = document.getElementById('openTreeBtn');
-  treeButton.textContent = colony.picks > 0 ? `Colony tree (T): ${colony.picks} DNA` : 'Colony tree (T)';
+  treeButton.innerHTML = `Colony tree<span class="key"> (T)</span>${colony.picks > 0 ? `: ${colony.picks} DNA` : ''}`;
   treeButton.classList.toggle('ready', Object.values(COLONY_TREE).some(n => nodeState(n) === 'ready'));
   if (!upgradeMenu.classList.contains('hidden')) updateUpgradeMenu();
   else { // Their buttons light up when there is something to do
@@ -985,7 +987,7 @@ function renderColonyTree() {
 const techNeed = (id) => ({ text: `${COLONY_TREE[id].name} tech`, met: hasTech(id), tech: id });
 const planktonNeed = (tad, n) => ({
   text: `Plankton ${Math.min(heldOf(tad, 'plankton'), n)}/${n}`, met: hasItems(tad, { plankton: n }),
-  hint: getFoodCapacity(tad) < n ? `this ${tad.type} holds ${getFoodCapacity(tad)}: upgrade its Storage first (U)` : null
+  hint: storageOf(tad) < n ? `this ${tad.type} holds ${storageOf(tad)}: upgrade its Storage first (U)` : getFoodCapacity(tad) < n ? 'its items take up the room: drop some, or upgrade its Storage' : null
 });
 const nucleotideNeed = (count) => ({ text: `Nucleotide ${Math.min(count, 1)}/1`, met: count >= 1 || freeItems, hint: 'dropped by cells you kill' });
 

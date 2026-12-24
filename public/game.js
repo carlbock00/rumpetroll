@@ -13,15 +13,25 @@ const supportBtn = document.getElementById('supportBtn');
 const hibernateBtn = document.getElementById('hibernateBtn');
 const farmBtn = document.getElementById('farmBtn');
 const restartBtn = document.getElementById('restartBtn');
-// Name, health and strength of the selected creature, top right: see showVital
-document.getElementById('statsDisplay').innerHTML = `<div id="typeStat" class="creature-name"></div>${[
-  ['health', 'Health', 'M12 20.8S3.2 15.6 3.2 9.2c0-3 2.2-5 4.7-5 1.8 0 3.3 1 4.1 2.6.8-1.6 2.3-2.6 4.1-2.6 2.5 0 4.7 2 4.7 5 0 6.4-8.8 11.6-8.8 11.6Z'],
-  ['strength', 'Strength', 'M13.9 2.2 4.8 13.6a.7.7 0 0 0 .55 1.13h5.1l-1.2 6.6c-.13.7.76 1.1 1.2.55l9-11.5a.7.7 0 0 0-.55-1.13h-4.9l1.1-6.5c.12-.7-.76-1.1-1.2-.55Z']
-].map(([name, title, sign]) => `<div id="${name}Bar" class="vital" title="${title}">
-    <svg viewBox="0 0 24 24"><path d="${sign}"/></svg>
-    <div><i class="lost"></i><i class="fluid"></i></div>
-    <b id="${name}Stat">0</b>
-  </div>`).join('')}`;
+// The selected creature, top right: its name, a tube of health, a row of spines for its strength
+// (see showVital), and a string of roe with a bead for each thing it has room for (see showStorage)
+const SPINES = 14;
+document.getElementById('statsDisplay').innerHTML = `<div id="typeStat" class="creature-name"></div>
+  <div id="healthBar" class="vital" title="Health">
+    <svg viewBox="0 0 24 24"><path d="M12 20.8S3.2 15.6 3.2 9.2c0-3 2.2-5 4.7-5 1.8 0 3.3 1 4.1 2.6.8-1.6 2.3-2.6 4.1-2.6 2.5 0 4.7 2 4.7 5 0 6.4-8.8 11.6-8.8 11.6Z"/></svg>
+    <div class="tube"><i class="lost"></i><i class="fluid"></i></div>
+    <b>0</b>
+  </div>
+  <div id="strengthBar" class="vital" title="Strength">
+    <svg viewBox="0 0 24 24"><path class="burr" d="M13.0 0.4L14.3 4.0L19.1 2.8L18.3 6.6L22.9 8.1L20.2 10.8L23.3 14.7L19.5 15.4L20.0 20.4L16.5 19.0L14.3 23.4L12.0 20.3L7.7 22.8L7.5 19.0L2.6 18.8L4.5 15.4L0.4 12.6L3.8 10.8L1.9 6.3L5.7 6.6L6.6 1.7L9.7 4.0Z"/><path d="M13.3 5.9 7.5 13.1a.45.45 0 0 0 .35.73h3.25l-.77 4.2c-.08.45.49.7.77.35l5.75-7.3a.45.45 0 0 0-.35-.72h-3.12l.7-4.1c.08-.45-.49-.71-.78-.36Z"/></svg>
+    <div class="spines">${Array.from({ length: SPINES }, (_, i) => `<i style="--i: ${i}"></i>`).join('')}</div>
+    <b>0</b>
+  </div>
+  <div id="storageBar" class="vital">
+    <div class="pouch" data-item="plankton"><img src="${itemIcon('plankton')}" alt="Plankton" draggable="false"><button class="inv-drop" tabindex="-1" aria-label="Drop one Plankton">×</button></div>
+    <svg class="roe"></svg>
+    <b><span></span><small></small></b>
+  </div>`;
 const typeStat = document.getElementById('typeStat');
 const creatureList = document.getElementById('creatureList');
 const upgradeMenu = document.getElementById('upgradeMenu');
@@ -296,11 +306,10 @@ let exploredRegions = new Set(); // Set of "x,y" region keys
 const HEALTH_BONUSES = [25, 55, 95, 145, 200]; // +25, +30, +40, +50, +55
 const STRENGTH_BONUSES = [8, 18, 32, 50, 75];  // +8, +10, +14, +18, +25
 
-// Food capacity
-const TADPOLE_BASE_FOOD_CAPACITY = 10; // Starting capacity
-const TADPOLE_MAX_FOOD_CAPACITY = 30; // After full upgrades
-const CELL_FOOD_CAPACITY = 50;
-const FOOD_CAPACITY_BONUSES = [7, 14, 20]; // +7, +7, +6 = 20 total (10 → 30)
+// How many things a creature holds, plankton and items alike, and what Storage adds. Whoever
+// changes this: every price has to fit in (test/rules.test.js looks)
+const ROOM = { tadpole: 12, cell: 30, bacteria: 30 };
+const CAPACITY_BONUSES = [6, 12, 18];
 const MITOSIS_COST = 20;
 const SPLIT_COST = 15;
 
@@ -341,7 +350,6 @@ const CELL_RADIUS = 30; // Player cells
 const NPC_CELL_RADIUS = 40; // NPC cells are bigger than player cells
 const BACTERIA_RADIUS = 18; // Bacteria are medium-sized
 const BACTERIA_MAX_HEALTH = 60; // Bacteria are weaker
-const BACTERIA_FOOD_CAPACITY = 30; // Medium capacity
 const BACTERIA_FARM_RATE = 0.0005; // Food per frame when farming (~0.03 food/sec at 60fps, ~1 food every 33 sec)
 // Combat stats - NPCs have advantage until player upgrades
 const MAX_HEALTH = 70; // Player base health (weak at start)
@@ -376,22 +384,15 @@ function claimSpoils(foeId, x, y) {
   spoils.push({ leaderId: headOf(killer).id, x, y, until: now + SPOILS_TIME });
 }
 
-const canStoreFood = (tad) => (tad.food || 0) < getFoodCapacity(tad) || !!overflowTaker(tad);
-function getFoodCapacity(tad) {
-  const mutationBonus = 0;
-  if (tad.job === 'storage') return Structures.STORAGE.plankton;
-  if (tad.type === 'cell') {
-    const level = tad.cellCapacityLevel || 0;
-    return CELL_FOOD_CAPACITY + (level > 0 ? CELL_CAPACITY_BONUSES[level - 1] : 0) + mutationBonus;
-  }
-  if (tad.type === 'bacteria') {
-    return BACTERIA_FOOD_CAPACITY + mutationBonus;
-  }
-  // Tadpole: base + upgrade bonuses
-  const capacityLevel = tad.capacityLevel || 0;
-  const bonus = capacityLevel > 0 ? FOOD_CAPACITY_BONUSES[capacityLevel - 1] : 0;
-  return TADPOLE_BASE_FOOD_CAPACITY + bonus + mutationBonus;
+// How many things a creature can hold. Every item takes as much room as one plankton
+function storageOf(tad) {
+  if (tad.job === 'storage') return Structures.STORAGE.room;
+  const [bonuses, level] = tad.type === 'cell' ? [CELL_CAPACITY_BONUSES, tad.cellCapacityLevel] : [CAPACITY_BONUSES, tad.type === 'tadpole' && tad.capacityLevel];
+  return ROOM[tad.type] + (level ? bonuses[level - 1] : 0);
 }
+// How much plankton it can hold beside its items
+const getFoodCapacity = (tad) => Math.max(0, storageOf(tad) - itemCount(tad));
+const canStoreFood = (tad) => (tad.food || 0) < getFoodCapacity(tad) || !!overflowTaker(tad);
 
 // ---------- The selected creature's name and numbers, top right ----------
 // Strength has no end to fill up to, so its bar runs to the strongest cell there can be. By the
@@ -409,19 +410,54 @@ function showVital(name, tad, value, rgb, share, before = share) {
   bar.lastElementChild.textContent = number;
   for (const [property, now] of [['--tone', rgb], ['--share', full], ['--before', was]]) bar.style.setProperty(property, now);
   if (!last || last.id !== tad?.id || last.number === number) return;
-  // A blow makes the heart jump, and a stronger creature lights up
+  // A blow makes the heart jump, and a stronger creature lights up while a spine grows
   if (name === 'health' && number < last.number) bar.firstElementChild.animate([{ scale: 1.35 }, { scale: 1 }], { duration: 320, easing: 'ease-out' });
   if (name === 'strength' && number > last.number) bar.animate([{ filter: 'brightness(1.9)' }, { filter: 'none' }], { duration: 900, easing: 'ease-out' });
 }
 
+// What it holds, plankton first, then its other items, each in its colour, and the room that is left
+let shownStorage = { key: '' };
+function showStorage(tad) {
+  const room = tad ? storageOf(tad) : 0, held = tad ? Object.entries(carriedBy(tad)).filter(([, n]) => n > 0) : [];
+  const key = JSON.stringify([tad?.id, room, held]);
+  if (shownStorage.key === key) return;
+  const n = held.reduce((sum, [, count]) => sum + count, 0), was = shownStorage.id === tad?.id ? shownStorage.n : n;
+  shownStorage = { key, id: tad?.id, n };
+  const bar = document.getElementById('storageBar'), [count, most] = bar.lastElementChild.children;
+  count.textContent = n;
+  most.textContent = `/${room}`;
+  bar.classList.toggle('full', n >= room);
+  bar.lastElementChild.title = `Storage: ${held.map(([kind, some]) => countText(kind, some)).join(', ') || 'empty'}`;
+  bar.firstElementChild.dataset.hint = dragHint();
+  drawRoe(bar.querySelector('.roe'), room, held, was);
+}
+// The more there is room for, the smaller the beads and the more rows of them. was: how many
+// there were before. The new ones pop up
+function drawRoe(svg, room, held, was) {
+  const rows = room <= 30 ? 2 : room <= 60 ? 3 : 4, pitch = [7, 5.2, 4.1][rows - 2], r = pitch * 0.43, beads = [];
+  const colors = held.flatMap(([kind, n]) => Array.from({ length: n }, (_, i) => (kind === 'plankton' ? PLANKTON_COLORS[i * 7 % 5 % PLANKTON_COLORS.length] : Landmarks.ITEMS[kind].color)));
+  for (let i = 0; i < room; i++) {
+    const row = i % rows, x = (r + 0.4 + Math.floor(i / rows) * pitch + (row % 2) * pitch / 2).toFixed(2), y = (r + 0.4 + row * pitch * 0.866).toFixed(2), color = colors[i];
+    beads.push(color ? `<g${i >= was ? ' class="new"' : ''}><circle cx="${x}" cy="${y}" r="${r.toFixed(2)}" fill="rgb(${color})"/><circle cx="${x}" cy="${y}" r="${r.toFixed(2)}" fill="url(#beadLight)"/></g>`
+      : `<circle class="free" cx="${x}" cy="${y}" r="${(r * 0.74).toFixed(2)}"/>`);
+  }
+  const wide = Math.ceil(room / rows) * pitch + pitch / 2 + 0.8, high = (rows - 1) * pitch * 0.866 + 2 * r + 0.8;
+  svg.setAttribute('viewBox', `0 0 ${wide.toFixed(1)} ${high.toFixed(1)}`);
+  svg.style.width = `${wide}px`;
+  svg.innerHTML = `<defs><radialGradient id="beadLight" cx=".36" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".34" stop-color="#fff" stop-opacity=".18"/><stop offset="1" stop-color="#021a26" stop-opacity=".42"/></radialGradient></defs>${beads.join('')}`;
+}
+
+const shownCreature = () => selectedCreature() || myTadpoles[0]; // Or the first one if none is selected
+handleSlot(document.querySelector('#storageBar .pouch'), shownCreature, 'plankton');
+
 function updateStatsDisplay() {
-  // The selected creature, or the first one if none is
-  const tad = selectedCreature() || myTadpoles[0], title = tad ? titleOf(tad) : '-';
+  const tad = shownCreature(), title = tad ? titleOf(tad) : '-';
   if (typeStat.textContent !== title) typeStat.textContent = title;
   const { share, before } = tad ? Combat.healthShown(tad) : { share: 0, before: 0 }, strength = tad ? attackDamageOf(tad) : 0;
   showVital('health', tad, tad?.health || 0, healthRgb(share), share, before);
   document.getElementById('healthBar').classList.toggle('low', !!tad && share <= 0.3);
   showVital('strength', tad, strength, '178, 156, 255', Math.sqrt(strength / STRONGEST));
+  showStorage(tad);
   renderCreatureList();
 }
 
@@ -720,7 +756,12 @@ function runCheat(input) {
   // Cheat: two of every item for the selected creature
   if (input === '/items') {
     const tad = activeCreature() || myTadpoles[0];
-    for (const kind of Object.keys(Landmarks.ITEMS)) if (tad) changeItem(tad, kind, 2);
+    for (const kind of Object.keys(Landmarks.ITEMS)) {
+      const n = tad ? Math.min(2, roomFor(tad, kind)) : 0;
+      if (!n) continue;
+      changeItem(tad, kind, n);
+      if (!inStacks(kind)) makeRoom(tad, n);
+    }
     chatInput.value = '';
     return;
   }

@@ -449,7 +449,7 @@ const Cells = (() => {
     ctx.lineCap = ctx.lineJoin = 'round';
     if (entity.job === 'storage') {
       // A great drop of sap, as full as it looks
-      const share = clamp((entity.food || 0) / Structures.STORAGE.plankton), r = R * 0.62, top = lerp(r * 0.98, -r, share);
+      const share = clamp(((entity.food || 0) + Structures.itemsIn(entity)) / Structures.STORAGE.room), r = R * 0.62, top = lerp(r * 0.98, -r, share);
       ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU);
       ctx.fillStyle = 'rgba(8, 40, 66, 0.55)'; ctx.fill();
       ctx.save();
@@ -1186,7 +1186,7 @@ const Cells = (() => {
     Combat.drawWounds(entity, x, y, r);
 
     drawNameTag(entity, x, y - r - 20, isMe);
-    if ((isMe && !entity.isPicture) || entity.isIdlePlayer) drawBar(x, y + r + 8, r * 1.5, (entity.food || 0) / BACTERIA_FOOD_CAPACITY, '150, 235, 170');
+    if ((isMe && !entity.isPicture) || entity.isIdlePlayer) drawBar(x, y + r + 8, r * 1.5, ((entity.food || 0) + Structures.itemsIn(entity)) / storageOf(entity), '150, 235, 170');
   }
 
   // ---------- Being born ----------

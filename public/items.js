@@ -1,7 +1,6 @@
 // Inventory in the browser: breaking objects, picking up items, the creature list
 // at the top right (select, items), and passing items from one creature to another.
 // Kinds and places come from landmarks.js. Loaded before game.js, sharing its scope.
-const ITEM_CAPACITY = { tadpole: 6, cell: 12, bacteria: 8 };
 const GIVE_TIME = 450;     // How long handing over one item takes
 const TOSS_TIME = 450;     // How long an item sinks away from whoever dropped it
 const PASS_RANGE = 500;    // How near a creature has to be to be passed something
@@ -23,21 +22,22 @@ let tosses = [];           // { kind, x, y, at, pass }: just dropped, and the se
 
 // Plankton is kept in tad.food and the rest in tad.items, but only these few functions care
 const itemCount = (tad) => Object.values(tad.items || {}).reduce((sum, n) => sum + n, 0); // Without plankton
-const itemCap = (tad) => (tad.job === 'storage' ? Structures.STORAGE.items : ITEM_CAPACITY[tad.type]);
 const heldOf = (tad, kind) => (kind === 'plankton' ? Math.floor(tad.food || 0) : tad.items?.[kind] || 0);
 const carriedBy = (tad) => ({ plankton: heldOf(tad, 'plankton'), ...tad.items });
-const kindLimit = (tad, kind) => (kind === 'plankton' ? getFoodCapacity(tad) : Landmarks.ITEMS[kind].max ?? Infinity);
+const storedIn = (tad) => heldOf(tad, 'plankton') + itemCount(tad); // Of storageOf(tad)
+const kindLimit = (kind) => Landmarks.ITEMS[kind].max ?? Infinity;
 const inStacks = (kind) => !!Landmarks.ITEMS[kind].stacks;
-// How many more of a kind a creature can take, besides what is on its way to it.
-// Plankton doesn't use up the room for other items
+// How many more of a kind a creature can take, besides what is on its way to it. An item is
+// worth more than a plankton: in a full creature it pushes one out, see makeRoom
 const sumOf = (list, isCounted) => list.reduce((sum, p) => sum + (isCounted(p.kind) ? p.n : 0), 0);
 function roomFor(tad, kind, coming = []) {
-  const left = kindLimit(tad, kind) - heldOf(tad, kind) - sumOf(coming, k => k === kind);
-  return Math.max(0, inStacks(kind) ? left : Math.min(left, itemCap(tad) - itemCount(tad) - sumOf(coming, k => !inStacks(k))));
+  const left = kindLimit(kind) - heldOf(tad, kind) - sumOf(coming, k => k === kind);
+  const free = storageOf(tad) - itemCount(tad) - sumOf(coming, k => !inStacks(k)) - (inStacks(kind) ? heldOf(tad, 'plankton') + sumOf(coming, inStacks) : 0);
+  return Math.max(0, Math.min(left, free));
 }
 function whyNoRoom(tad, kind, coming = []) {
-  const limit = kindLimit(tad, kind);
-  return heldOf(tad, kind) + sumOf(coming, k => k === kind) < limit ? 'Inventory full' : `Can only carry ${limit === 1 ? 'one' : limit}`;
+  const limit = kindLimit(kind);
+  return heldOf(tad, kind) + sumOf(coming, k => k === kind) < limit ? 'Storage full' : `Can only carry ${limit === 1 ? 'one' : limit}`;
 }
 const countText = (kind, n) => `${n} ${Landmarks.ITEMS[kind].name}`;
 
@@ -49,7 +49,7 @@ const hasItems = (tad, price) => itemCost(price).every(([kind, n]) => heldOf(tad
 function changeItem(tad, kind, by) {
   const had = kind === 'plankton' ? tad.food || 0 : tad.items?.[kind] || 0;
   // Stops at the limit, but never takes away what was there already
-  const n = Math.max(0, Math.min(had + by, Math.max(had, kindLimit(tad, kind))));
+  const n = Math.max(0, Math.min(had + by, Math.max(had, kind === 'plankton' ? getFoodCapacity(tad) : kindLimit(kind))));
   if (kind === 'plankton') {
     tad.food = n;
     return;
@@ -58,7 +58,18 @@ function changeItem(tad, kind, by) {
   if (!n) delete items[kind];
   tad.items = items;
 }
-// Items of a loaded creature. Old saves count nucleotides apart from the items
+// It has just taken n items. If it was full, as many plankton go: back to whoever gave it the
+// items, as far as that one has room, and else into the water beside it
+function makeRoom(tad, n, giver = null) {
+  const out = Math.min(n, storedIn(tad) - storageOf(tad), heldOf(tad, 'plankton'));
+  if (out <= 0) return;
+  const back = giver ? Math.min(out, roomFor(giver, 'plankton')) : 0;
+  if (back) {
+    changeItem(tad, 'plankton', -back);
+    changeItem(giver, 'plankton', back);
+  }
+  if (out > back) throwItem(tad, 'plankton', out - back);
+}
 function spendItems(tad, price) {
   for (const [kind, n] of itemCost(price)) changeItem(tad, kind, -n);
 }
@@ -247,6 +258,7 @@ function takeItem(tad, item) {
     if (fits < n) socket.emit('dropItems', { x, y, items: { [kind]: n - fits } });
     if (!fits) return;
     changeItem(tad, kind, fits);
+    if (!inStacks(kind)) makeRoom(tad, fits);
     spawnDamageText(tad.x, tad.y - 10, 0, `+${countText(kind, fits)}`);
     syncCreaturesToServer();
   });
@@ -361,6 +373,7 @@ function updateHandovers(now) {
     const n = inStacks(kind) ? Math.min(heldOf(from, kind), roomFor(to, kind)) : 1;
     changeItem(from, kind, -n);
     changeItem(to, kind, n);
+    if (!inStacks(kind)) makeRoom(to, n, from);
     spawnDamageText(to.x, to.y - 10, 0, `+${countText(kind, n)}`);
     syncCreaturesToServer();
   }
@@ -482,7 +495,7 @@ function showItemTip(el) {
   tip.style.left = `${Math.max(8, Math.min(innerWidth - t.width - 8, r.x + r.width / 2 - t.width / 2))}px`;
   tip.style.top = `${r.y - t.height - 8 > 8 ? r.y - t.height - 8 : r.bottom + 8}px`;
   // Beside the creature list, so the other rows stay in reach
-  const list = el.closest('#creatureList')?.getBoundingClientRect();
+  const list = el.closest('#creatureList, .creature-card')?.getBoundingClientRect();
   if (list) {
     tip.style.left = `${list.x - t.width - 8}px`;
     tip.style.top = `${Math.max(8, Math.min(innerHeight - t.height - 8, r.y))}px`;
@@ -518,9 +531,9 @@ function renderCreatureList() {
 function rebuildCreatureList() {
   const list = document.getElementById('creatureList');
   const main = activeCreature();
-  // A lone creature needs no selector, so its row waits for something to carry
   const itemsOf = (tad) => (isSecondaryWindow ? { plankton: heldOf(tad, 'plankton') } : carriedBy(tad)); // Others aren't sent to a second window
-  const shown = myTadpoles.length > 1 || (myTadpoles.length && Object.values(itemsOf(myTadpoles[0])).some(n => n > 0)) ? myTadpoles : [];
+  // A lone creature needs no selector, and the card above shows its plankton. So its row waits for something else to carry
+  const shown = myTadpoles.length > 1 || (myTadpoles.length && Object.entries(itemsOf(myTadpoles[0])).some(([kind, n]) => n > 0 && !inStacks(kind))) ? myTadpoles : [];
   const groups = groupNumbers();
   const rows = shown.map((tad, i) => ({
     tad, number: i + 1, isMain: tad === main,
@@ -562,16 +575,23 @@ function creatureRow({ tad, number, isMain, selected, pick, chain, items, giving
   row.className = ['creature-item', selected && 'selected', selected && !isMain && 'along', chain && `chained chain-${chain}`, pick && `pick-${pick}`].filter(Boolean).join(' ');
   row.dataset.creatureId = tad.id;
   row.dataset.creatureIndex = number - 1;
-  // Plankton says how full it is on its own slot; the others share one limit
-  const others = Object.entries(items).reduce((sum, [kind, n]) => sum + (kind === 'plankton' ? 0 : n), 0);
-  const room = others ? `${others}/${itemCap(tad)}` : '';
-  const atp = Structures.ATP_HELD[tad.job] ? `ATP ${tad.atp || 0}/${Structures.ATP_HELD[tad.job]}` : '';
   // A lone creature is simply "you", so only its items are listed
   const alone = myTadpoles.length === 1;
   if (alone) row.classList.add('alone');
-  const line = (title, notes) => `<div class="creature-line"><span>${title}</span><span class="creature-notes">${notes}</span></div>`;
-  row.innerHTML = !alone ? line(`${kindOf(tad).icon} ${titleOf(tad)}`, [atp, room && `Items ${room}`].filter(Boolean).join(' · ')) : room ? line('Items', room) : '';
-  if (others || items.plankton || coming.length) {
+  const isMixed = [...Object.entries(items), ...coming].some(([kind, n]) => n > 0 && !inStacks(kind)); // More than plankton
+  if (!alone) {
+    const atp = Structures.ATP_HELD[tad.job] ? `ATP ${tad.atp || 0}<small>/${Structures.ATP_HELD[tad.job]}</small>` : '';
+    row.innerHTML = `<div class="creature-line"><span>${kindOf(tad).icon} ${titleOf(tad)}</span><span class="creature-notes">${atp && `<span>${atp}</span>`}</span></div>`;
+    // How full it is. If there is only plankton in it, that says it all, and there is no second line
+    const fill = isMixed || !(items.plankton || coming.length) ? Object.assign(document.createElement('div'), { className: 'fill', innerHTML: '<b></b>' }) : itemSlot(tad, 'plankton', '');
+    const read = () => `${storedIn(tad)}/${storageOf(tad)}`;
+    fill.querySelector('b').textContent = read();
+    liveNumbers = liveNumbers.filter(({ el }) => !fill.contains(el));
+    liveNumbers.push({ el: fill.querySelector('b'), read });
+    if (!isMixed && coming.length) fill.classList.add('coming');
+    row.querySelector('.creature-notes').append(fill);
+  }
+  if (isMixed) {
     const slots = document.createElement('div');
     slots.className = 'inv-slots';
     for (const id of Object.keys(Landmarks.ITEMS)) if (items[id]) {
@@ -591,26 +611,33 @@ function creatureRow({ tad, number, isMain, selected, pick, chain, items, giving
   return row;
 }
 
+const dragHint = () => `Drag it ${myTadpoles.length > 1 ? 'to another creature to pass it on, or ' : ''}into the water to drop it (click it there to take it back)`;
+
 function itemSlot(tad, id, count) {
   const { name } = Landmarks.ITEMS[id], stack = inStacks(id);
   const slot = document.createElement('div');
   slot.className = stack ? 'inv-slot stack' : 'inv-slot';
   slot.dataset.item = id;
-  slot.dataset.hint = `Drag it ${myTadpoles.length > 1 ? 'to another creature to pass it on, or ' : ''}into the water to drop it (click it there to take it back)`;
+  slot.dataset.hint = dragHint();
   slot.innerHTML = `<img src="${itemIcon(id)}" alt="${name}" draggable="false"><b>${count}</b><button class="inv-drop" tabindex="-1" aria-label="Drop one ${name}">×</button>`;
-  if (stack) liveNumbers.push({ el: slot.querySelector('b'), read: () => `${heldOf(tad, id)}/${kindLimit(tad, id)}` });
-  if (isSecondaryWindow) return slot; // Only to look at
-  slot.querySelector('.inv-drop').addEventListener('click', (e) => { e.stopPropagation(); throwItem(tad, id); });
+  if (stack) liveNumbers.push({ el: slot.querySelector('b'), read: () => `${heldOf(tad, id)}` });
+  handleSlot(slot, () => tad, id);
+  return slot;
+}
+
+// Lets it be dragged, and dropped one by one
+function handleSlot(slot, ownerOf, id) {
+  const drop = () => { if (!isSecondaryWindow && ownerOf()) throwItem(ownerOf(), id); }; // A second window is only there to look at
+  slot.querySelector('.inv-drop').addEventListener('click', (e) => { e.stopPropagation(); drop(); });
   slot.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     if (e.pointerType === 'touch') return; // A finger resting on it is about to drag it
     stopDragging();
-    throwItem(tad, id);
+    drop();
   });
   slot.addEventListener('pointerdown', (e) => {
-    if (e.button === 0 && !e.target.closest('.inv-drop')) pressedSlot = { from: tad, kind: id, slot, pointer: e.pointerId, x: e.clientX, y: e.clientY };
+    if (e.button === 0 && !isSecondaryWindow && ownerOf() && !e.target.closest('.inv-drop')) pressedSlot = { from: ownerOf(), kind: id, slot, pointer: e.pointerId, x: e.clientX, y: e.clientY };
   });
-  return slot;
 }
 
 // Dropped for this creature, but not there yet

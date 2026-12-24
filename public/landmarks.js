@@ -35,10 +35,10 @@
   };
 
   // What creatures can carry (max = most of one kind per creature)
-  // Plankton is one of them. There is much more of it, so it has room of its own in a
-  // creature (its Storage) and moves by the stack.
+  // Plankton is one of them, and takes as much room as any other. There is much more of it, so
+  // it moves by the stack.
   const ITEMS = {
-    plankton: { name: 'Plankton', about: 'Tiny drifting life that everything out here lives on. Storage upgrades make room for more.', from: 'open water, vents, creatures you kill and farming bacteria', uses: ['every upgrade, ability and job', 'Mitosis', 'Splitting'], stacks: true, color: '150, 255, 225' },
+    plankton: { name: 'Plankton', about: 'Tiny drifting life that everything out here lives on. Shares the room in a creature with its items.', from: 'open water, vents, creatures you kill and farming bacteria', uses: ['every upgrade, ability and job', 'Mitosis', 'Splitting'], stacks: true, color: '150, 255, 225' },
     lipid: { name: 'Lipid', about: "Fatty molecules that close into bubbles: the first cell membranes.", from: 'vesicles by soup pools and in the Abyss, cells and jellies', color: '245, 190, 90' },
     silica: { name: 'Silica', about: "Glassy mineral. Good for hard, sharp skeletons.", from: 'ice crystals in Glacial Waters, floating pumice and harpooners', color: '150, 215, 245' },
     pyrite: { name: 'Pyrite', about: "Fool's gold, a mix of iron and sulfur that drives early chemistry.", from: 'pyrite nodules and meteorites', color: '240, 200, 90' },

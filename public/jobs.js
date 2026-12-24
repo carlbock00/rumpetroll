@@ -14,8 +14,6 @@ function workJobs() {
     mates.forEach(t => done.add(t));
     if (mates.some(t => t.job || (t.type === 'bacteria' && t.isFarming))) Structures.shareStep(mates, null, (c) => Biomes.valueAt('atp', c.x, c.y));
   }
-  // Never more plankton than fits
-  for (const tad of myTadpoles) if (tad.job) tad.food = Math.min(tad.food || 0, getFoodCapacity(tad));
 }
 
 // Toxin glands shoot whatever wild thing comes for the colony

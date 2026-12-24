@@ -5,16 +5,38 @@ const Creature = require('../creature');
 const clean = (more) => Creature.clean({ id: 'a', type: 'cell', x: 0, y: 0, ...more });
 
 test('a report is cut down to what the game allows', () => {
-  const c = clean({ health: 1e9, food: 1e9, radius: 1e9, cellHealthLevel: 99, cellStrengthLevel: -4, items: { silica: 2.7, enzyme: 1e9, gold: 5, plankton: 3 }, perks: ['jet', 'jet', '<b>', 7], job: 'king', isAdmin: true, ownerName: 'x' });
+  const c = clean({ health: 1e9, food: 1e9, radius: 1e9, cellHealthLevel: 99, cellStrengthLevel: -4, items: { silica: 2.7, enzyme: 5, gold: 5, plankton: 3 }, perks: ['jet', 'jet', '<b>', 7], job: 'king', isAdmin: true, ownerName: 'x' });
   assert.equal(c.cellHealthLevel, 3);
   assert.equal(c.cellStrengthLevel, 0);
   assert.equal(c.health, c.maxHealth);
-  assert.equal(c.food, Creature.mostFood(c));
+  assert.equal(c.food, 30 - 7); // Beside its items
   assert.ok(c.radius <= 45);
-  assert.deepEqual(c.items, { silica: 2, enzyme: 60 });
+  assert.deepEqual(c.items, { silica: 2, enzyme: 5 });
   assert.deepEqual(c.perks, ['jet']);
   assert.equal(c.job, null);
   assert.ok(!('isAdmin' in c) && !('ownerName' in c));
+});
+
+test('plankton and items share one room', () => {
+  const full = clean({ food: 30 }), report = (before, more) => Creature.clean({ id: 'a', ...more }, before);
+  assert.equal(Creature.roomOf(full), 30);
+  assert.equal(full.food, 30);
+  assert.deepEqual(clean({ items: { silica: 40 } }).items, {}, 'more than it can hold');
+  const swapped = report(full, { food: 28, items: { silica: 2 } }); // Two items came, two plankton went
+  assert.deepEqual([swapped.food, swapped.items], [28, { silica: 2 }]);
+  assert.equal(report(full, { items: { silica: 5 }, food: 30 }).food, 30, 'what it had already it keeps');
+  assert.equal(report(swapped, { food: 30 }).food, 28, 'but no more comes in');
+  assert.equal(Creature.roomOf(clean({ cellCapacityLevel: 2 })), 60);
+  assert.equal(Creature.roomOf(clean({ type: 'tadpole', capacityLevel: 3 })), 30);
+  assert.equal(Creature.roomOf(clean({ job: 'storage' })), 150);
+});
+
+test('nobody loses what they had saved when creatures could hold more', () => {
+  const [old] = Creature.cleanAll([{ id: 'a', type: 'cell', x: 0, y: 0, food: 50, items: { lipid: 9, silica: 3 } }]);
+  assert.deepEqual([old.food, old.items], [50, { lipid: 9, silica: 3 }]);
+  const later = Creature.clean({ id: 'a', food: 44, items: { lipid: 7, silica: 3 } }, old);
+  assert.deepEqual([later.food, later.items.lipid], [44, 7]);
+  assert.equal(Creature.clean({ id: 'a', food: 50 }, later).food, 44);
 });
 
 test('a creature without a place or a name is none', () => {

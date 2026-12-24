@@ -4,14 +4,14 @@ const Structures = require('./public/structures');
 const Landmarks = require('./public/landmarks');
 
 const TYPES = {
-  tadpole: { radius: 9, health: 70, items: 6 },
-  cell: { radius: 30, health: 120, items: 12 },
-  bacteria: { radius: 18, health: 60, items: 8 }
+  tadpole: { radius: 9, health: 70, room: 12 }, // room: how many things it holds, plankton and items alike
+  cell: { radius: 30, health: 120, room: 30 },
+  bacteria: { radius: 18, health: 60, room: 30 }
 };
 // As in the browser (game.js); test/rules.test.js compares them
-const HEALTH = [25, 55, 95, 145, 200], STRENGTH = [8, 18, 32, 50, 75], CAPACITY = [7, 14, 20];
+const HEALTH = [25, 55, 95, 145, 200], STRENGTH = [8, 18, 32, 50, 75], CAPACITY = [6, 12, 18];
 const CELL_HEALTH = [30, 60, 90], CELL_STRENGTH = [15, 30, 50, 75], CELL_CAPACITY = [15, 30, 50], CELL_SPEED = [0.15, 0.25, 0.4];
-const BASE_DAMAGE = 14, SWORD_DAMAGE = 25, TADPOLE_FOOD = 10, CELL_FOOD = 50, BACTERIA_FOOD = 30;
+const BASE_DAMAGE = 14, SWORD_DAMAGE = 25;
 const MOST_CREATURES = 80;
 const EDGE = 1e6; // Nobody gets this far out
 
@@ -72,19 +72,21 @@ function maxHealth(c) {
   if (c.type === 'bacteria') return TYPES.bacteria.health + (has(c, 'capsule') ? 60 : 0);
   return TYPES.tadpole.health + bonus(HEALTH, c.healthLevel);
 }
-function mostFood(c) {
-  if (c.job === 'storage') return Structures.STORAGE.plankton;
-  if (c.type === 'cell') return CELL_FOOD + bonus(CELL_CAPACITY, c.cellCapacityLevel);
-  return c.type === 'bacteria' ? BACTERIA_FOOD : TADPOLE_FOOD + bonus(CAPACITY, c.capacityLevel);
+// How many things it can hold. Every item takes as much room as one plankton
+function roomOf(c) {
+  if (c.job === 'storage') return Structures.STORAGE.room;
+  return TYPES[c.type].room + (c.type === 'cell' ? bonus(CELL_CAPACITY, c.cellCapacityLevel) : c.type === 'tadpole' ? bonus(CAPACITY, c.capacityLevel) : 0);
 }
+const roomForFood = (c) => Math.max(0, roomOf(c) - Structures.itemsIn(c));
 function damage(c) {
   const own = BASE_DAMAGE + bonus(STRENGTH, c.strengthLevel);
   return c.type === 'cell' ? (own + bonus(CELL_STRENGTH, c.cellStrengthLevel) + (c.hasSword ? SWORD_DAMAGE : 0)) * 1.5 : own;
 }
 const speedBonus = (c) => bonus(CELL_SPEED, c.cellSpeedLevel);
 
-// Takes a report in. before: what is known of this creature, when the report only says what changed
-function clean(report, before) {
+// Takes a report in. before: what is known of this creature, when the report only says what
+// changed. isSaved: it comes from us. Once they could hold more, and nobody loses what they have
+function clean(report, before, isSaved) {
   if (!report || typeof report !== 'object') return null;
   const out = before ? { ...before } : { id: name(report.id), type: 'tadpole', x: NaN, y: NaN, angle: 0, food: 0 };
   if (!out.id) return null;
@@ -98,7 +100,8 @@ function clean(report, before) {
   out.radius ||= TYPES[out.type].radius;
   out.maxHealth = maxHealth(out);
   out.health = Math.min(out.maxHealth, Number.isFinite(out.health) ? out.health : out.maxHealth);
-  out.food = Math.min(mostFood(out), out.food || 0);
+  if (!isSaved && Structures.itemsIn(out) > Math.max(roomOf(out), before ? Structures.itemsIn(before) : 0)) out.items = before?.items || {};
+  out.food = Math.min(out.food || 0, Math.max(roomForFood(out), isSaved ? Structures.STORAGE.room : before?.food || 0));
   return out;
 }
 
@@ -110,7 +113,7 @@ function cleanAll(list) {
     if (!c || typeof c !== 'object') return null;
     const id = name(c.id) && !seen.has(c.id) ? c.id : `s${Date.now().toString(36)}${i}`;
     seen.add(id);
-    const out = clean({ ...c, id });
+    const out = clean({ ...c, id }, null, true);
     if (out && c.nucleotides > 0) out.items = { ...out.items, nucleotide: 1 }; // Once a field of its own
     if (out && !(out.health > 0)) out.health = out.maxHealth;
     return out;
@@ -124,7 +127,7 @@ function settle(c) {
   const doing = c.act?.[0];
   if (doing === 'turn') return { ...c, type: 'cell', radius: TYPES.cell.radius, health: TYPES.cell.health };
   if (doing === 'sleep') return { ...c, items: { ...c.items, nucleotide: 1 } };
-  return doing === 'split' ? { ...c, food: Math.min(mostFood(c), (c.food || 0) + SPLIT_COST) } : c;
+  return doing === 'split' ? { ...c, food: Math.max(c.food || 0, Math.min(roomForFood(c), (c.food || 0) + SPLIT_COST)) } : c;
 }
 
 // Without what only matters at the moment
@@ -137,4 +140,4 @@ function forSaving(creature) {
   return out;
 }
 
-module.exports = { TYPES, FIELDS, MOST_CREATURES, clean, cleanAll, forSaving, maxHealth, mostFood, damage, speedBonus, tables: { HEALTH, STRENGTH, CAPACITY, CELL_HEALTH, CELL_STRENGTH, CELL_CAPACITY, CELL_SPEED } };
+module.exports = { TYPES, FIELDS, MOST_CREATURES, clean, cleanAll, forSaving, maxHealth, roomOf, roomForFood, damage, speedBonus, tables: { HEALTH, STRENGTH, CAPACITY, CELL_HEALTH, CELL_STRENGTH, CELL_CAPACITY, CELL_SPEED } };
