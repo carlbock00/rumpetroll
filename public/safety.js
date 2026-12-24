@@ -1,15 +1,18 @@
 // Safe to sleep: how ready the colony is for its owner to leave (the moon below the colony tree),
+// the clock that runs down while other players can't attack a new colony yet,
 // one word of warning for those who leave too early, and how a shield looks. The rules are in shield.js and night.js. Loaded before game.js, sharing its scope.
 const Safety = (() => {
   const byId = (id) => document.getElementById(id);
   const button = byId('nightBtn'), panel = byId('nightPanel'), warning = byId('nightWarning');
+  const clockBox = byId('safeClock'), clockNote = byId('safeNote');
   const MOONS = ['🌑', '🌒', '🌓', '🌕'];
   const LONGEST = 48; // Hours. Then a colony leaves the sea until its owner is back
 
-  let safeUntil = 0; // Nobody can attack the colony before
+  const HURRY = 5 * 60000, SAY_FOR = 15000; // The clock changes its colour this long before the end, and says so this long after it, in ms
+
+  let safeUntil = 0; // No other player can attack the colony before
   let hasWarned = false, shownKey = '';
   const setSafeFor = (ms) => { safeUntil = Date.now() + (ms || 0); };
-  const beginnerLeft = () => Math.max(0, safeUntil - Date.now());
 
   function goals() {
     const { NIGHT, EATS_AN_HOUR, DEFENDERS } = Shield, stored = Math.floor(Shield.holds(myTadpoles)), wanted = NIGHT * EATS_AN_HOUR;
@@ -31,11 +34,10 @@ const Safety = (() => {
     const isThere = myTadpoles.length > 0 && !isSecondaryWindow && !isDead;
     button.classList.toggle('hidden', !isThere);
     if (!isThere) return toggle(false);
-    const list = goals(), done = list.filter(g => g.isDone).length, hours = shieldHours(), beginner = beginnerLeft();
+    const list = goals(), done = list.filter(g => g.isDone).length, hours = shieldHours();
     const label = done === 3 ? `Safe for ${inWords(hours)}` : `Safe to sleep ${done}/3`;
     const isShown = !panel.classList.contains('hidden');
-    const note = [beginner && `New here: nobody can attack you for ${inWords(beginner / 3600000)} more, online or not.`,
-      hours ? `While you are away your shield lasts ${inWords(hours)}. Then it fades.` : 'While you are away others can attack your colony. A Protector shields all of it.'].filter(Boolean);
+    const note = [hours ? `While you are away your shield lasts ${inWords(hours)}. Then it fades.` : 'While you are away others can attack your colony. A Protector shields all of it.'];
     const key = JSON.stringify([label, isShown && [list, note]]);
     if (key === shownKey) return;
     shownKey = key;
@@ -53,6 +55,25 @@ const Safety = (() => {
     button.setAttribute('aria-expanded', isOpen);
   }
   const isOpen = () => !panel.classList.contains('hidden');
+
+  // ---------- The clock of those who are new here ----------
+  let shownTime = '', wasSafe = false;
+  function showClock() {
+    const now = Date.now(), left = isDead || isSecondaryWindow ? 0 : safeUntil - now, isOver = left <= 0;
+    if (isOver && wasSafe && !isDead) announce('Other players can attack you now', 'swarm');
+    wasSafe = !isOver;
+    const isShown = left > 0 || (left > -SAY_FOR && safeUntil > 0 && !isDead && !isSecondaryWindow);
+    const seconds = Math.ceil(Math.max(0, left) / 1000), time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    if (shownTime === (shownTime = `${isShown} ${time}`)) return;
+    clockBox.classList.toggle('hidden', !isShown);
+    if (!isShown) return clockNote.classList.add('hidden');
+    byId('safeTime').textContent = time;
+    byId('safeText').textContent = isOver ? 'others can attack' : 'safe from players';
+    clockBox.style.setProperty('--left', Math.min(1, left / (Shield.BEGINNER_HOURS * 3600000)));
+    clockBox.classList.toggle('hurry', left < HURRY);
+    clockBox.classList.toggle('over', isOver);
+    if (isOver) clockNote.classList.add('hidden');
+  }
 
   // ---------- One warning ----------
   // The pointer leaves through the top, where the tab is closed
@@ -91,10 +112,15 @@ const Safety = (() => {
 
   function init() {
     button.addEventListener('click', () => { toggle(); button.blur(); render(); });
+    clockBox.addEventListener('click', () => {
+      clockBox.setAttribute('aria-expanded', !clockNote.classList.toggle('hidden'));
+      clockBox.blur();
+    });
     document.documentElement.addEventListener('mouseleave', (e) => { if (e.clientY <= 0) warn(); });
     Farewell.listen();
     socket.on('shieldHit', ({ id, isBroken }) => hits.set(id, { at: Date.now(), isBroken }));
     setInterval(render, 500);
+    setInterval(showClock, 200);
   }
   return { init, draw, isReady, isOpen, setSafeFor };
 })();

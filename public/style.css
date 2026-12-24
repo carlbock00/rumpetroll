@@ -1531,6 +1531,22 @@ body:not(.may-cheat) .only-cheats { display: none; }
 
 .open-tree.safe { border-color: #7df0b4; color: #a4f2b6; }
 
+/* New here: the ring runs empty (safety.js) */
+.safe-clock { --glow: 143, 240, 207; display: flex; align-items: center; gap: 9px; width: 100%; margin-bottom: 10px; padding: 5px 10px 5px 5px; font: inherit; text-align: left; color: var(--text); background: linear-gradient(100deg, rgba(var(--glow), 0.2), rgba(var(--glow), 0.05)), var(--panel); border: 1px solid rgba(var(--glow), 0.55); border-radius: 23px; box-shadow: 0 0 16px rgba(var(--glow), 0.22); cursor: pointer; transition: border-color 1s, box-shadow 1s; }
+.safe-clock:hover { background: linear-gradient(100deg, rgba(var(--glow), 0.3), rgba(var(--glow), 0.1)), var(--panel); }
+.safe-clock.hidden { display: none; }
+.safe-clock .ring { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: conic-gradient(rgb(var(--glow)) calc(var(--left, 1) * 360deg), rgba(var(--glow), 0.16) 0); }
+.safe-clock .ring::before { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: #0a1c2d; }
+.safe-clock svg { position: relative; width: 19px; height: 19px; fill: rgba(var(--glow), 0.3); stroke: rgb(var(--glow)); stroke-width: 1.8; stroke-linejoin: round; }
+.safe-clock b { display: block; font-size: 19px; line-height: 20px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.3px; color: rgb(var(--glow)); }
+.safe-clock small { display: block; font-size: 11px; line-height: 13px; white-space: nowrap; color: #bfe3dc; }
+.safe-clock.hurry { --glow: 255, 205, 100; }
+.safe-clock.hurry small { color: #f0dcb0; }
+.safe-clock.over { --glow: 255, 140, 125; animation: over 1.1s ease-in-out infinite alternate; }
+.safe-clock.over small { color: #ffd0c8; }
+.safe-clock + .night-panel { margin: -4px 0 10px; }
+@keyframes over { to { box-shadow: 0 0 26px rgba(var(--glow), 0.55); } }
+
 /* Safe to sleep: what is still missing, and how long the shield lasts (safety.js) */
 .night-panel { margin-top: 6px; padding: 9px 10px; line-height: 16px; background: var(--panel); border: 1px solid var(--edge); border-radius: 14px; }
 .night-panel p + p { margin-top: 6px; }

@@ -145,10 +145,10 @@ describe('in the sea', () => {
 
 describe('beginners', () => {
   let server;
-  before(async () => { server = await startServer({ env: { BEGINNER_MINUTES: '120' } }); });
+  before(async () => { server = await startServer({ env: { BEGINNER_MINUTES: '60' } }); });
   after(() => server.stop());
 
-  test('nobody can attack them for two hours, asleep or awake', async () => {
+  test('nobody can attack them for an hour, asleep or awake', async () => {
     const y = nextLane(), { browser, name } = await colony(server, [{ type: 'tadpole', x: 0, food: 3 }], y);
     const raider = await server.browser().play();
     raider.put(60, y);

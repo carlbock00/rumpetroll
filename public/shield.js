@@ -2,7 +2,7 @@
 // server. The server's part is in night.js, the browser's in safety.js.
 (function (root) {
   const api = {
-    BEGINNER_HOURS: 2,       // Nobody can attack a new colony for so long, whether its owner is there or not
+    BEGINNER_HOURS: 1,       // No player can attack a new colony for so long, whether its owner is there or not
     EATS_AN_HOUR: 5,         // Plankton the shield takes, however many Protectors there are
     NIGHT: 10,               // Hours: what a colony should have stored
     DEFENDERS: 3,            // Creatures it should have that can fight
