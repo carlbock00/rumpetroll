@@ -13,9 +13,16 @@ const supportBtn = document.getElementById('supportBtn');
 const hibernateBtn = document.getElementById('hibernateBtn');
 const farmBtn = document.getElementById('farmBtn');
 const restartBtn = document.getElementById('restartBtn');
+// Name, health and strength of the selected creature, top right: see showVital
+document.getElementById('statsDisplay').innerHTML = `<div id="typeStat" class="creature-name"></div>${[
+  ['health', 'Health', 'M12 20.8S3.2 15.6 3.2 9.2c0-3 2.2-5 4.7-5 1.8 0 3.3 1 4.1 2.6.8-1.6 2.3-2.6 4.1-2.6 2.5 0 4.7 2 4.7 5 0 6.4-8.8 11.6-8.8 11.6Z'],
+  ['strength', 'Strength', 'M13.9 2.2 4.8 13.6a.7.7 0 0 0 .55 1.13h5.1l-1.2 6.6c-.13.7.76 1.1 1.2.55l9-11.5a.7.7 0 0 0-.55-1.13h-4.9l1.1-6.5c.12-.7-.76-1.1-1.2-.55Z']
+].map(([name, title, sign]) => `<div id="${name}Bar" class="vital" title="${title}">
+    <svg viewBox="0 0 24 24"><path d="${sign}"/></svg>
+    <div><i class="lost"></i><i class="fluid"></i></div>
+    <b id="${name}Stat">0</b>
+  </div>`).join('')}`;
 const typeStat = document.getElementById('typeStat');
-const healthStat = document.getElementById('healthStat');
-const strengthStat = document.getElementById('strengthStat');
 const creatureList = document.getElementById('creatureList');
 const upgradeMenu = document.getElementById('upgradeMenu');
 const upgradeCloseBtn = document.getElementById('upgradeCloseBtn');
@@ -339,7 +346,7 @@ const BACTERIA_FARM_RATE = 0.0005; // Food per frame when farming (~0.03 food/se
 // Combat stats - NPCs have advantage until player upgrades
 const MAX_HEALTH = 70; // Player base health (weak at start)
 const CELL_MAX_HEALTH = 120; // Player cell base health
-const NPC_TADPOLE_HEALTH = 60; // As on the server
+const NPC_TADPOLE_HEALTH = 100; // As on the server
 const NPC_CELL_HEALTH = 130;
 const NPC_MAX_HEALTH = 100; // Default NPC health (used for generic NPCs)
 const REST_TIME = 5000, REST_HEAL = 3; // Unhurt for this long, creatures heal this much faster
@@ -386,21 +393,35 @@ function getFoodCapacity(tad) {
   return TADPOLE_BASE_FOOD_CAPACITY + bonus + mutationBonus;
 }
 
-// Update stats display
-function updateStatsDisplay() {
-  // Show stats for selected tadpole, or first tadpole if none selected
-  const displayTad = selectedCreature() || myTadpoles[0];
+// ---------- The selected creature's name and numbers, top right ----------
+// Strength has no end to fill up to, so its bar runs to the strongest cell there can be. By the
+// square root of it, or the first levels would hardly show
+const STRONGEST = (ATTACK_DAMAGE + STRENGTH_BONUSES.at(-1) + CELL_STRENGTH_BONUSES.at(-1) + 25) * 1.5;
+const shownVitals = {};
 
-  if (displayTad) {
-    // Show creature type
-    typeStat.textContent = titleOf(displayTad);
-    healthStat.textContent = Math.round(displayTad.health);
-    strengthStat.textContent = Math.round(attackDamageOf(displayTad));
-  } else {
-    typeStat.textContent = '-';
-    healthStat.textContent = '0';
-    strengthStat.textContent = '0';
-  }
+// One of the bars beside the selected creature's name. Looked at every frame, so the page is only touched when it changed
+function showVital(name, tad, value, rgb, share, before = share) {
+  const number = Math.round(value), full = Math.min(1, share).toFixed(3), was = before > share + 0.005 ? before.toFixed(3) : 0;
+  const key = [tad?.id, number, rgb, full, was].join(), last = shownVitals[name];
+  if (last?.key === key) return;
+  shownVitals[name] = { key, id: tad?.id, number };
+  const bar = document.getElementById(`${name}Bar`);
+  bar.lastElementChild.textContent = number;
+  for (const [property, now] of [['--tone', rgb], ['--share', full], ['--before', was]]) bar.style.setProperty(property, now);
+  if (!last || last.id !== tad?.id || last.number === number) return;
+  // A blow makes the heart jump, and a stronger creature lights up
+  if (name === 'health' && number < last.number) bar.firstElementChild.animate([{ scale: 1.35 }, { scale: 1 }], { duration: 320, easing: 'ease-out' });
+  if (name === 'strength' && number > last.number) bar.animate([{ filter: 'brightness(1.9)' }, { filter: 'none' }], { duration: 900, easing: 'ease-out' });
+}
+
+function updateStatsDisplay() {
+  // The selected creature, or the first one if none is
+  const tad = selectedCreature() || myTadpoles[0], title = tad ? titleOf(tad) : '-';
+  if (typeStat.textContent !== title) typeStat.textContent = title;
+  const { share, before } = tad ? Combat.healthShown(tad) : { share: 0, before: 0 }, strength = tad ? attackDamageOf(tad) : 0;
+  showVital('health', tad, tad?.health || 0, healthRgb(share), share, before);
+  document.getElementById('healthBar').classList.toggle('low', !!tad && share <= 0.3);
+  showVital('strength', tad, strength, '178, 156, 255', Math.sqrt(strength / STRONGEST));
   renderCreatureList();
 }
 

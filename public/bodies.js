@@ -299,10 +299,11 @@ function splitBody(tad) {
 
 function refreshBodies() {
   const groups = new Map();
+  let anyLeft = false; // Out of its body because of what happened to it or to another cell
   for (const tad of myTadpoles) {
     tad.seams = null;
     if (!tad.body) continue;
-    if (!canStay(tad)) { tad.body = null; continue; }
+    if (!canStay(tad)) { tad.body = null; anyLeft = true; continue; }
     if (!groups.has(tad.body.id)) groups.set(tad.body.id, []);
     groups.get(tad.body.id).push(tad);
   }
@@ -318,7 +319,7 @@ function refreshBodies() {
       }
       if (part.length > best.length) best = part;
     }
-    for (const t of mates) if (!best.includes(t) || best.length < 2) t.body = null;
+    for (const t of mates) if (!best.includes(t) || best.length < 2) { t.body = null; anyLeft = true; }
     if (best.length < 2) continue;
     // The cell closest to the middle steers, though never one still on its way in
     const middle = middleOf(best), now = Date.now();
@@ -344,6 +345,9 @@ function refreshBodies() {
       thrust: (0.4 + 0.9 * Math.min(1.35, drive / best.length * 2)) * weight
     });
   }
+  if (!anyLeft) return;
+  updateSelectionCount(); // Nothing left to split up
+  syncCreaturesToServer();
 }
 
 // Close enough for one of its cells to strike

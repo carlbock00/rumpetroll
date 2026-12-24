@@ -358,23 +358,66 @@ body {
 .creature-card:has(+ .creature-list > .creature-item:not(.alone)) { width: var(--creatures); }
 .creature-card:has(+ .creature-list > .creature-item:not(.alone)) .selection-menu { min-height: 64px; }
 
-.stats-display {
-  padding: 0 6px;
-  color: var(--muted);
-  font-size: 12px;
-  text-align: right;
-}
+.stats-display { padding: 1px 6px 2px; }
+.creature-name { color: var(--text); font-size: 14px; font-weight: 600; line-height: 18px; }
 
-.stats-display div {
-  margin: 3px 0;
+/* Health and strength: a small cell with its sign in it, and a tube of fluid out of it.
+   --tone is its colour, --share how full it is, --before how full it was a moment ago */
+.vital {
+  --cell: 24px;
   display: flex;
-  justify-content: space-between;
-  gap: 16px;
+  align-items: center;
+  margin-top: 5px;
+  color: rgb(var(--tone));
 }
-
-/* Values stand out from their labels */
-.stats-display div > span { color: var(--text); font-weight: 600; }
-.stats-display div > span span { color: inherit; }
+.vital svg {
+  z-index: 1;
+  flex: none;
+  width: var(--cell);
+  height: var(--cell);
+  padding: 5.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, rgba(var(--tone), 0.45), rgba(var(--tone), 0.12) 60%), #0a1d30;
+  box-shadow: 0 0 0 1.5px rgba(var(--tone), 0.8), 0 0 10px rgba(var(--tone), 0.3);
+  fill: currentColor;
+}
+.vital div {
+  position: relative;
+  flex: 1;
+  height: 13px;
+  margin-left: calc(var(--cell) / -2); /* It starts inside the cell */
+  border-radius: 0 7px 7px 0;
+  background: rgba(2, 9, 18, 0.62);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(150, 215, 240, 0.14);
+}
+.vital i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--cell) / 2 + (100% - var(--cell) / 2) * var(--full, 0));
+  border-radius: inherit;
+}
+.vital .lost { --full: var(--before); background: rgba(255, 244, 232, 0.9); }
+.vital .fluid {
+  --full: var(--share);
+  overflow: hidden;
+  background: linear-gradient(rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.05) 48%, rgba(0, 20, 45, 0.28)) rgb(var(--tone));
+  box-shadow: 0 0 9px rgba(var(--tone), 0.4), inset -1.5px 0 1px rgba(255, 255, 255, 0.55);
+  transition: width 0.25s ease, background-color 0.4s ease;
+}
+/* Bubbles drift along in it */
+.vital .fluid::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 -56px;
+  background: radial-gradient(circle at 9px 8.5px, rgba(255, 255, 255, 0.6) 1px, transparent 1.6px), radial-gradient(circle at 25px 5px, rgba(255, 255, 255, 0.45) 0.7px, transparent 1.3px), radial-gradient(circle at 41px 9.5px, rgba(255, 255, 255, 0.5) 0.8px, transparent 1.4px);
+  background-size: 56px 100%;
+  animation: drift 7s linear infinite;
+}
+.vital b { min-width: 34px; color: var(--text); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.vital.low svg { animation: heartbeat 0.9s ease-in-out infinite; }
+@keyframes drift { to { transform: translateX(56px); } }
+@keyframes heartbeat { 18% { transform: scale(1.2); } 36% { transform: none; } 50% { transform: scale(1.1); } 68% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .vital svg, .vital .fluid::after { animation: none !important; } }
 
 .death-screen {
   position: fixed;

@@ -296,9 +296,9 @@ const Combat = (() => {
   }
   const isOpenWay = (at, a, far, girth) => Terrain.freeLine(at.x, at.y, at.x + cos(a) * far, at.y + sin(a) * far, min(girth, 30));
 
-  // Whom SPACE is for: the selected ones that something is about to hit, or else all of them
-  function whoDodges() {
-    const picked = unitsOf(myTadpoles.filter(t => selectedTadpoles.has(t.id))), threatened = picked.filter(threatTo);
+  // Whom SPACE is for, of those able to: the selected ones that something is about to hit, or else all of them
+  function whoDodges(able) {
+    const picked = unitsOf(myTadpoles.filter(t => selectedTadpoles.has(t.id))).filter(able), threatened = picked.filter(threatTo);
     return threatened.length ? threatened : picked;
   }
   const isFighting = (tad) => Date.now() - max(fighters.get(tad.id)?.foughtAt || 0, fighters.get(anchorOf(tad).id)?.foughtAt || 0) < FRESH;

@@ -13,28 +13,29 @@
 //   at    - [lane, era]: the tree grows from left to right, one column per era
 const COLONY_TREE = {
   // Birth and family
-  nucleus: { at: [2, 0], icon: '🔵', name: 'Nucleus', hint: 'Guard the blueprint, outgrow the tail', effect: 'Unlocks Mitosis: tadpoles become cells', dna: 1 },
+  nucleus: { at: [1, 0], icon: '🔵', name: 'Nucleus', hint: 'Guard the blueprint, outgrow the tail', effect: 'Unlocks Mitosis: tadpoles become cells', dna: 1 },
   hibernate: { at: [0, 1], needs: 'nucleus', icon: '💤', name: 'Hibernate', hint: 'Sleep deeply, and you won\'t wake alone', effect: 'Cells can hibernate to give birth', dna: 2 },
   twins: { at: [0, 2], needs: 'hibernate', icon: '👯', name: 'Twins', hint: 'Life likes to say things twice', effect: 'Births come in pairs', dna: 3 },
   broodCare: { at: [0, 3], needs: 'twins', icon: '🍼', name: 'Brood Care', hint: 'No child is born hungry', effect: 'Newborns start with +5 plankton', ranks: 3, gene: 'brood' },
   spores: { at: [0, 4], needs: 'broodCare', icon: '🌱', name: 'Spores', hint: 'Even the end carries a seed', effect: 'Your last creature survives a fatal blow, every 3 min', ranks: 1, gene: 'spores' },
   gestation: { at: [1, 4], needs: 'broodCare', icon: '⏳', name: 'Fast Gestation', hint: 'The dream grows shorter', effect: 'Hibernate in half the time', dna: 4 },
   // Joining and sharing
-  adhesion: { at: [2, 1], needs: 'nucleus', icon: '🧲', name: 'Cell Adhesion', hint: 'Some touches never let go', effect: 'Cells can join edge to edge into one body', dna: 1 },
-  endosymbiosis: { at: [2, 2], needs: 'adhesion', icon: '🦠', name: 'Endosymbiosis', hint: 'Strangers move in and become family', effect: 'Tadpoles and bacteria can join bodies too', dna: 2 },
+  adhesion: { at: [1, 1], needs: 'nucleus', icon: '🧲', name: 'Cell Adhesion', hint: 'Some touches never let go', effect: 'Cells can join edge to edge into one body', dna: 1 },
+  endosymbiosis: { at: [1, 2], needs: 'adhesion', icon: '🦠', name: 'Endosymbiosis', hint: 'Strangers move in and become family', effect: 'Tadpoles and bacteria can join bodies too', dna: 2 },
   nanotubes: { at: [1, 3], needs: 'endosymbiosis', icon: '🪢', name: 'Nanotubes', hint: 'Give without letting go', effect: 'Lines carry items straight between creatures far apart', dna: 4 },
   sharedStores: { at: [2, 3], needs: 'endosymbiosis', icon: '🤲', name: 'Shared Stores', hint: 'One mouth, many bellies', effect: 'Plankton you can\'t hold goes to your hungriest creature', dna: 2 },
   schooling: { at: [2, 4], needs: 'sharedStores', icon: '🐟', name: 'Schooling', hint: 'Wounds close faster in good company', effect: '+50% healing near another of yours', ranks: 3, gene: 'school' },
   // Jobs for cells
-  differentiation: { at: [4, 1], needs: 'nucleus', icon: '🎭', name: 'Differentiation', hint: 'Be one thing, and be it forever', effect: 'Cells can take on a job: fighter, wall or storage', dna: 1 },
-  spines: { at: [3, 2], needs: 'differentiation', icon: '🌵', name: 'Spines', hint: 'Even stillness has teeth', effect: 'Job: wall that hurts', dna: 2 },
-  powerhouse: { at: [4, 2], needs: 'differentiation', icon: '⚡', name: 'Powerhouse', hint: 'A fire that burns underwater', effect: 'Job: burns plankton into ATP', dna: 2 },
+  differentiation: { at: [3, 1], needs: 'nucleus', icon: '🎭', name: 'Differentiation', hint: 'Be one thing, and be it forever', effect: 'Cells can take on a job: fighter, wall or storage', dna: 1 },
+  spines: { at: [2, 2], needs: 'differentiation', icon: '🌵', name: 'Spines', hint: 'Even stillness has teeth', effect: 'Job: wall that hurts', dna: 2 },
+  powerhouse: { at: [3, 2], needs: 'differentiation', icon: '⚡', name: 'Powerhouse', hint: 'A fire that burns underwater', effect: 'Job: burns plankton into ATP', dna: 2 },
   toxinGland: { at: [3, 3], needs: 'powerhouse', icon: '🧪', name: 'Toxin Gland', hint: 'A whisper that kills from afar', effect: 'Job: shoots enemies with ATP', dna: 3 },
   ribosome: { at: [4, 3], needs: 'powerhouse', icon: '🧶', name: 'Ribosome', hint: 'Read the thread, weave the world', effect: 'Job: makes enzymes', dna: 3 },
   packHunting: { at: [3, 4], needs: 'toxinGland', icon: '🐺', name: 'Pack Hunting', hint: 'The second bite goes deeper', effect: '+25% damage on an enemy another of yours just hit', dna: 3 },
   // Living off the ocean
   endocytosis: { at: [5, 0], icon: '🫧', name: 'Endocytosis', hint: 'What you embrace becomes yours', effect: 'Pick up items, not just plankton', dna: 1 },
   adaptation: { at: [5, 1], needs: 'endocytosis', icon: '✨', name: 'Adaptation', hint: 'Change, before the sea changes you', effect: 'Unlocks abilities: a dash, poison and more', dna: 1 },
+  startle: { at: [4, 2], needs: 'adaptation', icon: '👁️', name: 'Startle Reflex', hint: 'Be gone before the bite arrives', effect: 'SPACE to dodge a strike', dna: 2 },
   chemotaxis: { at: [5, 2], needs: 'adaptation', icon: '👃', name: 'Chemotaxis', hint: 'Distant places have a taste', effect: 'Sense landmarks on the minimap before you explore', dna: 2 },
   reefBuilders: { at: [5, 3], needs: 'chemotaxis', icon: '🪸', name: 'Reef Dwellers', hint: 'The coral mends what the sea breaks', effect: 'Reefs heal 2× more', ranks: 2, gene: 'reef' },
   currentRiders: { at: [4, 4], needs: 'reefBuilders', icon: '🌊', name: 'Current Riders', hint: 'Stop swimming. Start arriving.', effect: 'Currents carry you 35% faster', ranks: 2, gene: 'rider' },
@@ -592,17 +593,20 @@ const canDash = (tad) => hasPerk(tad, 'jet') && tad.type !== 'bacteria' && !tad.
 const canNova = (tad) => tad.type === 'cell' && hasPerk(tad, 'nova') && !tad.isHibernating;
 const selectedCreaturesWith = (test) => myTadpoles.filter(t => selectedTadpoles.has(t.id) && test(t));
 
-// SPACE: a creature gets out of the way, and one with a Jet Burst goes a good deal further
+// SPACE: a creature gets out of the way, once the colony has the reflex for it. One with a Jet
+// Burst doesn't need that, and goes a good deal further
+const canDodge = () => hasTech('startle');
+const canEscape = (tad) => canDodge(tad) || matesOf(tad).some(canDash);
 function useDash() {
   if (isDead || isSecondaryWindow) return;
   const now = Date.now();
-  for (const tad of Combat.whoDodges()) {
+  for (const tad of Combat.whoDodges(canEscape)) {
     const jet = matesOf(tad).find(t => canDash(t) && now >= (t.dashReadyAt || 0)), foe = tad.attackTarget || attackTarget;
     // At what it is after, unless it has to get away from something. One that rams goes right into it
     const isAtFoe = jet && foe && !isSteered(tad) && (hasPerk(jet, 'ram') || !Combat.threatTo(tad));
     const angle = isAtFoe ? Math.atan2(foe.y - tad.y, foe.x - tad.x) : Combat.wayFor(tad);
     if (!jet) {
-      Combat.slip(tad, angle);
+      if (canDodge(tad)) Combat.slip(tad, angle);
       continue;
     }
     jet.dashReadyAt = now + DASH_COOLDOWN;
@@ -850,7 +854,7 @@ function renderColonyHud() {
   // Runs every physics step, so only touch the DOM when something changed
   const now = Date.now();
   const abilities = [];
-  const dashers = selectedCreaturesWith(canDash), dodgers = selectedCreaturesWith(t => Combat.isFighting(t) && Combat.slipFar(anchorOf(t)) > 0).map(anchorOf);
+  const dashers = selectedCreaturesWith(canDash), dodgers = selectedCreaturesWith(t => canDodge(t) && Combat.isFighting(t) && Combat.slipFar(anchorOf(t)) > 0).map(anchorOf);
   const bombers = selectedCreaturesWith(canNova);
   const readiness = (list, field, cooldown) => {
     const wait = Math.max(0, Math.min(...list.map(t => (t[field] || 0) - now)));
