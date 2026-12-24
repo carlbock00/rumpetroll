@@ -104,3 +104,9 @@ dd small { font-size: 14px; font-weight: 500; color: var(--muted); }
   section { padding: 20px; }
   dl { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* Badges on a profile, see medal.css */
+.badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 10px; margin: 18px 0; padding: 0; list-style: none; }
+.badges li { width: 92px; font-size: 13px; line-height: 17px; text-align: center; }
+.badges .medal { --size: 58px; display: grid; margin: 0 auto 6px; }
+.badges small { display: block; opacity: 0.65; }

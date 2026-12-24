@@ -15,6 +15,7 @@ const createFights = require('./fights');
 const createCombat = require('./combat');
 const createChat = require('./chat');
 const createRanks = require('./ranks');
+const createBadges = require('./badges');
 const createExpansion = require('./expansion');
 const createWorld = require('./world');
 const createItems = require('./items');
@@ -129,6 +130,7 @@ const expansion = createExpansion({
   killed: (socketId, npc) => {
     people.tally(socketId, 'kills');
     if (npc.variant === 'boss') people.tally(socketId, 'leviathans');
+    if (npc.variant === 'golden') people.tally(socketId, 'golden');
   },
   handleNPCDeath: (npc) => handleNPCDeath(npc),
   moveSpeed: NPC_MOVE_SPEED,
@@ -199,6 +201,7 @@ const colonies = createColonies({
   dropFood: expansion.dropFood,
   dropItems: items.dropAll,
   beginnerTime: config.beginnerTime, shieldDelay: config.shieldDelay,
+  counted: (name, what) => badges.count(name, what),
   sleepersOf: (name) => people.sleepersOf(name),
   tellNear: (x, y, event, data) => sight.near(x, y, event, data),
   farmRate: (x, y) => Biomes.valueAt('farm', x, y) * Landmarks.ventFeeding(x, y, items.isBroken),
@@ -1094,7 +1097,7 @@ const people = createPeople({
   arrived: () => setTimeout(tendNeighbourhoods, 300), // Not an empty sea for the first few seconds
   levelOf: (player) => expansion.levelOf(player.name),
   xpOf: (name) => { const c = expansion.colonyOf(name); return c ? c.xp + c.level - 1 : 0; },
-  renamed(from, to) { expansion.rename(from, to); colonies.rename(from, to); },
+  renamed(from, to) { expansion.rename(from, to); colonies.rename(from, to); badges.rename(from, to); },
   colonyLost(name) {
     const had = { level: expansion.levelOf(name), tech: expansion.colonyOf(name)?.tech.length || 0 };
     expansion.forget(name);
@@ -1102,14 +1105,17 @@ const people = createPeople({
   },
   colonyBegan: colonies.night.colonyBegan,
   safeFor: colonies.night.safeFor, // Its research, level and discoveries die with it
-  forgotten(name) { expansion.forget(name); colonies.forget(name); },
+  forgotten(name) { expansion.forget(name); colonies.forget(name); badges.forget(name); },
+  badgesOf: (name) => badges.recordOf(name),
+  counted: (name, what, n) => badges.count(name, what, n),
   get sight() { return sight; }
 });
 const sight = createSight({ io, players, npcs, food, playerOf: people.playerOf });
 setTimeout(keepTime, Motion.STEP);
 const fights = createFights({ players, npcs, food, people, sight, expansion, combat, wildlife, colonies, attackRange: ATTACK_RANGE });
 const chat = createChat({ io, people });
-const ranks = createRanks({ people, levelOf: expansion.levelOf });
+const badges = createBadges({ players, colonyOf: expansion.colonyOf, tell: people.tell });
+const ranks = createRanks({ people, levelOf: expansion.levelOf, badgesOf: badges.listOf });
 
 io.engine.use(sessions);
 io.use(gate.letIn);
@@ -1162,7 +1168,7 @@ let isStopping = false;
 function stop(code) {
   if (isStopping) return;
   isStopping = true;
-  try { people.close(); expansion.save(); colonies.save(); } catch (error) { console.error('Could not save everything:', error); }
+  try { people.close(); expansion.save(); colonies.save(); badges.save(); } catch (error) { console.error('Could not save everything:', error); }
   const leave = () => { db.close(); process.exit(code); };
   io.close();
   server.close(leave);

@@ -98,6 +98,8 @@ const Farewell = (() => {
     byId('farewellFacts').replaceChildren(...(isDestroyed && had ? [
       lost && some(lost, 'creature'), `Level ${had.level}`, had.tech && `${had.tech} researched`, had.born && at - had.born > HOUR && `Lived for ${span(at - had.born)}`
     ] : []).filter(Boolean).map(fact => make('span', '', fact)));
+    const kept = isDestroyed ? Badges.rowOfMine() : [];
+    byId('farewellBadges').replaceChildren(...(kept.length ? [kept.length === 1 ? 'Your badge stays' : `Your ${kept.length} badges stay`, ...kept.slice(0, 8)] : []));
     const rows = storyOf(report);
     byId('farewellStory').replaceChildren(...rows);
     byId('farewellStory').parentElement.classList.toggle('hidden', !rows.length);

@@ -1037,7 +1037,8 @@ function showTreeNode(id) {
 const MENU_PAGES = {
   colony: { page: () => pageTechnology, title: 'Colony tree', key: 't' },
   upgrades: { page: () => pageUpgrades, title: 'Upgrades', key: 'u' },
-  evolution: { page: () => pageEvolution, title: 'Evolution', key: 'v' }
+  evolution: { page: () => pageEvolution, title: 'Evolution', key: 'v' },
+  badges: { page: () => document.getElementById('pageBadges'), title: 'Badges', key: 'b' }
 };
 const openMenuPage = () => (upgradeMenu.classList.contains('hidden') ? null : upgradeMenu.dataset.page);
 
@@ -1048,6 +1049,7 @@ function showMenuPage(name) {
   upgradeMenu.classList.remove('hidden');
   lookedAt.clear();
   updateUpgradeMenu();
+  Badges.renderPage();
   // Where the tree is wider than the window, start at the first era with something left to research
   const next = Object.values(COLONY_TREE).filter(n => ['ready', 'poor'].includes(nodeState(n))).map(n => n.at[1]);
   const tree = document.getElementById('colonyTree');
@@ -1069,7 +1071,7 @@ function initExpansion() {
     const menuOpen = !upgradeMenu.classList.contains('hidden');
     const key = e.key.toLowerCase();
     const page = Object.keys(MENU_PAGES).find(name => MENU_PAGES[name].key === key);
-    // T opens the colony tree, U and V the selected creature's upgrades and evolution; the same key or Escape closes
+    // T opens the colony tree, U and V the selected creature's upgrades and evolution, B the badges; the same key or Escape closes
     if (page || (menuOpen && key === 'escape')) {
       if (!page || openMenuPage() === page) upgradeMenu.classList.add('hidden');
       else showMenuPage(page);

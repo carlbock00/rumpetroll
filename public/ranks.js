@@ -104,12 +104,13 @@ window.Ranks = (() => {
     });
   }
 
-  function drawProfile({ creatures, isHere, seen, since, numbers }) {
-    body.replaceChildren(
+  function drawProfile({ creatures, isHere, seen, since, numbers, badges = [] }) {
+    body.replaceChildren(...[
       make('p', `rank-seen${isHere ? ' here' : ''}`, make('b', '', seen), ` · ${since}`),
       make('div', 'rank-colony', creatures.length ? stage : 'No creatures at the moment'),
+      badges.length && make('div', 'rank-badges', ...Badges.row(badges)),
       make('dl', '', ...numbers.map(([what, value, note]) => make('div', '', make('dt', '', what), make('dd', '', value, note && make('small', '', note)))))
-    );
+    ].filter(Boolean));
     if (!creatures.length) return;
     pictures.fit();
     const { clientWidth: wide, clientHeight: high } = stage;

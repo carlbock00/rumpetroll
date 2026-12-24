@@ -1,60 +1,29 @@
-// Safe to sleep: how ready the colony is for its owner to leave (the moon below the colony tree),
-// the clock that runs down while other players can't attack a new colony yet,
-// one word of warning for those who leave too early, and how a shield looks. The rules are in shield.js and night.js. Loaded before game.js, sharing its scope.
+// Who is safe, and for how long: the clock that runs down while other players can't attack a new
+// colony yet, how long the shield will last while its owner is away, one word of warning for those
+// who leave too early, and how a shield looks. The rules are in shield.js and night.js; what is
+// still missing for a good night is the first of the badges (badges.js). Loaded before game.js,
+// sharing its scope.
 const Safety = (() => {
   const byId = (id) => document.getElementById(id);
-  const button = byId('nightBtn'), panel = byId('nightPanel'), warning = byId('nightWarning');
+  const warning = byId('nightWarning');
   const clockBox = byId('safeClock'), clockNote = byId('safeNote');
-  const MOONS = ['🌑', '🌒', '🌓', '🌕'];
   const LONGEST = 48; // Hours. Then a colony leaves the sea until its owner is back
 
   const HURRY = 5 * 60000, SAY_FOR = 15000; // The clock changes its colour this long before the end, and says so this long after it, in ms
 
   let safeUntil = 0; // No other player can attack the colony before
-  let hasWarned = false, shownKey = '';
+  let hasWarned = false;
   const setSafeFor = (ms) => { safeUntil = Date.now() + (ms || 0); };
 
-  function goals() {
-    const { NIGHT, EATS_AN_HOUR, DEFENDERS } = Shield, stored = Math.floor(Shield.holds(myTadpoles)), wanted = NIGHT * EATS_AN_HOUR;
-    const fighters = myTadpoles.filter(Shield.canFight).length;
-    const how = !hasTech('nucleus') ? 'Research Nucleus in the colony tree' : !myTadpoles.some(t => t.type === 'cell') ? 'First a tadpole has to become a cell'
-      : !hasTech('differentiation') ? 'Research Differentiation in the colony tree' : 'Choose it for a cell under Upgrades';
-    return [
-      { text: 'Grow a Protector', isDone: myTadpoles.some(t => t.hasProtector), more: how },
-      { text: `${DEFENDERS} creatures that can fight`, isDone: fighters >= DEFENDERS, more: `You have ${fighters}` },
-      { text: `Store ${wanted} plankton`, isDone: stored >= wanted, more: `You have ${stored}. That feeds the shield for a night` }
-    ];
-  }
-  const isReady = () => goals().every(g => g.isDone);
   const shieldHours = () => (myTadpoles.some(t => t.hasProtector) ? Shield.hoursFor(Shield.holds(myTadpoles)) : 0);
   const inWords = (hours) => (hours >= LONGEST ? `${LONGEST}+ h` : hours >= 1 ? `${Math.floor(hours)} h` : `${Math.max(1, Math.round(hours * 60))} min`);
 
-  // ---------- The moon and what is still missing ----------
-  function render() {
-    const isThere = myTadpoles.length > 0 && !isSecondaryWindow && !isDead;
-    button.classList.toggle('hidden', !isThere);
-    if (!isThere) return toggle(false);
-    const list = goals(), done = list.filter(g => g.isDone).length, hours = shieldHours();
-    const label = done === 3 ? `Safe for ${inWords(hours)}` : `Safe to sleep ${done}/3`;
-    const isShown = !panel.classList.contains('hidden');
-    const note = [hours ? `While you are away your shield lasts ${inWords(hours)}. Then it fades.` : 'While you are away others can attack your colony. A Protector shields all of it.'];
-    const key = JSON.stringify([label, isShown && [list, note]]);
-    if (key === shownKey) return;
-    shownKey = key;
-    button.textContent = `${MOONS[done]} ${label}`;
-    button.classList.toggle('safe', done === 3);
-    if (!isShown) return;
-    panel.replaceChildren(...list.map(g => {
-      const row = Object.assign(document.createElement('p'), { className: g.isDone ? 'done' : '', textContent: `${g.isDone ? '✓' : '○'} ${g.text}` });
-      if (!g.isDone) row.append(Object.assign(document.createElement('small'), { textContent: g.more }));
-      return row;
-    }), ...note.map(textContent => Object.assign(document.createElement('p'), { className: 'note', textContent })));
+  // The moon next to the colony level: the colony has a shield for so long
+  const moon = byId('moon');
+  function showMoon() {
+    const hours = isDead || isSecondaryWindow ? 0 : shieldHours(), text = hours ? `🌕 ${inWords(hours)}` : '';
+    if (moon.textContent !== text) moon.textContent = text;
   }
-  function toggle(isOpen = panel.classList.contains('hidden')) {
-    panel.classList.toggle('hidden', !isOpen);
-    button.setAttribute('aria-expanded', isOpen);
-  }
-  const isOpen = () => !panel.classList.contains('hidden');
 
   // ---------- The clock of those who are new here ----------
   let shownTime = '', wasSafe = false;
@@ -78,9 +47,10 @@ const Safety = (() => {
   // ---------- One warning ----------
   // The pointer leaves through the top, where the tab is closed
   function warn() {
-    if (hasWarned || !isPlaying() || !myTadpoles.length || isReady()) return;
+    if (hasWarned || !isPlaying() || !myTadpoles.length || Badges.isReady()) return;
     hasWarned = true;
     warning.classList.remove('hidden');
+    const button = byId('goalBtn');
     button.classList.add('hinted');
     setTimeout(() => { warning.classList.add('hidden'); button.classList.remove('hinted'); }, 9000);
   }
@@ -111,7 +81,6 @@ const Safety = (() => {
   }
 
   function init() {
-    button.addEventListener('click', () => { toggle(); button.blur(); render(); });
     clockBox.addEventListener('click', () => {
       clockBox.setAttribute('aria-expanded', !clockNote.classList.toggle('hidden'));
       clockBox.blur();
@@ -119,8 +88,8 @@ const Safety = (() => {
     document.documentElement.addEventListener('mouseleave', (e) => { if (e.clientY <= 0) warn(); });
     Farewell.listen();
     socket.on('shieldHit', ({ id, isBroken }) => hits.set(id, { at: Date.now(), isBroken }));
-    setInterval(render, 500);
+    setInterval(showMoon, 500);
     setInterval(showClock, 200);
   }
-  return { init, draw, isReady, isOpen, setSafeFor };
+  return { init, draw, shieldHours, inWords, setSafeFor };
 })();

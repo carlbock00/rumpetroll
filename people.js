@@ -84,7 +84,7 @@ module.exports = function createPeople(ctx) {
   function greet(socket, player, more) {
     const { name } = player;
     socket.data.watches = !!more.isSecondary;
-    socket.emit('init', { id: player.id, you: about(socket.data.me), version: ctx.version, creatures: player.creatures.map(({ line, ...c }) => c), safeFor: ctx.safeFor(name), ...more });
+    socket.emit('init', { id: player.id, you: about(socket.data.me), version: ctx.version, creatures: player.creatures.map(({ line, ...c }) => c), safeFor: ctx.safeFor(name), badges: ctx.badgesOf(name), ...more });
     if (!maps.has(name)) maps.set(name, new Set(saves.get('map', name) || []));
     if (maps.get(name).size && !more.resumed) socket.emit('restoreExploredRegions', { regions: [...maps.get(name)] });
     ctx.sight.join(socket);
@@ -359,7 +359,12 @@ module.exports = function createPeople(ctx) {
     const player = playerOf(name);
     if (player && !player.isDead && Date.now() - (player.countedAt || 0) > 5000) count(player, true);
   }
-  const tally = (playerId, what, n = 1) => { const t = players[playerId]?.tally; if (t) t[what] = (t[what] || 0) + n; };
+  function tally(playerId, what, n = 1) {
+    const player = players[playerId];
+    if (!player) return;
+    player.tally[what] = (player.tally[what] || 0) + n;
+    ctx.counted(player.name, what, n);
+  }
 
   function saveAll() {
     saves.together(() => {

@@ -155,11 +155,11 @@ describe('beginners', () => {
     const victim = await sleeper(raider, name), at = victim.x + 50; // It may have drifted
     raider.put(at, victim.y);
     for (let i = 0; i < 3; i++) strike(raider, victim, at, victim.y);
-    assert.match((await raider.next('colonyNews')).text, /safe for 1\d\d more min/);
+    assert.match((await raider.next('colonyNews')).text, /safe for (59|60) more min/);
     assert.equal(raider.sees(c => c.id === victim.id).health, victim.health);
 
     const window = await browser.play();
-    assert.ok(window.me.safeFor > 7100000 && window.me.safeFor <= 7200000);
+    assert.ok(window.me.safeFor > 3500000 && window.me.safeFor <= 3600000);
     const mine = window.me.creatures[0].id;
     const awake = await until(() => raider.sees(c => c.kind === 2 && c.id === mine), 'it awake');
     raider.say('attackPlayer', { targetId: window.me.id, creatureId: awake.id, damage: 20, attackerId: raider.me.creatures[0].id, x: 60, y });

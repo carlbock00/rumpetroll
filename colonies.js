@@ -11,6 +11,7 @@ const { saves } = require('./db');
 const createNight = require('./night');
 const Absence = require('./absence');
 const Shield = require('./public/shield');
+const Goals = require('./public/goals');
 
 const RAID_GRACE = 8 * 60000;           // Before the first one, once a colony is worth it
 const RAID_GAP = 10 * 60000, RAID_VARIES = 5 * 60000;
@@ -113,6 +114,10 @@ module.exports = function createColonies(ctx) {
     delete state.away[owner];
     if (!away?.story) return;
     const report = Absence.reportOf(away);
+    if (!report.lost) { // For the badges
+      if (Date.now() - away.since > Goals.NIGHT * 3600000) ctx.counted(owner, 'nights');
+      if (report.story.some(c => c.held) && !report.story.some(c => c.broke)) ctx.counted(owner, 'held');
+    }
     if (report.story.some(c => !c.faded)) ctx.tell(owner, 'raidReport', { ...report, left: cells.length });
     else if (report.made.length) setTimeout(() => say(owner, `Away: ${report.made.map(([what, n]) => `+${n} ${what === 'atp' ? 'ATP' : what}`).join(', ')}`, 'level'), 3000);
   }

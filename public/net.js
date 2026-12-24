@@ -84,7 +84,7 @@ socket.on('you', (you) => {
   takeIdentity(you);
 });
 
-socket.on('init', ({ id, you, version, creatures, isSecondary, resumed, died, safeFor }) => {
+socket.on('init', ({ id, you, version, creatures, isSecondary, resumed, died, safeFor, badges }) => {
   if (gameVersion && version !== gameVersion) return location.reload();
   gameVersion = version;
   clearTimeout(lostTimer);
@@ -102,6 +102,7 @@ socket.on('init', ({ id, you, version, creatures, isSecondary, resumed, died, sa
   isSwitching = false;
   isSecondaryWindow = !!isSecondary;
   Safety.setSafeFor(safeFor);
+  Badges.hear(badges);
   if (!isSecondary) playedOn = socket.id;
   tellAll();
   if (died) return showDeath(died); // While nobody was here

@@ -21,8 +21,8 @@ const Tips = (() => {
       isDone: () => myTadpoles.some(t => t.hasProtector)
     },
     {
-      id: 'sleep', text: 'Make your colony safe to sleep', button: byId('nightBtn'),
-      isDue: () => myTadpoles.some(t => t.type === 'cell'), isDone: () => Safety.isOpen() || Safety.isReady()
+      id: 'sleep', text: 'Make your colony safe to sleep', button: byId('goalBtn'),
+      isDue: () => myTadpoles.some(t => t.type === 'cell'), isDone: () => Badges.isOpen() || Badges.isReady()
     },
     {
       id: 'evolution', text: 'See how to become a cell', button: byId('evolveBtn'),
@@ -96,7 +96,7 @@ const Tips = (() => {
     known = colony;
 
     // The last of the first steps. From here on it is up to the player
-    if (Safety.isReady()) {
+    if (Badges.isReady()) {
       skip();
       return announce('Safe to sleep. The sea is yours', 'level');
     }

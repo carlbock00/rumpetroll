@@ -24,7 +24,7 @@ function ago(at) {
 }
 const BY = { level: count, kills: count, creatures: count, seconds: duration }; // What a list can go by, and how it is written
 
-module.exports = function createRanks({ people, levelOf }) {
+module.exports = function createRanks({ people, levelOf, badgesOf }) {
   function creaturesOf(name) {
     const playing = people.playerOf(name);
     return playing && !playing.isDead ? playing.creatures : saves.get('colony', name)?.creatures || [];
@@ -58,7 +58,7 @@ module.exports = function createRanks({ people, levelOf }) {
     people.countNow(username);
     const n = stats.get(id), level = levelOf(username);
     return {
-      id, name: username, isHere, creatures: creaturesOf(username),
+      id, name: username, isHere, creatures: creaturesOf(username), badges: badgesOf(username),
       seen: isHere ? 'Playing now' : n.seen_at ? `Last played ${ago(n.seen_at)}` : 'Has not played yet',
       since: `joined in ${month(new Date(`${owner.created_at}Z`))}`,
       numbers: [

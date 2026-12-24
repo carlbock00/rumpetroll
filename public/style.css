@@ -634,7 +634,9 @@ body {
 .farewell .when { margin-top: 4px; color: #b9d2e4; font-size: 16px; line-height: 22px; text-align: center; text-wrap: balance; }
 .facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin-top: 12px; }
 .facts:empty { display: none; }
-.facts span { padding: 4px 13px; font-size: 13px; line-height: 18px; background: rgba(150, 205, 240, 0.12); border: 1px solid rgba(170, 215, 245, 0.2); border-radius: 14px; }
+.facts.keeps { align-items: center; color: #cfe0ec; font-size: 13px; }
+.keeps .medal { --size: 30px; }
+.facts > span:not(.medal) { padding: 4px 13px; font-size: 13px; line-height: 18px; background: rgba(150, 205, 240, 0.12); border: 1px solid rgba(170, 215, 245, 0.2); border-radius: 14px; }
 .parts { display: grid; grid-template-columns: 1.35fr 1fr; grid-template-rows: auto 1fr; gap: 12px; width: 100%; margin-top: 18px; }
 .parts section { padding: 14px 20px 16px; font-size: 14px; line-height: 20px; background: rgba(8, 24, 42, 0.5); border: 1px solid rgba(160, 210, 240, 0.16); border-radius: 20px; }
 .parts section:first-child { grid-row: 1 / 3; }
@@ -1529,7 +1531,52 @@ body:not(.may-cheat) .only-cheats { display: none; }
 .open-tree:hover { background: var(--tile-hover); }
 .open-tree.ready { border-color: #ffd54a; color: #ffd54a; }
 
-.open-tree.safe { border-color: #7df0b4; color: #a4f2b6; }
+.colony-row #moon { margin-left: auto; color: #dfe9c8; font-size: 12px; white-space: nowrap; }
+
+/* The next goal, with how far it is, and what is missing (badges.js) */
+.open-tree.goal { display: flex; justify-content: space-between; gap: 6px; padding: 7px 12px; text-align: left; white-space: nowrap; background: linear-gradient(90deg, rgba(143, 240, 207, 0.24) var(--share, 0%), transparent 0), var(--panel); }
+.open-tree.goal.hidden { display: none; }
+.open-tree.goal:hover { background: linear-gradient(90deg, rgba(143, 240, 207, 0.36) var(--share, 0%), transparent 0), var(--tile-hover); }
+.open-tree.goal > :first-child { overflow: hidden; text-overflow: ellipsis; }
+.count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.goal-bar { display: block; height: 6px; margin-top: 7px; overflow: hidden; background: rgba(3, 14, 24, 0.7); border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(150, 215, 240, 0.16); }
+.goal-bar i { display: block; height: 100%; background: linear-gradient(90deg, #58c9a4, #a6f7da); border-radius: 3px; }
+.all-badges { display: flex; justify-content: space-between; width: calc(100% + 8px); margin: 9px -4px -2px; padding: 6px 10px; font: inherit; color: var(--text); background: var(--tile); border: none; border-radius: 11px; cursor: pointer; }
+.all-badges:hover { background: var(--tile-hover); }
+
+/* All badges */
+.badges-page { width: min(860px, 86vw); }
+.badges-about { max-width: 520px; margin: -4px auto 4px; color: var(--muted); font-size: 14px; line-height: 20px; text-align: center; text-wrap: balance; }
+.badges-about b { color: var(--text); }
+.badges-page h2 { margin: 14px 4px 7px; color: #9fc4de; font-size: 13px; font-weight: 600; }
+.badge-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+.badge-card { display: flex; align-items: center; gap: 13px; min-width: 0; padding: 11px 14px 11px 11px; font: inherit; text-align: left; color: var(--muted); background: rgba(150, 215, 240, 0.05); border: 1.5px solid rgba(150, 215, 240, 0.1); border-radius: 18px; cursor: pointer; transition: background 0.2s, border-color 0.2s; }
+.badge-card:hover { background: var(--tile-hover); }
+.badge-card.earned { color: var(--text); background: linear-gradient(120deg, rgba(255, 224, 140, 0.11), rgba(150, 215, 240, 0.06) 60%); border-color: rgba(255, 224, 150, 0.24); }
+.badge-card.pinned { border-color: var(--mint); box-shadow: 0 0 14px rgba(143, 240, 207, 0.25); }
+.badge-words { flex: 1; min-width: 0; }
+.badge-words b { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text); font-size: 14.5px; font-weight: 650; }
+.badge-words small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 16px; }
+.badge-words em { color: var(--muted); font-size: 11.5px; font-style: normal; line-height: 16px; font-variant-numeric: tabular-nums; }
+.badge-way { display: flex; align-items: center; gap: 9px; }
+.badge-way .goal-bar { flex: 1; margin: 5px 0; }
+.metals { display: inline-flex; gap: 4px; }
+.metals i { width: 8px; height: 8px; border-radius: 50%; background: rgba(150, 190, 215, 0.2); }
+.metals .bronze { background: #dd9560; }
+.metals .silver { background: #dbe7f2; }
+.metals .gold { background: #ffd54a; }
+
+/* The moment one is earned */
+.award { position: fixed; top: 76px; left: 50%; z-index: 3500; display: flex; align-items: center; gap: 18px; padding: 14px 30px 14px 18px; font: inherit; text-align: left; color: var(--text); background: linear-gradient(120deg, #493e1f, #0e2336 55%); border: 1px solid rgba(255, 224, 140, 0.5); border-radius: 48px; box-shadow: 0 0 50px rgba(255, 214, 110, 0.25), 0 14px 40px rgba(0, 0, 0, 0.45); opacity: 0; transform: translate(-50%, -26px); pointer-events: none; cursor: pointer; transition: opacity 0.5s, transform 0.5s; }
+.award.shown { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.award .medal { --size: 76px; }
+.award.shown .medal { animation: medal 0.9s cubic-bezier(0.2, 1.7, 0.4, 1); }
+.award.shown .medal::before { animation: shine 5s linear; }
+.award b { display: block; font-size: 20px; line-height: 26px; }
+.award small { color: #f3dfa6; font-size: 13.5px; }
+@keyframes medal { from { opacity: 0; transform: scale(2.4) rotate(-50deg); } 45% { opacity: 1; } }
+@keyframes shine { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { .award.shown .medal, .award.shown .medal::before { animation: none; } }
 
 /* New here: the ring runs empty (safety.js) */
 .safe-clock { --glow: 143, 240, 207; display: flex; align-items: center; gap: 9px; width: 100%; margin-bottom: 10px; padding: 5px 10px 5px 5px; font: inherit; text-align: left; color: var(--text); background: linear-gradient(100deg, rgba(var(--glow), 0.2), rgba(var(--glow), 0.05)), var(--panel); border: 1px solid rgba(var(--glow), 0.55); border-radius: 23px; box-shadow: 0 0 16px rgba(var(--glow), 0.22); cursor: pointer; transition: border-color 1s, box-shadow 1s; }
@@ -1843,6 +1890,8 @@ body:has(.ranks:not(.hidden)) :is(.colony-hud, .biome-mark) { visibility: hidden
 .rank-seen.here { color: var(--muted); }
 .rank-seen.here b { color: var(--mint); }
 .rank-colony { position: relative; height: 236px; margin: 8px 0 12px; display: grid; place-items: center; font-size: 14px; color: var(--muted); border-radius: 18px; background: radial-gradient(closest-side, rgba(90, 190, 220, 0.2), transparent); }
+.rank-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 13px; }
+.rank-badges .medal { --size: 42px; }
 .ranks dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-bottom: 18px; }
 .ranks dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 9px 13px; background: var(--tile); border-radius: 12px; }
 .ranks dt { font-size: 13px; color: var(--muted); }
@@ -1864,6 +1913,13 @@ body:has(.ranks:not(.hidden)) :is(.colony-hud, .biome-mark) { visibility: hidden
   #chatInput { flex: 1; width: 0; font-size: 16px; margin-right: 8px; } /* Smaller type makes a phone zoom in */
   .chat-display { top: auto; bottom: calc(58px + env(safe-area-inset-bottom)); }
   .notice { top: auto; bottom: calc(110px + env(safe-area-inset-bottom)); }
+  .badges-page { width: 84vw; }
+  .badge-cards { grid-template-columns: 1fr; gap: 7px; }
+  .badge-card { padding: 8px 12px 8px 9px; }
+  .badge-card .medal { --size: 48px; }
+  .award { top: 190px; gap: 13px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 22px 10px 12px; }
+  .award .medal { --size: 60px; }
+  .award b { font-size: 17px; line-height: 22px; }
   .cheat-list { display: none; }
   :root { --creatures: 200px; --lone: 200px; }
   .ranks { top: max(8px, env(safe-area-inset-top)); left: 8px; right: 8px; width: auto; max-height: calc(100dvh - 16px); }

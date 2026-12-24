@@ -83,7 +83,7 @@ A browser is only told about what its creatures could see, and only what it can'
 | `wildlife.js` | Hunters, amoebas, snares and other wild creatures with ways of their own: where they live and what they do |
 | `gate.js` | Limits, and which messages are let in at all. **A new message has to be listed here** |
 | `auth.js`, `sessions.js`, `mail.js`, `chat.js` | Accounts, logins, mails, chat |
-| `ranks.js` | The ranks, and what others may know about a colony |
+| `ranks.js`, `badges.js` | The ranks, and what others may know about a colony; who has earned which badge |
 | `pages.js`, `portrait.js`, `html.js` | The pages around the game |
 | `db.js`, `oldsaves.js` | The database; bringing over data of older versions |
 | `night.js` | What protects a colony: the first hour, the shield while its owner is away, sleepers that fight back |
@@ -99,10 +99,11 @@ A browser is only told about what its creatures could see, and only what it can'
 | `groups.js`, `bodies.js`, `jobs.js` | Groups, joined cells, special cells |
 | `combat.js` | Strikes, dodges, wounds |
 | `wildlife.js` | How those creatures look, and what their darts, grips and bursts do |
-| `safety.js`, `tips.js` | Safe to sleep, how shields look; the first steps |
+| `safety.js`, `tips.js` | The clock of new colonies, how long a shield lasts and how it looks; the first steps |
+| `badges.js` | The next goal, the page with all badges, the moment one is earned. What there is to earn is in `goals.js`, `medal.css` is how they look |
 | `farewell.js`, `portraits.js` | The page for creatures that died while their player was away; living pictures of creatures, for it and the ranks |
 | `expansion.js`, `items.js`, `world.js` | Tree, upgrades, items, landmarks |
-| `biomes.js`, `terrain.js`, `landmarks.js`, `structures.js`, `shield.js`, `strikes.js` | Rules shared with the server |
+| `biomes.js`, `terrain.js`, `landmarks.js`, `structures.js`, `shield.js`, `strikes.js`, `goals.js` | Rules shared with the server |
 | `motion.js`, `memory.js` | Where others are right now; remembering what was worked out. Also shared |
 | `idling.js`, `away.js` | How creatures swim about while their player is away (the first one is shared); is anybody at the keyboard? |
 | `sea.js`, `cells.js`, `look.js` and the rest | How it all looks |

@@ -7,6 +7,7 @@ const config = require('./config');
 const html = require('./html');
 const portrait = require('./portrait');
 const { accounts } = require('./db');
+const { BADGES, metalOf, tiers } = require('./public/goals');
 
 const profile = (name) => `/u/${encodeURIComponent(name)}`; // Old names may hold anything
 
@@ -20,6 +21,7 @@ const page = ({ title, user, script, about }, body) => html`<!DOCTYPE html>
   <meta name="theme-color" content="#071521">
   <link rel="icon" href="/icon.svg">
   <link rel="stylesheet" href="/site.css">
+  <link rel="stylesheet" href="/medal.css">
 </head>
 <body>
   <header>
@@ -125,7 +127,7 @@ module.exports = function createPages({ ranks, sessions, version }) {
   router.get('/u/:name', look, (req, res) => {
     const owner = ranks.profile(req.params.name);
     if (!owner) return notFound(res);
-    const { name, numbers, creatures } = owner, isMine = res.locals.user?.id === owner.id;
+    const { name, numbers, creatures, badges } = owner, isMine = res.locals.user?.id === owner.id;
     if (name !== req.params.name) return res.redirect(301, profile(name));
     const [[, level], , [, kills]] = numbers;
     send(res, { title: name, about: `${name}'s colony in ${config.siteName}: level ${level}, ${kills} kills` }, html`
@@ -135,6 +137,9 @@ module.exports = function createPages({ ranks, sessions, version }) {
     </div>
     <p class="seen">${owner.isHere ? html`<b class="here">${owner.seen}</b>` : owner.seen} · ${owner.since}</p>
     <figure>${portrait(creatures) || html`<p class="more">No creatures at the moment</p>`}</figure>
+    ${badges.length > 0 && html`<ul class="badges">${badges.map(({ id, tier }) => ({ badge: BADGES[id], metal: metalOf(BADGES[id], tier) })).map(({ badge, metal }) => html`
+      <li><span class="medal ${metal}"><i>${badge.icon}</i></span>${badge.name}${tiers(badge) > 1 && html`<small>${metal}</small>`}</li>`)}
+    </ul>`}
     <dl>${numbers.map(([what, value, note]) => html`
       <div><dt>${what}</dt><dd>${value}${note && html` <small>${note}</small>`}</dd></div>`)}
     </dl>`);
