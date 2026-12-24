@@ -17,7 +17,7 @@ const SLACK = 1.5;        // Both sides have moved since the blow was struck
 const MOST_SPLASH = 200;
 
 module.exports = function createFights(ctx) {
-  const { players, npcs, food, people, sight, expansion, combat, wildlife } = ctx;
+  const { players, npcs, food, people, sight, expansion, combat, wildlife, colonies } = ctx;
   const finite = Number.isFinite;
 
   // The creature behind a message, and where it is
@@ -59,6 +59,17 @@ module.exports = function createFights(ctx) {
     return null;
   }
 
+  // New colonies can't be attacked. Whoever tries is told so, now and then
+  function isSafe(owner, socket) {
+    const left = colonies.night.safeFor(owner);
+    if (!left) return false;
+    if (Date.now() - (socket.data.toldSafeAt || 0) > 6000) {
+      socket.data.toldSafeAt = Date.now();
+      socket.emit('colonyNews', { text: `${owner} is new here: safe for ${Math.ceil(left / 60000)} more min`, kind: 'base' });
+    }
+    return true;
+  }
+
   // Strikes of players' creatures under way: creature → { to, at }
   const begun = new Map();
   setInterval(() => { for (const [id, { at }] of begun) if (Date.now() - at > ANNOUNCED) begun.delete(id); }, 10000).unref();
@@ -97,6 +108,14 @@ module.exports = function createFights(ctx) {
       let npc = data && Object.hasOwn(npcs, data.npcId) && npcs[data.npcId];
       const from = npc && player && striker(player, data);
       if (!from || Math.hypot(npc.x - from.x, npc.y - from.y) > expansion.reach(npc) * SLACK) return;
+      if (npc.isIdlePlayer) {
+        if (isSafe(npc.ownerName, socket)) return;
+        if (colonies.night.shieldOf(npc.ownerName)?.isUp) {
+          const force = strength(player, from.c, data.damage);
+          if (force) colonies.guarded(npc, force, player);
+          return;
+        }
+      }
       // A sleeping Protector takes the hits meant for creatures behind it
       if (npc.isIdlePlayer) npc = Structures.guardOf(npc, from, people.sleepersOf(npc.ownerName)) || npc;
 
@@ -106,6 +125,10 @@ module.exports = function createFights(ctx) {
       npc.lastHit = Date.now();
       npc.provoked = true;
       npc.provokedBy = socket.id;
+      if (npc.isIdlePlayer) {
+        colonies.guarded(npc, 0, player); // Remembers who it was
+        colonies.night.rise(npc.ownerName, npc, socket.id);
+      }
       const angle = Math.atan2(npc.y - from.y, npc.x - from.x);
       npc.vx += Math.cos(angle);
       npc.vy += Math.sin(angle);
@@ -121,6 +144,7 @@ module.exports = function createFights(ctx) {
       const from = striker(player, data);
       const victim = target.creatures.find(c => c.id === data.creatureId);
       if (!from || !victim || Math.hypot(victim.x - from.x, victim.y - from.y) > (ctx.attackRange + victim.radius) * SLACK + 60) return;
+      if (isSafe(target.name, socket)) return;
       const damage = strength(player, from.c, data.damage);
       if (!damage) return;
       const strike = player.creatures.some(c => c.id === data.strike) ? data.strike : from.c.id; // Joined cells strike as one

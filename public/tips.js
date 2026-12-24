@@ -16,6 +16,15 @@ const Tips = (() => {
   // What comes up later in the game goes first. With a button the tip unfolds below it, otherwise it floats in the sea
   const TIPS = [
     {
+      id: 'protector', text: 'Make this cell a Protector', button: byId('upgradeBtn'),
+      isDue: () => { const c = selectedCreature(); return seen.includes('sleep') && !!c && canBecomeProtector(c); },
+      isDone: () => myTadpoles.some(t => t.hasProtector)
+    },
+    {
+      id: 'sleep', text: 'Make your colony safe to sleep', button: byId('nightBtn'),
+      isDue: () => myTadpoles.some(t => t.type === 'cell'), isDone: () => Safety.isOpen() || Safety.isReady()
+    },
+    {
       id: 'evolution', text: 'See how to become a cell', button: byId('evolveBtn'),
       isDue: () => selectedCreature()?.type === 'tadpole' && hasResearched(),
       isDone: () => isOpen('evolution')
@@ -25,16 +34,19 @@ const Tips = (() => {
     { id: 'eat', text: 'Click to eat', at: () => snack, isDue: () => !!findSnack(), isDone: hasEaten },
     { id: 'swim', text: 'Click to swim', at: () => myTadpoles[0], isDue: () => true, isDone: () => hypot(myTadpoles[0].vx, myTadpoles[0].vy) > 0.5 || hasEaten() }
   ];
+  const armour = allAbilities().find(a => a.id === 'protector');
+  const canBecomeProtector = (c) => c.type === 'cell' && !missingStep(c, armour) && !closedBy(c, armour) && hasItems(c, armour.cost);
   const ALL = TIPS.map(tip => tip.id);
 
   // What this browser is done with, and whose colony that was
-  let { seen = [], owner = null } = JSON.parse(localStorage.getItem('tips')) || {};
+  let { seen = [], owner = null, version = 1 } = JSON.parse(localStorage.getItem('tips')) || {};
+  if (seen.length >= 5 && !seen.includes('sleep') && version < 2) seen = ALL; // Was done with them before there were tips about sleeping
   let known = null; // The colony as of the last frame
   let shown = null, coming = null, comingSince = 0, restUntil = 0;
 
   function save(ids) {
     seen = ids;
-    localStorage.setItem('tips', JSON.stringify({ seen, owner }));
+    localStorage.setItem('tips', JSON.stringify({ seen, owner, version: 2 }));
   }
 
   // The plankton to start with: near, in open water, and no hunter around it
@@ -82,6 +94,12 @@ const Tips = (() => {
       save(isNew || colony === known ? seen : ALL); // Whoever brings a colony along has played before. Signing up keeps the same one
     }
     known = colony;
+
+    // The last of the first steps. From here on it is up to the player
+    if (Safety.isReady()) {
+      skip();
+      return announce('Safe to sleep. The sea is yours', 'level');
+    }
 
     const now = performance.now();
     for (const { id, isDone } of TIPS) {

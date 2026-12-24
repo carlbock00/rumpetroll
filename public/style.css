@@ -1310,6 +1310,25 @@ body:not(.may-cheat) .only-cheats { display: none; }
 .open-tree:hover { background: var(--tile-hover); }
 .open-tree.ready { border-color: #ffd54a; color: #ffd54a; }
 
+.open-tree.safe { border-color: #7df0b4; color: #a4f2b6; }
+
+/* Safe to sleep: what is still missing, and how long the shield lasts (safety.js) */
+.night-panel { margin-top: 6px; padding: 9px 10px; line-height: 16px; background: var(--panel); border: 1px solid var(--edge); border-radius: 14px; }
+.night-panel p + p { margin-top: 6px; }
+.night-panel .done { color: #a4f2b6; }
+.night-panel small { display: block; padding-left: 15px; color: var(--muted); font-size: 11px; line-height: 14px; }
+.night-panel .note { color: var(--muted); font-size: 11px; line-height: 14px; }
+.night-panel.warning { border-color: rgba(255, 213, 74, 0.5); color: #ffe9b0; }
+.night-panel.hidden, .open-tree.hidden, .raid-report.hidden { display: none; }
+.raid-report {
+  position: fixed; top: 90px; left: 50%; z-index: 1400; width: min(320px, calc(100vw - 40px)); padding: 16px 20px; transform: translateX(-50%);
+  color: var(--text); font-size: 14px; line-height: 20px; text-align: center;
+  background: var(--panel); border: 1px solid var(--edge); border-radius: 20px;
+}
+.raid-report p { margin-top: 5px; }
+.raid-report button { margin-top: 12px; padding: 6px 22px; font: inherit; color: var(--text); background: var(--tile); border: 1px solid var(--edge); border-radius: 14px; cursor: pointer; }
+.raid-report button:hover { background: var(--tile-hover); }
+
 .colony-wallet {
   display: flex;
   flex-wrap: wrap;

@@ -1,0 +1,165 @@
+// Safe to sleep: beginners, shields, sleepers that fight back, and what their owner hears of it
+const { test, describe, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { startServer, sleep, until } = require('./helpers');
+const { newShield, stepShield, hitShield, strengthOf } = require('../night');
+
+const HOUR = 3600, DELAY = 60000;
+const protector = (more) => ({ id: 'p', type: 'cell', hasProtector: true, health: 120, food: 50, ...more });
+// Lets time pass, a second at a time
+function pass(s, cells, from, seconds) {
+  for (let i = 1; i <= seconds; i++) stepShield(s, cells, from + i * 1000, 1, DELAY);
+  return from + seconds * 1000;
+}
+
+describe('the shield', () => {
+  test('closes after a minute, lasts a night on 50 plankton, then fades in half an hour', () => {
+    const cells = [protector()], s = newShield(cells, 0);
+    let now = pass(s, cells, 0, 59);
+    assert.equal(s.isUp, false);
+    now = pass(s, cells, now, 1);
+    assert.equal(s.isUp, true);
+    now = pass(s, cells, now, 9.9 * HOUR);
+    assert.equal(s.hp, strengthOf(cells));
+    now = pass(s, cells, now, 0.35 * HOUR);
+    assert.ok(s.isUp && s.hp < strengthOf(cells), 'fading');
+    pass(s, cells, now, 0.5 * HOUR);
+    assert.equal(s.isUp, false);
+    assert.ok(cells[0].health > 0 && cells[0].food < 0.01);
+  });
+  test('more Protectors make it stronger, and it lasts as long', () => {
+    const one = [protector()], three = [protector({ food: 50 }), protector({ food: 0 }), protector({ food: 0 })];
+    assert.equal(strengthOf(three), 3 * strengthOf(one));
+    for (const cells of [one, three]) {
+      const s = newShield(cells, 0);
+      pass(s, cells, 0, 5 * HOUR);
+      assert.ok(Math.abs(cells[0].food - 25) < 0.2, `${cells[0].food}`);
+    }
+  });
+  test('does not live on what is farmed meanwhile', () => {
+    const cells = [protector({ food: 5 }), { id: 'b', type: 'bacteria', health: 60, food: 0 }], s = newShield(cells, 0);
+    let now = 0;
+    for (let i = 0; i < 20; i++) { cells[1].food = 30; now = pass(s, cells, now, 360); }
+    assert.equal(s.isUp, false);
+  });
+  test('breaks, stays open while they are at it, and closes again weaker', () => {
+    const cells = [protector()], s = newShield(cells, 0);
+    let now = pass(s, cells, 0, 61);
+    assert.equal(hitShield(s, strengthOf(cells) - 1, now), 0);
+    assert.equal(s.isUp, true);
+    assert.equal(hitShield(s, 50, now), 0);
+    assert.equal(s.isUp, false);
+    assert.equal(hitShield(s, 50, now), 50);
+    now = pass(s, cells, now, 30);
+    cells[0].lastHit = now;
+    now = pass(s, cells, now, 59);
+    assert.equal(s.isUp, false);
+    pass(s, cells, now, 1);
+    assert.ok(s.isUp && s.hp < strengthOf(cells) * 0.3);
+  });
+  test('needs a Protector', () => {
+    const cells = [protector({ hasProtector: false })], s = newShield(cells, 0);
+    pass(s, cells, 0, 200);
+    assert.equal(s.isUp, false);
+  });
+});
+
+let lane = 0;
+const nextLane = () => 200000 + 5000 * ++lane;
+async function colony(server, creatures, y) {
+  const browser = server.browser();
+  await browser.ask('session');
+  const window = await browser.play(), first = window.me.creatures[0].id;
+  const c = creatures.map((creature, i) => ({ id: i ? `c${i}` : first, y, ...creature }));
+  window.say('report', { ids: c.map(o => o.id), c });
+  await sleep(100);
+  await window.close();
+  return { browser, name: window.me.you.name };
+}
+const sleeper = (window, name) => until(() => window.sees(c => c.isIdlePlayer && c.ownerName === name), 'a sleeper');
+const strike = (window, target, x, y, damage = 30) => window.say('attackNPC', { npcId: target.id, damage, attackerId: window.me.creatures[0].id, attackerX: x, attackerY: y });
+
+describe('in the sea', () => {
+  let server;
+  before(async () => { server = await startServer({ env: { SHIELD_SECONDS: '1' } }); });
+  after(() => server.stop());
+
+  test('raiders get at nobody through a shield, and its owner hears who tried', async () => {
+    const y = nextLane(), { browser, name } = await colony(server, [{ type: 'cell', x: 0, hasProtector: true, food: 40 }, { type: 'tadpole', x: 60 }], y);
+    const raider = await server.browser().play();
+    raider.put(130, y);
+    await until(() => raider.sees(c => c.ownerName === name && c.shield === 1), 'the shield');
+    const victim = raider.sees(c => c.ownerName === name && c.type === 'tadpole');
+    for (let i = 0; i < 5; i++) strike(raider, victim, 130, y);
+    await raider.next('shieldHit');
+    await sleep(300);
+    assert.equal(raider.sees(c => c.id === victim.id).health, victim.health);
+    const window = await browser.play(), report = await window.next('raidReport');
+    assert.equal(window.me.creatures.length, 2);
+    assert.deepEqual([report.by, report.shield, report.lost], [[raider.me.you.name], 'held', []]);
+    await window.close();
+    await raider.close();
+  });
+
+  test('without one, all who are near fight back', async () => {
+    const y = nextLane(), { name } = await colony(server, [{ type: 'tadpole', x: 0 }, { type: 'tadpole', x: 200 }, { type: 'tadpole', x: -200 }], y);
+    const raider = await server.browser().play(), me = raider.me.creatures[0].id;
+    raider.put(60, y);
+    const victim = await until(() => raider.sees(c => c.ownerName === name && Math.abs(c.x) < 20), 'the one in the middle');
+    assert.equal(raider.heard.filter(h => h.event === 'strike').length, 0);
+    strike(raider, victim, 60, y, 5);
+    await until(() => new Set(raider.heard.filter(h => h.event === 'strike' && h.message.to === me).map(h => h.message.id)).size >= 3, 'all three to strike', 15000);
+    await raider.close();
+  });
+
+  test('a destroyed colony is reported too', async () => {
+    const y = nextLane(), { browser, name } = await colony(server, [{ type: 'tadpole', x: 0, health: 20, food: 3 }], y);
+    const raider = await server.browser().play();
+    raider.put(60, y);
+    const victim = await sleeper(raider, name), at = victim.x + 50; // It may have drifted
+    raider.put(at, victim.y);
+    for (let i = 0; i < 3; i++) strike(raider, victim, at, victim.y);
+    await raider.next('idlePlayerDied', d => d.id === victim.id);
+    const window = await browser.play(), report = await window.next('raidReport');
+    assert.equal(window.me.died, true);
+    assert.deepEqual([report.isDestroyed, report.by, report.lost], [true, [raider.me.you.name], ['1 tadpole']]);
+    await window.close();
+    await raider.close();
+  });
+});
+
+describe('beginners', () => {
+  let server;
+  before(async () => { server = await startServer({ env: { BEGINNER_MINUTES: '120' } }); });
+  after(() => server.stop());
+
+  test('nobody can attack them for two hours, asleep or awake', async () => {
+    const y = nextLane(), { browser, name } = await colony(server, [{ type: 'tadpole', x: 0, food: 3 }], y);
+    const raider = await server.browser().play();
+    raider.put(60, y);
+    const victim = await sleeper(raider, name), at = victim.x + 50; // It may have drifted
+    raider.put(at, victim.y);
+    for (let i = 0; i < 3; i++) strike(raider, victim, at, victim.y);
+    assert.match((await raider.next('colonyNews')).text, /safe for 1\d\d more min/);
+    assert.equal(raider.sees(c => c.id === victim.id).health, victim.health);
+
+    const window = await browser.play();
+    assert.ok(window.me.safeFor > 7100000 && window.me.safeFor <= 7200000);
+    const mine = window.me.creatures[0].id;
+    const awake = await until(() => raider.sees(c => c.kind === 2 && c.id === mine), 'it awake');
+    raider.say('attackPlayer', { targetId: window.me.id, creatureId: awake.id, damage: 20, attackerId: raider.me.creatures[0].id, x: 60, y });
+    await sleep(400);
+    assert.equal(window.heard.filter(h => h.event === 'playerAttacked').length, 0);
+    await window.close();
+    await raider.close();
+  });
+
+  test('the time runs on while the server is off and the owner away', async () => {
+    const y = nextLane(), { browser } = await colony(server, [{ type: 'tadpole', x: 0, food: 3 }], y);
+    await server.restart();
+    await sleep(1500);
+    const window = await browser.play();
+    assert.ok(window.me.safeFor > 0 && window.me.safeFor < 7198500, `${window.me.safeFor}`);
+    await window.close();
+  });
+});

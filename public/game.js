@@ -1730,6 +1730,7 @@ function update(deltaTime = 1) {
       // Move target - everyone who was sent there gets a berth around it
       if (currentMoveTarget && !currentAttackTarget) {
         const isSent = currentMoveTarget === goalOf(tad);
+        const isTogether = isSent && !isSteered(tad), pace = isTogether ? marchOf(tad) : 1; // Fast ones wait for the slow
         const berth = isSent ? berthOf(tad, currentMoveTarget) : currentMoveTarget;
         const goal = { x: berth.x + off.x, y: berth.y + off.y };
         const via = headRound(tad, goal); // Round any rock in the way
@@ -1779,7 +1780,7 @@ function update(deltaTime = 1) {
           const arrivalTime = 35; // More frames = smoother coast
           // Lean into any current, or it would hold the creature short of the target
           const flow = colonyFlow(tad);
-          const rate = Math.min(1 / arrivalTime, TOP_SPEED * paceOf(tad) / distance); // No faster than it can swim
+          const rate = Math.min(1 / arrivalTime, TOP_SPEED * paceOf(tad) * pace / distance); // No faster than it can swim
           const desiredVx = distX * rate - flow.x;
           const desiredVy = distY * rate - flow.y;
 
@@ -1816,6 +1817,9 @@ function update(deltaTime = 1) {
             dx *= 2;
             dy *= 2;
           }
+          // Its strength is what sets its top speed, so with less of it, it swims slower
+          const over = currentSpeed / (topSpeedOf(tad) * pace);
+          if (pace < 1) { dx *= over > 1 ? 0 : pace; dy *= over > 1 ? 0 : pace; }
         }
       }
 
@@ -2583,6 +2587,7 @@ function render() {
   }
 
   drawExpansionWorld();
+  Safety.draw();
   drawNames();
 
   // Draw damage texts

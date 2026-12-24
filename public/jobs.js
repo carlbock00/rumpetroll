@@ -64,6 +64,7 @@ function drawToxinShots() {
 }
 
 function initJobs() {
+  Safety.init();
   setInterval(workJobs, 1000);
   setInterval(fireGlands, 200);
   socket.on('glandShot', (shot) => toxinShots.push({ ...shot, at: Date.now() }));

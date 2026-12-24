@@ -175,6 +175,22 @@ function arrange(units, spot) {
   }));
 }
 
+// Those of a group who are sent somewhere travel at the pace of the slowest, as a share of
+// one's own speed. Walls barely move, so nobody waits for those
+const MARCHES = 0.1; // Slower than this, as a share of a tadpole's speed, doesn't count
+function marchOf(tad) {
+  const goal = goalOf(tad);
+  if (!goal || !isGrouped(tad)) return 1;
+  const mine = paceOf(tad);
+  let slowest = mine;
+  for (const other of unitsOf(groupOf(tad))) {
+    if (other === tad || !canAct(other)) continue;
+    const pace = paceOf(other), isComing = isOnTheWay(other) ? placeKey(goalOf(other)) === placeKey(goal) : tad === headOf(tad) && !hasOrders(other);
+    if (isComing && pace >= MARCHES) slowest = Math.min(slowest, pace);
+  }
+  return slowest / mine;
+}
+
 // ---------- Foes ----------
 function raiseAlarm(victim, foe) {
   if (!foe || !victim) return;

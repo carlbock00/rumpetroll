@@ -77,7 +77,7 @@ module.exports = function createPeople(ctx) {
   function greet(socket, player, more) {
     const { name } = player;
     socket.data.watches = !!more.isSecondary;
-    socket.emit('init', { id: player.id, you: about(socket.data.me), version: ctx.version, creatures: player.creatures, ...more });
+    socket.emit('init', { id: player.id, you: about(socket.data.me), version: ctx.version, creatures: player.creatures, safeFor: ctx.safeFor(name), ...more });
     if (!maps.has(name)) maps.set(name, new Set(saves.get('map', name) || []));
     if (maps.get(name).size && !more.resumed) socket.emit('restoreExploredRegions', { regions: [...maps.get(name)] });
     ctx.sight.join(socket);
@@ -93,6 +93,7 @@ module.exports = function createPeople(ctx) {
       color: '', score: 0, vx: 0, vy: 0, isIdle: false, isInactive: false, isDead: !!died,
       creatures, arrivedAt: Date.now(), lastSeen: Date.now(), tally: {}
     };
+    if (isNew) ctx.colonyBegan(me.name);
     lead(player);
     greet(socket, player, { isNew, died: !!died });
     if (!died) ctx.arrived?.(player);
@@ -192,11 +193,11 @@ module.exports = function createPeople(ctx) {
     if (left.length) return keep(name, asCreatures(left), npc.asleepSince || Date.now());
     const user = accounts.byName(name);
     if (user) stats.add(user.id, { deaths: 1 }, { level: ctx.levelOf({ name }) });
-    ctx.colonyLost(name);
     if (windows.has(name)) {
       saves.drop('colony', name);
       tell(name, 'diedWhileInactive');
     } else saves.put('colony', name, { died: true });
+    ctx.colonyLost(name);
   }
 
   // The last creature of somebody who is playing was killed. The highest level stays in the account's numbers

@@ -64,7 +64,7 @@ const CREATURE_ABILITIES = {
     { id: 'sword', track: 'Stinger', flag: 'hasSword', icon: '⚔️', name: 'Stinger', effect: '+37 damage, 2× head-on', cost: { plankton: 25, silica: 1, pyrite: 2 } },
     { id: 'phago', track: 'Stinger', perk: 'phago', needs: 'sword', icon: '👄', name: 'Phagocytosis', effect: 'Kills: +40 health, +3 plankton', cost: { plankton: 30, enzyme: 1, flavin: 1 } },
     { id: 'nova', track: 'Stinger', perk: 'nova', needs: 'phago', icon: '☣️', name: 'Toxin Nova', effect: 'E to blast all around', cost: { plankton: 40, sulfur: 3, ribozyme: 1 } },
-    { id: 'protector', track: 'Protector', flag: 'hasProtector', icon: '⛨', name: 'Armour', effect: '-70% damage taken, and stops hits on whoever is behind it', cost: { plankton: 20, lipid: 2 } },
+    { id: 'protector', track: 'Protector', flag: 'hasProtector', icon: '⛨', name: 'Armour', effect: '-70% damage taken, stops hits on whoever is behind it, and shields the whole colony while you are away', cost: { plankton: 20, lipid: 2 } },
     { id: 'spicules', track: 'Protector', perk: 'spicules', needs: 'protector', icon: '🌵', name: 'Spicules', effect: 'Reflect 60% of bites', cost: { plankton: 30, silica: 2 } },
     { id: 'sanctuary', track: 'Protector', perk: 'sanctuary', needs: 'spicules', icon: '🏥', name: 'Sanctuary', effect: 'Heals all who touch it 4× faster', cost: { plankton: 40, lipid: 2, ribozyme: 1 } },
     { id: 'hybrid', perk: 'hybrid', needsAny: ['twin', 'nova', 'sanctuary'], icon: '🧬', name: 'Hybrid', effect: 'Opens the other two tracks to this cell', cost: { plankton: 50, ribozyme: 2, flavin: 2, nucleotide: 1 } }

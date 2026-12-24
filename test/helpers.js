@@ -21,7 +21,7 @@ async function startServer({ env = {}, prepare } = {}) {
   prepare?.(dataDir);
   let log = '', child, port = 0; // 0: any that is free
   async function start() {
-    child = spawn(process.execPath, ['server.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: port, DATA_DIR: dataDir, CHEATS: 'off', ...env } });
+    child = spawn(process.execPath, ['server.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: port, DATA_DIR: dataDir, CHEATS: 'off', BEGINNER_MINUTES: '0', ...env } });
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (text) => { log += text; });
     child.gone = new Promise(resolve => child.on('exit', resolve));
     const from = log.length;

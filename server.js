@@ -23,6 +23,7 @@ const createWildlife = require('./wildlife');
 const Biomes = require('./public/biomes');
 const Landmarks = require('./public/landmarks');
 const Terrain = require('./public/terrain');
+const Structures = require('./public/structures');
 
 const app = express();
 const server = http.createServer(app);
@@ -190,6 +191,10 @@ const colonies = createColonies({
   damageNPC: expansion.damageNPC,
   dropFood: expansion.dropFood,
   dropItems: items.dropAll,
+  beginnerTime: config.beginnerTime, shieldDelay: config.shieldDelay,
+  sleepersOf: (name) => people.sleepersOf(name),
+  isWatched: (name) => people.socketsOf(name).length > 0,
+  tellNear: (x, y, event, data) => sight.near(x, y, event, data),
   farmRate: (x, y) => Biomes.valueAt('farm', x, y) * Landmarks.ventFeeding(x, y, items.isBroken),
   moveSpeed: NPC_MOVE_SPEED,
   friction: FRICTION
@@ -416,11 +421,12 @@ function updateNPC(npc) {
   if (expansion.updateVariant(npc, now)) return;
   const attackRange = expansion.reach(npc);
   // Wild cells leave other cells alone until one attacks them. The boss hunts cells too
-  const huntsCells = npc.variant === 'boss' || (npc.type === 'cell' && npc.provoked);
+  const huntsCells = npc.variant === 'boss' || ((npc.type === 'cell' || npc.isIdlePlayer) && npc.provoked);
 
   // Idle players: no wandering, but chase and fight back when provoked (attacked)
   const isIdlePlayer = npc.isIdlePlayer;
   const idlePlayerProvoked = isIdlePlayer && npc.provoked;
+  if (isIdlePlayer) colonies.night.stir(npc, now);
 
   // Random wandering movement (skip for idle players)
   if (!isIdlePlayer && (!npc.moveTarget || now - npc.targetChangeTime > 3000)) {
@@ -453,6 +459,7 @@ function updateNPC(npc) {
   // Check for nearby players to chase/attack
   for (const player of present) {
     if (player.isInactive || player.testMode || !isInRealm(npc, player)) continue;
+    if (isIdlePlayer && !(npc.provoked && npc.provokedBy === player.id)) continue; // Sleepers only rise against whoever attacked them
 
     // Find the closest vulnerable creature (tadpole/bacteria) to this NPC
     let closestVulnerableDist = Infinity;
@@ -461,7 +468,7 @@ function updateNPC(npc) {
 
     // The player's own position is the freshest, but says nothing about which creature it is
     const family = player.creatures?.length > 1 ? player.creatures : [{ ...player.creatures?.[0], x: player.x, y: player.y, type: player.type || 'tadpole' }];
-    const spared = npc.type === 'cell' && npc.variant !== 'boss' ? withCell(family) : null;
+    const spared = npc.type === 'cell' && npc.variant !== 'boss' && !isIdlePlayer ? withCell(family) : null;
     for (const creature of family) {
       if (creature.x === undefined || creature.y === undefined) continue;
       // Even an angry cell goes for the cells, not for those who came with them
@@ -501,7 +508,7 @@ function updateNPC(npc) {
       if (inSight && dist <= attackRange * 0.8 && !isRunning && !isIdlePlayer && npc.variant !== 'boss' && !combat.isBusy(npc)) {
         const touching = npc.radius + (closestVulnerableCreature?.radius || 9);
         combat.circle(npc, target, Math.max(touching + 12, attackRange * 0.7), NPC_MOVE_SPEED * (npc.type === 'cell' ? 1.2 : 1.8 * expansion.speedOf(npc)));
-      } else if ((!isIdlePlayer || idlePlayerProvoked) && (dist > attackRange * (isRunning ? 0.6 : 0.8) || !inSight) && !combat.isBusy(npc)) {
+      } else if ((!isIdlePlayer || idlePlayerProvoked) && (dist > attackRange * (isRunning ? 0.6 : 0.8) || !inSight) && !combat.isBusy(npc) && (!isIdlePlayer || colonies.night.mayFollow(npc))) {
         const via = Terrain.headFor(npc, target, npc.radius, 500, now);
         const chaseAngle = Math.atan2(via.y - npc.y, via.x - npc.x);
 
@@ -524,6 +531,7 @@ function updateNPC(npc) {
           chaseSpeed = NPC_MOVE_SPEED * expansion.speedOf(npc);
         }
 
+        if (isIdlePlayer) chaseSpeed *= Structures.speedOf(npc);
         npc.vx += Math.cos(chaseAngle) * chaseSpeed;
         npc.vy += Math.sin(chaseAngle) * chaseSpeed;
       }
@@ -535,7 +543,8 @@ function updateNPC(npc) {
     const canAttackTarget = !(npc.type === 'cell' && !hasVulnerableCreature);
 
     if (canAttackWhileTired && canAttackTarget && inSight && dist < attackRange + combat.headStart(npc)) {
-      const prey = closestVulnerableCreature || player, damage = expansion.npcDamage(npc, npc.type === 'cell' ? NPC_CELL_DAMAGE : NPC_TADPOLE_DAMAGE);
+      const prey = closestVulnerableCreature || player, usual = expansion.npcDamage(npc, npc.type === 'cell' ? NPC_CELL_DAMAGE : NPC_TADPOLE_DAMAGE);
+      const damage = isIdlePlayer ? colonies.night.damageOf(npc, usual) : usual;
       combat.strike(npc, prey, { of: player.id, damage: damage * (prey.type === 'cell' ? CELL_DAMAGE_RESISTANCE : 1), reach: attackRange });
     }
 
@@ -704,6 +713,7 @@ function handleNPCDeath(npc) {
     crowd.emit('idlePlayerDied', { id: npc.id, name: idlePlayerName, x: deathX, y: deathY, radius: npc.radius });
     // Remove the idle player NPC permanently (no respawn)
     delete npcs[npc.id];
+    colonies.sleeperLost(npc);
     people.sleeperDied(npc);
     return;
   }
@@ -1060,13 +1070,15 @@ const people = createPeople({
   levelOf: (player) => expansion.levelOf(player.name),
   xpOf: (name) => { const c = expansion.colonyOf(name); return c ? c.xp + c.level - 1 : 0; },
   renamed(from, to) { expansion.rename(from, to); colonies.rename(from, to); },
-  colonyLost(name) { expansion.forget(name); }, // Its research, level and discoveries die with it
+  colonyLost(name) { expansion.forget(name); colonies.colonyLost(name); },
+  colonyBegan: colonies.night.colonyBegan,
+  safeFor: colonies.night.safeFor, // Its research, level and discoveries die with it
   forgotten(name) { expansion.forget(name); colonies.forget(name); },
   get sight() { return sight; }
 });
 const sight = createSight({ io, players, npcs, food, playerOf: people.playerOf });
 setInterval(sight.look, sight.TICK); // What each browser gets to know
-const fights = createFights({ players, npcs, food, people, sight, expansion, combat, wildlife, attackRange: ATTACK_RANGE });
+const fights = createFights({ players, npcs, food, people, sight, expansion, combat, wildlife, colonies, attackRange: ATTACK_RANGE });
 const chat = createChat({ io, people });
 const ranks = createRanks({ people, levelOf: expansion.levelOf });
 

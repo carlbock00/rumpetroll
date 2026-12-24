@@ -83,6 +83,9 @@
     </div>
     <div id="colonyXpText" class="colony-xp-text"></div>
     <button id="openTreeBtn" class="open-tree" tabindex="-1">Colony tree (T)</button>
+    <button id="nightBtn" class="open-tree hidden" tabindex="-1" aria-controls="nightPanel" aria-expanded="false"></button>
+    <div id="nightWarning" class="night-panel warning hidden" role="status">Your colony stays in the sea while you are away, and could be destroyed.</div>
+    <div id="nightPanel" class="night-panel hidden"></div>
     <div id="leaderboard" class="leaderboard hidden">
       <div class="leaderboard-title">Top colonies</div>
       <ol id="leaderboardList"></ol>
@@ -100,6 +103,13 @@
     <h1 id="deathTitle">You Died</h1>
     <p id="deathText"></p>
     <button id="restartBtn">Restart</button>
+  </div>
+
+  <!-- What happened to the colony while its owner was away (safety.js) -->
+  <div id="raidReport" class="raid-report hidden" role="status">
+    <strong>While you were away</strong>
+    <div id="raidLines"></div>
+    <button id="raidClose">Close</button>
   </div>
 
   <!-- First steps: goes below the button it is about (tips.js) -->
@@ -293,6 +303,7 @@
   <script src="scenery.js"></script>
   <script src="anemones.js"></script>
   <script src="structures.js"></script>
+  <script src="shield.js"></script>
   <script src="strikes.js"></script>
   <script src="bodies.js"></script>
   <script src="groups.js"></script>
@@ -301,6 +312,7 @@
   <script src="cells.js"></script>
   <script src="wildlife.js"></script>
   <script src="dust.js"></script>
+  <script src="safety.js"></script>
   <script src="tips.js"></script>
   <script src="ranks.js"></script>
   <script src="login.js"></script>

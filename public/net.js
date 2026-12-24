@@ -60,7 +60,7 @@ socket.on('you', (you) => {
   takeIdentity(you);
 });
 
-socket.on('init', ({ id, you, version, creatures, isSecondary, resumed, died }) => {
+socket.on('init', ({ id, you, version, creatures, isSecondary, resumed, died, safeFor }) => {
   if (gameVersion && version !== gameVersion) return location.reload();
   gameVersion = version;
   clearTimeout(lostTimer);
@@ -76,6 +76,7 @@ socket.on('init', ({ id, you, version, creatures, isSecondary, resumed, died }) 
   }
   isSwitching = false;
   isSecondaryWindow = !!isSecondary;
+  Safety.setSafeFor(safeFor);
   if (!isSecondary) playedOn = socket.id;
   serverKnows.clear();
   if (died) return showDeath('You Died While Inactive', 'The last of your creatures was killed while you were away.');

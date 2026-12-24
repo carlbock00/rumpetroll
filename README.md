@@ -31,6 +31,8 @@ All of them are environment variables, and all are optional.
 | `DATA_DIR` | Where accounts and colonies are kept (default: `/data` if there is one, else this folder) |
 | `SESSION_SECRET` | Signs the login cookies. Made up and kept in the data folder if missing |
 | `CHEATS` | `on` or `off` for everybody (default: only on your own computer) |
+| `BEGINNER_MINUTES` | Nobody can attack a new colony for so long, whether its owner is there or not (default: 120) |
+| `SHIELD_SECONDS` | A shield closes this long after its colony was left, or last hurt (default: 60) |
 | `PORT` | Default: 3000 |
 
 ## Going live on Render
@@ -79,6 +81,7 @@ A browser is only told about what its creatures could see, and only what has cha
 | `ranks.js` | The ranks, and what others may know about a colony |
 | `pages.js`, `portrait.js`, `html.js` | The pages around the game |
 | `db.js`, `oldsaves.js` | The database; bringing over data of older versions |
+| `night.js` | What protects a colony: the first hours, the shield while its owner is away, sleepers that fight back |
 | `world.js`, `items.js`, `guards.js`, `colonies.js`, `expansion.js` | Landmarks, items, guards, raids, events and levels |
 
 | Browser (`public/`) | |
@@ -89,8 +92,9 @@ A browser is only told about what its creatures could see, and only what has cha
 | `groups.js`, `bodies.js`, `jobs.js` | Groups, joined cells, special cells |
 | `combat.js` | Strikes, dodges, wounds |
 | `wildlife.js` | How those creatures look, and what their darts, grips and bursts do |
+| `safety.js`, `tips.js` | Safe to sleep, raid reports, how shields look; the first steps |
 | `expansion.js`, `items.js`, `world.js` | Tree, upgrades, items, landmarks |
-| `biomes.js`, `terrain.js`, `landmarks.js`, `structures.js`, `strikes.js` | Rules shared with the server |
+| `biomes.js`, `terrain.js`, `landmarks.js`, `structures.js`, `shield.js`, `strikes.js` | Rules shared with the server |
 | `sea.js`, `cells.js`, `look.js` and the rest | How it all looks |
 | `account.js`, `site.css` | The pages around the game |
 

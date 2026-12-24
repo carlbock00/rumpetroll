@@ -4,11 +4,13 @@
 // live in the browser; once they leave, every creature stays as an idle NPC (people.js)
 // and is looked after here.
 const Structures = require('./public/structures');
+const Creature = require('./creature');
 const Biomes = require('./public/biomes');
 const Terrain = require('./public/terrain');
 const { saves } = require('./db');
+const createNight = require('./night');
 
-const RAID_GRACE = 8 * 60000;           // A new colony is left alone for a while
+const RAID_GRACE = 8 * 60000;           // Before the first one, once a colony is worth it
 const RAID_GAP = 10 * 60000, RAID_VARIES = 5 * 60000;
 const RAID_GAP_AWAY = 60 * 60000;       // Raids are rarer while the owner is away
 const RAID_MIN_JOBS = 4;                // Not worth raiding below this
@@ -16,6 +18,8 @@ const RAIDER_BITE = 10, RAIDER_SPEED = 0.85;
 const AWAY_LIMIT = 8 * 3600000;         // Most time caught up on after the server slept
 const FARM_PER_SECOND = 0.03;           // A farming bacterium's food, as in the browser
 const BACTERIA_HOLDS = 30;
+const ROUNDS = 15;                      // Of bites in a raid that nobody sees
+const DEFENDER_BITES = 0.5;             // In each of them: strikes of a creature that fights back
 
 module.exports = function createColonies(ctx) {
   const { io } = ctx;
@@ -26,16 +30,28 @@ module.exports = function createColonies(ctx) {
     saves.put('work', '*', state);
   }
   setInterval(save, 15000);
+  const night = createNight({
+    state, beginnerTime: ctx.beginnerTime, delay: ctx.shieldDelay, npcs: ctx.npcs, sleepersOf: ctx.sleepersOf, tellNear: ctx.tellNear,
+    strike: ctx.strike, moveSpeed: ctx.moveSpeed,
+    nextRaider(c) { // Whoever is left of the raid
+      const near = [...raids].filter(([, owner]) => owner === c.ownerName).map(([id]) => ctx.npcs()[id]).filter(n => n?.health > 0 && Math.hypot(n.x - c.x, n.y - c.y) < 700);
+      return near.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0] || null;
+    }
+  });
   function forget(owner) {
+    night.forget(owner);
     delete state.away[owner];
     delete state.nextRaid[owner];
   }
   function rename(from, to) {
     for (const part of [state.away, state.nextRaid]) if (Object.hasOwn(part, from)) part[to] = part[from];
+    night.rename(from, to);
     forget(from);
     for (const [id, owner] of raids) if (owner === from) raids.set(id, to);
   }
 
+  let caughtUpTo = 0; // The time it is for the colonies, while the server catches up
+  const clock = () => caughtUpTo || Date.now();
   const raids = new Map();   // raider id → owner
   const shotAt = new Map();  // gland id → time
 
@@ -54,6 +70,7 @@ module.exports = function createColonies(ctx) {
   }
   const say = (owner, text, kind = 'base') => ctx.tell(owner, 'colonyNews', { text, kind });
   const awayOf = (owner) => (state.away[owner] ||= { made: {}, lost: {}, raids: 0 });
+  const listIn = (away, key) => (away[key] ||= []); // Older saves have none
 
   // Cells of one owner, body by body
   function bodies(cells) {
@@ -73,7 +90,8 @@ module.exports = function createColonies(ctx) {
     const rate = FARM_PER_SECOND * ctx.farmRate(c.x, c.y) * (perks.includes('chloro') ? 3 : 1) * (perks.includes('thylakoid') ? 2 : 1);
     c.food = Math.min(BACTERIA_HOLDS, (c.food || 0) + rate);
   }
-  function workAway(owner, cells) {
+  function workAway(owner, cells, now = Date.now()) {
+    night.step(owner, cells, now, 1);
     const away = awayOf(owner);
     for (const c of cells) farm(c);
     for (const group of bodies(cells)) Structures.shareStep(group, away.made, (c) => Biomes.valueAt('atp', c.x, c.y));
@@ -84,10 +102,33 @@ module.exports = function createColonies(ctx) {
     const away = state.away[owner];
     delete state.away[owner];
     if (!away) return;
-    const list = (o, sign) => Object.entries(o).filter(([, n]) => n >= 1).map(([k, n]) => `${sign}${Math.floor(n)} ${k === 'atp' ? 'ATP' : k}`).join(', ');
-    const lost = list(away.lost, '−');
-    const parts = [away.raids && `${away.raids} raid${away.raids > 1 ? 's' : ''}`, lost, list(away.made, '+')].filter(Boolean);
-    if (parts.length) setTimeout(() => say(owner, `Away: ${parts.join(', ')}`, lost ? 'swarm' : 'level'), 3000);
+    const list = (o) => Object.entries(o).filter(([, n]) => n >= 1).map(([k, n]) => `${Math.floor(n)} ${k === 'atp' ? 'ATP' : k}`);
+    const report = { raids: away.raids, by: away.by || [], shield: away.shield || '', lost: list(away.lost), made: list(away.made), isDestroyed: !!away.isDestroyed };
+    const wasAttacked = report.raids || report.by.length || report.lost.length || report.isDestroyed;
+    if (wasAttacked) ctx.tell(owner, 'raidReport', report);
+    else if (report.made.length) setTimeout(() => say(owner, `Away: ${report.made.map(m => `+${m}`).join(', ')}`, 'level'), 3000);
+  }
+
+  // ---------- Attacks on sleepers ----------
+  // A blow at one of them. by: a wild creature, or a player. Returns true if the shield took it
+  function guarded(cell, damage, by) {
+    const owner = cell.ownerName, away = awayOf(owner);
+    if (by?.name && !by.isIdlePlayer && !listIn(away, 'by').includes(by.name) && away.by.length < 20) away.by.push(by.name);
+    if (!night.takes(cell, damage, clock())) return false;
+    away.shield = night.shieldOf(owner).isUp ? away.shield || 'held' : 'broken';
+    return true;
+  }
+  function sleeperLost(cell) {
+    const away = awayOf(cell.ownerName), name = cell.job ? Structures.JOBS[cell.job].name.toLowerCase() : cell.hasProtector ? 'Protector' : cell.type;
+    away.lost[name] = (away.lost[name] || 0) + 1;
+  }
+  // Its last creature died. The next one of that name starts from nothing
+  function colonyLost(owner) {
+    night.forget(owner);
+    delete state.nextRaid[owner];
+    if (!state.away[owner]) return;
+    state.away[owner].isDestroyed = true;
+    if (ctx.isWatched(owner)) welcomeBack(owner);
   }
 
   // ---------- Glands ----------
@@ -157,14 +198,12 @@ module.exports = function createColonies(ctx) {
   }
 
   function hurtIdle(cell, damage, owner, by) {
+    if (guarded(cell, damage, by)) return;
     cell.health -= damage;
-    cell.lastHit = Date.now();
+    cell.lastHit = clock();
     io.emit('npcDamaged', { npcId: cell.id, health: Math.max(0, cell.health), damage, x: cell.x, y: cell.y, ...(by && { angle: Math.atan2(cell.y - by.y, cell.x - by.x) }) });
-    if (cell.health > 0) return;
-    const away = awayOf(owner);
-    const name = cell.job ? Structures.JOBS[cell.job].name.toLowerCase() : cell.type;
-    away.lost[name] = (away.lost[name] || 0) + 1;
-    ctx.handleNPCDeath(cell);
+    if (by) night.rise(owner, cell, by);
+    if (cell.health <= 0) ctx.handleNPCDeath(cell);
   }
 
   // Nobody there to see it: work out how the raid went
@@ -172,6 +211,13 @@ module.exports = function createColonies(ctx) {
     const away = awayOf(owner);
     away.raids++;
     let threat = raidSize(cells) * 45;
+    const shield = night.shieldOf(owner);
+    if (shield?.isUp) { // They wear themselves out on it, or break it
+      const force = Math.ceil(threat / 45) * ROUNDS * RAIDER_BITE, held = Math.min(1, shield.hp / force);
+      guarded(cells[0], force);
+      threat *= 1 - held;
+      if (threat < 1) return;
+    }
     // Raiders get hurt on spines, and break them
     for (const spikes of cells.filter(c => c.job === 'spikes').slice(0, 6)) {
       if (threat <= 0) break;
@@ -188,17 +234,20 @@ module.exports = function createColonies(ctx) {
     if (threat <= 0) return;
     // From the outside in: whatever sticks out takes the bites
     const at = centreOf(cells);
-    let bites = Math.ceil(threat / 45) * 15;
-    while (bites-- > 0) {
-      const outer = cells.filter(c => c.health > 0).sort((a, b) => Math.hypot(b.x - at.x, b.y - at.y) - Math.hypot(a.x - at.x, a.y - at.y))[0];
-      if (!outer) return;
-      hurtIdle(outer, RAIDER_BITE, owner);
+    // while everybody else strikes back
+    for (let round = 0; round < ROUNDS && threat > 0; round++) {
+      for (let bites = Math.ceil(threat / 45); bites > 0; bites--) {
+        const outer = cells.filter(c => c.health > 0).sort((a, b) => Math.hypot(b.x - at.x, b.y - at.y) - Math.hypot(a.x - at.x, a.y - at.y))[0];
+        if (!outer) return;
+        hurtIdle(outer, RAIDER_BITE, owner);
+      }
+      threat -= cells.reduce((sum, c) => sum + (c.health > 0 && Structures.speedOf(c) > 0.1 ? Creature.damage(c) * DEFENDER_BITES : 0), 0);
     }
   }
 
   function considerRaids(now) {
     for (const [owner, { online, cells }] of owners()) {
-      if (cells.filter(c => c.job).length < RAID_MIN_JOBS) continue;
+      if (cells.filter(c => c.job).length < RAID_MIN_JOBS || night.safeFor(owner)) continue;
       state.nextRaid[owner] ??= now + RAID_GRACE + Math.random() * RAID_VARIES;
       if (now < state.nextRaid[owner]) continue;
       state.nextRaid[owner] = now + (online ? RAID_GAP + Math.random() * RAID_VARIES : RAID_GAP_AWAY);
@@ -253,6 +302,7 @@ module.exports = function createColonies(ctx) {
     for (const [id] of raids) if (!ctx.npcs()[id]) raids.delete(id);
     for (const [owner, { online, cells }] of owners()) {
       if (online) {
+        night.wake(owner);
         if (wasAway.delete(owner) || state.away[owner]) welcomeBack(owner);
         continue;
       }
@@ -266,12 +316,16 @@ module.exports = function createColonies(ctx) {
   function catchUp() {
     const seconds = Math.floor(Math.min(AWAY_LIMIT, Math.max(0, Date.now() - (state.at || Date.now()))) / 1000);
     const colonies = owners();
+    const from = Date.now() - seconds * 1000;
     for (const [owner, { cells }] of colonies) {
-      for (let i = 0; i < seconds; i++) workAway(owner, cells);
-      for (let hour = 3600; hour <= seconds; hour += 3600) {
+      for (let i = 1; i <= seconds; i++) {
+        caughtUpTo = from + i * 1000;
+        workAway(owner, cells.filter(c => c.health > 0), caughtUpTo);
+        if (i % 3600 || night.safeFor(owner, caughtUpTo)) continue;
         if (cells.filter(c => c.job && c.health > 0).length >= RAID_MIN_JOBS) resolveRaid(owner, cells.filter(c => c.health > 0));
       }
     }
+    caughtUpTo = 0;
     if (seconds > 60) console.log(`Colonies caught up on ${Math.round(seconds / 60)} minutes`);
     save();
   }
@@ -297,5 +351,5 @@ module.exports = function createColonies(ctx) {
     if (colony?.cells.length) startRaid(owner, colony.cells);
   }
 
-  return { register, stepRaider, block, catchUp, save, hurtIdle, rename, forget, raid, owners, resolveRaid, workAway }; // The last three for tests
+  return { register, stepRaider, block, catchUp, save, hurtIdle, rename, forget, raid, owners, resolveRaid, workAway, guarded, sleeperLost, colonyLost, night }; // Also for tests
 };
