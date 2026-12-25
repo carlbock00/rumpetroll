@@ -36,7 +36,7 @@ const COLONY_TREE = {
   // Living off the ocean
   endocytosis: { at: [6, 0], icon: '🫧', name: 'Endocytosis', hint: 'What you embrace becomes yours', effect: 'Pick up items, not just plankton', dna: 1 },
   adaptation: { at: [6, 1], needs: 'endocytosis', icon: '✨', name: 'Adaptation', hint: 'Change, before the sea changes you', effect: 'Unlocks abilities: a dash, poison and more', dna: 1 },
-  startle: { at: [5, 2], needs: 'adaptation', icon: '👁️', name: 'Startle Reflex', hint: 'Be gone before the bite arrives', effect: 'SPACE to dodge a strike', dna: 2 },
+  startle: { at: [5, 2], needs: 'adaptation', icon: '👁️', name: 'Startle Reflex', hint: 'Be gone before the bite arrives', effect: 'SPACE to dodge a strike, alone or in twos', dna: 2 },
   chemotaxis: { at: [6, 2], needs: 'adaptation', icon: '👃', name: 'Chemotaxis', hint: 'Distant places have a taste', effect: 'Sense landmarks on the minimap before you explore', dna: 2 },
   reefBuilders: { at: [6, 3], needs: 'chemotaxis', icon: '🪸', name: 'Reef Dwellers', hint: 'The coral mends what the sea breaks', effect: 'Reefs heal 2× more', ranks: 2, gene: 'reef' },
   currentRiders: { at: [5, 4], needs: 'reefBuilders', icon: '🌊', name: 'Current Riders', hint: 'Stop swimming. Start arriving.', effect: 'Currents carry you 35% faster', ranks: 2, gene: 'rider' },
@@ -246,7 +246,7 @@ let telegraphs = []; // boss slams about to land: { x, y, radius, delay, at }
 
 const DASH_TIME = 170;
 const DASH_STEP = 15; // extra pixels per physics step
-const DASH_COOLDOWN = 3000;
+const DASH_COOLDOWN = 5000;
 const NOVA_COOLDOWN = 9000;
 const NOVA_RADIUS = 190;
 const NITRO_INTERVAL = 90000;
@@ -504,13 +504,15 @@ function syncColony(now) {
 }
 
 // ---------- Abilities ----------
-const canDash = (tad) => hasPerk(tad, 'jet') && tad.type !== 'bacteria' && !tad.isHibernating && !tad.isTransforming;
+// Whatever consists of more than two is too heavy to get out of the way
+const isNimble = (tad) => matesOf(tad).length <= 2;
+const canDash = (tad) => hasPerk(tad, 'jet') && isNimble(tad) && tad.type !== 'bacteria' && !tad.isHibernating && !tad.isTransforming;
 const canNova = (tad) => tad.type === 'cell' && hasPerk(tad, 'nova') && !tad.isHibernating;
 const selectedCreaturesWith = (test) => myTadpoles.filter(t => selectedTadpoles.has(t.id) && test(t));
 
-// SPACE: a creature gets out of the way, once the colony has the reflex for it. Out of a snare's grip
-// it can always tear itself. One with a Jet Burst doesn't need the reflex, and goes a good deal further
-const canDodge = (tad) => hasTech('startle') || !!Wildlife.holdsOf(tad);
+// SPACE: a small creature gets out of the way, once the colony has the reflex for it. Out of a snare's grip
+// any of them can always tear itself. One with a Jet Burst doesn't need the reflex, and goes a good deal further
+const canDodge = (tad) => !!Wildlife.holdsOf(tad) || (hasTech('startle') && isNimble(tad));
 const canEscape = (tad) => canDodge(tad) || matesOf(tad).some(canDash);
 function useDash() {
   if (isDead || isSecondaryWindow) return;
@@ -781,7 +783,7 @@ function renderColonyHud() {
     return Math.round(20 * (1 - Math.min(1, wait / cooldown))) * 5;
   };
   if (dashers.length) abilities.push({ id: 'dashAbility', name: 'Dash', ready: readiness(dashers, 'dashReadyAt', DASH_COOLDOWN) });
-  else if (dodgers.length) abilities.push({ id: 'dashAbility', name: 'Dodge', ready: readiness(dodgers, 'slipReadyAt', Strikes.DODGE_REST) });
+  else if (dodgers.length) abilities.push({ id: 'dashAbility', name: 'Dodge', ready: readiness(dodgers, 'slipReadyAt', Strikes.SPACE_REST) });
   if (bombers.length) abilities.push({ id: 'novaAbility', ready: readiness(bombers, 'novaReadyAt', NOVA_COOLDOWN) });
 
   const key = JSON.stringify([colony, myTadpoles.map(t => [t.type, Math.floor(t.food || 0), t.items]), [...selectedTadpoles], abilities, isDead]);

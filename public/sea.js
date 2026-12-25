@@ -450,7 +450,8 @@ void main() {
   let gl = null, board = null, program = null, at = {}, textures = {}, quality = 0;
   let starting = null; // Programs the graphics card is still working on: { maker, picture }
   // isReady: all there is to see at the start can be drawn, or nothing ever will be
-  const api = { get isReady() { return !starting && (!api.on || !Minerals.isBusy()); }, on: false, life: 0, LEAN, SHARED, MAX_FALLS, prepare, draw, init, resize, get quality() { return QUALITY[quality]; }, get board() { return board; } };
+  // lacks: something that is in view isn't there yet, so it is still missing in the picture
+  const api = { get lacks() { return api.on && Minerals.lacks; }, get isReady() { return !starting && (!api.on || !Minerals.isBusy()); }, on: false, life: 0, LEAN, SHARED, MAX_FALLS, prepare, draw, init, resize, get quality() { return QUALITY[quality]; }, get board() { return board; } };
 
   // The graphics card builds them in the background. Asking how it went would make everything wait
   function build(fragment) {

@@ -9,7 +9,8 @@
   const CRIT = { chance: 0.1, times: 1.7 };
   const LUCK = 0.2;                           // Other hits are up to this much weaker or stronger
   const OPEN_TIMES = 1.5;                     // What hurts someone who is open
-  const DODGE_REST = 1500;                    // From one dodge to the next
+  const DODGE_REST = 1500;                    // From one dodge of a wild creature to the next
+  const SPACE_REST = 4000;                    // And of one of ours: one can't get out of every strike
   const DODGE_TIME = 260;                     // How long one is hard to hit
 
   // coil, dart, back, rest: the rhythm, in ms. wide: how far to its side it still hits.
@@ -58,7 +59,7 @@
     return along > -r && along < reach && aside < style.wide + r * (isDodging ? 0.35 : 0.75);
   }
 
-  const api = { LOCK, HOLD, CRIT, OPEN_TIMES, DODGE_REST, DODGE_TIME, STYLES, styleOf, between, impactOf, lengthOf, luck, isInWay };
+  const api = { LOCK, HOLD, CRIT, OPEN_TIMES, DODGE_REST, SPACE_REST, DODGE_TIME, STYLES, styleOf, between, impactOf, lengthOf, luck, isInWay };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Strikes = api;
 })(typeof window !== 'undefined' ? window : globalThis);

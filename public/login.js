@@ -76,6 +76,7 @@ async function login(who, password) {
   if (!result) return;
   currentUser = result.user;
   closeLogin();
+  Loading.again();
   socket.disconnect().connect(); // Again, as somebody else
 }
 

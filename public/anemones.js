@@ -396,13 +396,22 @@ void main() {
     gl.bindVertexArray(null);
   }
 
+  // Asks for what draws them, if any grow around here. Says whether it is there
+  const range = () => [view.width, view.height].map(size => size / 2 * (1 + Sea.LEAN) + 130), PARTS = ['anemones', 'tentacles'];
+  function foresee() {
+    if (isReady()) return true;
+    const [w, h] = range(), sides = [-1, 0, 1];
+    if (sides.some(i => sides.some(j => Biomes.mixAt(camera.x + i * w, camera.y + j * h).anemones > 0.3))) PARTS.forEach(name => Minerals.ask(name));
+    return false;
+  }
+
   // What can be seen now. Called once per frame, while the sea is drawn
   function near(passed, context, swimmers) {
     gl = context;
     clock = passed;
     shown = [];
-    if (!isReady()) return shown;
-    const half = (size) => size / 2 * (1 + Sea.LEAN) + 130, w = half(view.width), h = half(view.height), missing = [];
+    if (!foresee()) return shown;
+    const [w, h] = range(), missing = [];
     const each = (margin, look) => {
       for (let i = floor((camera.x - w - margin) / PLOT); i <= floor((camera.x + w + margin) / PLOT); i++) {
         for (let j = floor((camera.y - h - margin) / PLOT); j <= floor((camera.y + h + margin) / PLOT); j++) look(i, j, i + ',' + j);
@@ -415,10 +424,16 @@ void main() {
       stir(plot, swimmers, passed);
       shown.push(plot);
     });
-    // A few new ones per frame, those in view first, then those about to be
-    if (missing.length < 3) each(PLOT, (i, j, key) => { if (!plots.has(key) && !missing.some(m => m[2] === key)) missing.push([i, j, key, 1]); });
+    // All that is in view at once, so that nothing appears bit by bit. Those about to be in view one per frame
+    if (!missing.length) each(PLOT, (i, j, key) => { if (!plots.has(key) && !missing.some(m => m[2] === key)) missing.push([i, j, key, 1]); });
     const away = ([i, j, , later]) => later * 1e5 + hypot((i + 0.5) * PLOT - camera.x, (j + 0.5) * PLOT - camera.y);
-    missing.sort((a, b) => away(a) - away(b)).slice(0, missing[0]?.[3] ? 1 : 4).forEach(([i, j, key]) => plots.set(key, plant(i, j)));
+    for (const [i, j, key, later] of missing.sort((a, b) => away(a) - away(b)).slice(0, missing[0]?.[3] ? 1 : missing.length)) {
+      const plot = plant(i, j);
+      plots.set(key, plot);
+      if (later || !plot.tufts.length) continue;
+      stir(plot, swimmers, passed);
+      shown.push(plot);
+    }
     for (const [key, plot] of plots) {
       if (plots.size < 220) break;
       if (abs(plot.x - camera.x) < w + PLOT * 2 && abs(plot.y - camera.y) < h + PLOT * 2) continue;
@@ -507,5 +522,5 @@ void main() {
   // How thick they grow at a place, if they can be seen at all
   const thicknessAt = (x, y) => (shown.length ? thickness(x, y) : 0);
 
-  return { near, drawAbove, thicknessAt, plant, get shown() { return shown; } };
+  return { near, foresee, drawAbove, thicknessAt, plant, get shown() { return shown; } };
 })();

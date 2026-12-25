@@ -1,7 +1,7 @@
 // Covers the game from the first moment on, until the sea is there and your creature in it:
 // an egg in which it swims, then creatures one can build later, and beads that fill up as things
-// get ready. All of it moves by itself, also while the browser is too busy for any script. Loaded
-// first of all.
+// get ready. All of it moves by itself, also while the browser is too busy for any script. Whoever logs
+// in sees it once more, until the sea around the other colony is there. Loaded first of all.
 const Loading = (() => {
   const byId = (id) => document.getElementById(id);
   const box = byId('loading'), text = byId('loadingText'), beads = [...box.querySelectorAll('.beads i')];
@@ -96,26 +96,43 @@ const Loading = (() => {
     reach('half');
     reach('scripts');
     if (Sea.isReady || now - startedAt > LONGEST) reach('graphics');
-    if (isOnline && (isDead || myTadpoles.length)) reach('creature');
+    if (isOnline && !isSwitching && (isDead || myTadpoles.length)) reach('creature');
+    if (there.has('creature') && !readyAt) Scenery.foresee(); // What is around it comes first
     if (!there.has('graphics') || !there.has('creature')) return;
     if (!readyAt) {
       readyAt = now;
       const { x, y } = shownCreature() || camera; // The egg opens where it is
       Object.assign(camera, { x, y, targetX: x, targetY: y });
     }
-    calm = took < IN_TIME ? calm + 1 : 0;
-    if (calm >= CALM || now - readyAt > PATIENCE) end();
+    calm = took < IN_TIME && !Sea.lacks ? calm + 1 : 0; // Not as long as something is still missing in the picture
+    if (calm >= CALM || (now - readyAt > PATIENCE && !Sea.lacks) || now - startedAt > LONGEST) end();
   }
   function end() {
     isOver = true;
-    keepPlace();
+    if (!box.classList.contains('again')) keepPlace();
     reach('pictures');
     box.classList.add('gone');
-    setTimeout(() => box.remove(), 1200);
+    goes = setTimeout(() => { box.hidden = true; }, 1200);
+  }
+  // Somebody else's colony is on its way, somewhere else in the sea
+  let goes = 0;
+  function again() {
+    if (!isOver) return;
+    clearTimeout(goes);
+    for (const all of moves.values()) for (const move of all) move.cancel(); // Just the tadpole this time
+    moves.clear();
+    there.clear();
+    isOver = false;
+    readyAt = calm = 0;
+    startedAt = last = performance.now();
+    box.classList.remove('gone');
+    box.classList.add('again');
+    box.hidden = false;
+    for (const step of ['half', 'scripts', 'graphics']) reach(step);
   }
 
   return {
-    look, session,
+    look, again, session,
     get isOver() { return isOver; },
     get isBlind() { return !readyAt && !isOver; } // Nobody sees the sea yet, so it needn't be drawn
   };

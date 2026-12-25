@@ -1071,7 +1071,8 @@ void main() {
   // Scenery brings shapes of its own, made of the same parts (see scenery.js). They can wait
   const LEARNT = {}, learn = (shapes) => Object.assign(LEARNT, shapes);
   const isBusy = () => waiting.length > 0;
-  const api = { on: false, setUp, isBusy, prepare, draw, draws, tones, seenAt, puffOf, programs, learn, use, box, DEPTH, EYE, MAX_PARTS, FOLLOW };
+  let lacks = false;               // Something in the last picture couldn't be drawn yet
+  const api = { on: false, setUp, isBusy, get lacks() { return lacks; }, lack, ask, prepare, draw, draws, tones, seenAt, puffOf, programs, learn, use, box, DEPTH, EYE, MAX_PARTS, FOLLOW };
 
   // The browser translates them in the background; until one is ready its things are drawn flat
   function setUp(context) {
@@ -1087,6 +1088,15 @@ void main() {
     if ((rest -= passed) > 0 || !later.length) return;
     waiting.push(translate(later.shift()));
     rest = 0.12;
+  }
+  function lack() { lacks = true; }
+  // The program for something that is in view: false if it isn't there yet. Then it comes next, before all others
+  function ask(name) {
+    if (programs[name]) return true;
+    const i = later.findIndex(([other]) => other === name);
+    if (i >= 0) waiting.push(translate(later.splice(i, 1)[0]));
+    if (waiting.some(w => w.name === name)) lack(); // Not if it never works on this computer
+    return false;
   }
   function translate([name, source]) {
     const p = gl.createProgram(), { vertex = BOX, fragment = source } = source, steps = /follow\(|openAt\(|normalAt\(/.test(fragment);
@@ -1278,6 +1288,7 @@ void main() {
   }
 
   function draw(t) {
+    lacks = false;
     if (!api.on) return;
     if (!programs.shadow || !programs.halo) return;
     frame++;

@@ -228,9 +228,10 @@ const Combat = (() => {
     return pace < 0.15 ? 0 : min(SLIP.far, SLIP.cell * sqrt(pace / 0.4)); // Walls stay where they are
   }
   const isBound = (tad) => tad.isHibernating || tad.isSplitting || tad.isTransforming || !!tad.bornFrom;
+  // Out of a grip even a large one can tear itself, and it needn't rest as long
   function canSlip(tad) {
-    const lead = anchorOf(tad);
-    return !isOpen(lead) && !lead.slip && Date.now() >= (lead.slipReadyAt || 0) && !isBound(lead) && slipFar(lead) > 0;
+    const lead = anchorOf(tad), isHeld = !!Wildlife.holdsOf(lead);
+    return !isOpen(lead) && !lead.slip && Date.now() >= (lead.slipReadyAt || 0) - (isHeld ? Strikes.SPACE_REST - Strikes.DODGE_REST : 0) && !isBound(lead) && slipFar(lead) > 0 && (isHeld || isNimble(lead));
   }
   function isSlipping(c) {
     const lead = own(c.id) ? anchorOf(c) : c, now = Date.now(), slipAt = fighters.get(lead.id)?.slip?.at || 0;
@@ -242,7 +243,7 @@ const Combat = (() => {
     if (!canSlip(lead)) return;
     if (going && !going.isOver) stop(going); // It breaks off its own strike for this
     lead.slip = { angle, left: SLIP.steps, far: slipFar(lead) };
-    lead.slipReadyAt = now + Strikes.DODGE_REST;
+    lead.slipReadyAt = now + Strikes.SPACE_REST;
     // It costs the speed it had, so nobody gets away faster by dodging
     lead.vx *= SLIP.drag;
     lead.vy *= SLIP.drag;

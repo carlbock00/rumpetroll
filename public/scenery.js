@@ -748,7 +748,7 @@ void main() {
 
   // Draws a shape, if it is ready and in view. ends: how high and how wide it is at the top, and at its foot
   function put(shape, thing, ends, values) {
-    if (!Minerals.programs[shape]) return;
+    if (!Minerals.ask(shape)) return;
     const at = Minerals.use(shape);
     if (!Minerals.box(at, thing.x, thing.y, ...ends)) return;
     gl.uniform4f(at.uThing, thing.x, thing.y, thing.R, thing.seed % 1000);
@@ -1008,7 +1008,7 @@ void main() {
         thing.fronds.sort((a, b) => b.far - a.far);
       },
       ribbons(thing, isShadow) {
-        const at = Minerals.programs.fronds && Minerals.use('fronds');
+        const at = Minerals.ask('fronds') && Minerals.use('fronds');
         if (!at) return;
         let n = 0, last = null;
         const put = (...v) => { corners.set(v, n * FLOATS); last = v; n++; };
@@ -1145,6 +1145,19 @@ void main() {
   }
 
   // What can be seen now. Called once per frame, while the sea is drawn
+  // Which programs draw it. While the loading screen is still up, all that is around is looked for and
+  // gets ready: later there is one new cell per frame
+  const MADE_OF = { globe: ['globeShade', 'globe'], spiral: ['spiral'], lake: ['lake'], finger: ['frost', 'finger'], springs: ['fissure'], sponges: ['sponge'], worms: ['worms'], fronds: ['fronds'] };
+  function foresee() {
+    const until = performance.now() + 12, range = max(view.width, view.height) / 2 * (1 + Sea.LEAN) + 420, from = (v) => floor((v - range) / CELL), to = (v) => floor((v + range) / CELL);
+    Anemones.foresee();
+    for (let cx = from(camera.x); cx <= to(camera.x); cx++) for (let cy = from(camera.y); cy <= to(camera.y); cy++) {
+      if (performance.now() > until) return;
+      const thing = inCell(cx, cy);
+      if (thing) MADE_OF[thing.kind]?.forEach(name => Minerals.ask(name));
+    }
+  }
+
   function near(range, t, passed, context) {
     gl = context;
     lookRound(passed);
@@ -1153,7 +1166,7 @@ void main() {
     const shown = [], from = (v) => floor((v - range - 330) / CELL), to = (v) => floor((v + range + 330) / CELL);
     let looked = 0;
     for (let cx = from(camera.x); cx <= to(camera.x); cx++) for (let cy = from(camera.y); cy <= to(camera.y); cy++) {
-      if (!cells.has(cx + ',' + cy) && looked++ > 0) continue; // One new cell per frame
+      if (!cells.has(cx + ',' + cy) && looked++ > (Loading.isOver ? 0 : 9)) { Minerals.lack(); continue; } // One new cell per frame
       const thing = inCell(cx, cy);
       if (!thing || abs(thing.x - camera.x) > view.width / 2 * (1 + Sea.LEAN) + thing.reach || abs(thing.y - camera.y) > view.height / 2 * (1 + Sea.LEAN) + thing.reach) continue;
       const kind = KINDS[thing.kind];
@@ -1194,5 +1207,5 @@ void main() {
     return thing ? Terrain.clearSpot(thing.x, thing.y + 190, 40) : null;
   }
 
-  return { near, nearest, at: inCell, visit, giants, inFloor, fallsOf, drawBelow, drawAbove, make, cells, CELL, KINDS };
+  return { near, foresee, nearest, at: inCell, visit, giants, inFloor, fallsOf, drawBelow, drawAbove, make, cells, CELL, KINDS };
 })();

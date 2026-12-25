@@ -410,8 +410,14 @@ function partsOf(cells) {
   return parts;
 }
 
-// The picked cells of each body that isn't picked as a whole: those can leave the others. Of two cells one can't
-const leavers = () => [...bodyMap.values()].map(({ mates }) => [mates.filter(isPicked), mates.length]).filter(([some, all]) => all > 2 && some.length && some.length < all).map(([some]) => some);
+// The picked cells of each body can leave the others. Of one that is picked as a whole it is the one on the card
+function leavers() {
+  const shown = activeCreature();
+  return [...bodyMap.values()].map(({ mates }) => {
+    const some = mates.filter(isPicked);
+    return some.length < mates.length ? some : some.filter(t => t === shown);
+  }).filter(some => some.length);
+}
 // They let go of the others. Whatever still hangs together stays in one piece, on both sides
 function splitOff(leaving) {
   const staying = matesOf(leaving[0]).filter(t => !leaving.includes(t)), [main, ...rest] = partsOf(staying).sort((a, b) => b.length - a.length), now = Date.now();
@@ -445,18 +451,6 @@ function updateLeavers() {
   for (const t of myTadpoles) {
     if (t.leaves && (Date.now() > t.leaves.until || !myTadpoles.some(o => isLeaving(t, o) && Math.hypot(o.x - t.x, o.y - t.y) < o.radius + t.radius))) t.leaves = null;
   }
-}
-
-function splitBody(tad) {
-  for (const mate of matesOf(tad)) {
-    const a = Math.random() * Math.PI * 2;
-    mate.body = null;
-    mate.vx = Math.cos(a) * 1.5;
-    mate.vy = Math.sin(a) * 1.5;
-  }
-  refreshBodies();
-  syncCreaturesToServer();
-  updateSelectionCount();
 }
 
 function refreshBodies() {
@@ -501,7 +495,7 @@ function refreshBodies() {
     });
   }
   if (!anyLeft) return;
-  updateSelectionCount(); // Nothing left to split up
+  updateSelectionCount(); // Nothing left to split off
   syncCreaturesToServer();
 }
 
@@ -698,7 +692,6 @@ function updateJoinButton() {
   joinBtn.classList.toggle('hidden', !joining && !(picked && canJoin(picked) && myTadpoles.filter(canJoin).length > 1));
   joinBtn.classList.toggle('active', !!joining);
   joinBtn.textContent = !joining ? 'Join cells' : joining.cell ? 'Click the edge to join' : 'Click an edge (Esc: cancel)';
-  document.getElementById('unjoinBtn').classList.toggle('hidden', !!joining || !picked?.body);
   const leaving = joining ? 0 : leavers().flat().length, splitOffBtn = document.getElementById('splitOffBtn');
   splitOffBtn.classList.toggle('hidden', !leaving);
   splitOffBtn.textContent = leaving > 1 ? `Split off ${leaving}` : 'Split off';
@@ -894,10 +887,6 @@ function initBodies() {
   document.getElementById('bodyPlan').addEventListener('click', (e) => {
     const tad = myTadpoles.find(t => t.id === e.target.closest('g')?.dataset.id);
     if (tad) turnTo(tad);
-  });
-  document.getElementById('unjoinBtn').addEventListener('click', () => {
-    const picked = myTadpoles.find(t => selectedTadpoles.has(t.id));
-    if (picked) splitBody(picked);
   });
   document.getElementById('splitOffBtn').addEventListener('click', () => {
     const leaving = leavers();
