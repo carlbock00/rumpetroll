@@ -852,7 +852,7 @@ function initializeCellTail(entity) {
 
   // Tail is always at the back of the body (fixed corner)
   const tailAngle = (entity.angle || 0) + Math.PI; // Point opposite to facing direction
-  const segmentLength = CELL_TAIL_LENGTH / CELL_TAIL_SEGMENTS;
+  const segmentLength = CELL_TAIL_LENGTH * Structures.tailGrowth(entity) / CELL_TAIL_SEGMENTS;
 
   // Start position - at the back edge of the cell
   const startX = entity.x + Math.cos(tailAngle) * entity.radius;
@@ -898,7 +898,7 @@ function updateCellTail(entity, time, isRemote = false) {
   // It grows from the middle of the back side, opposite to the front
   const behind = entity.angle + Math.PI;
   const root = { x: x + Math.cos(behind) * entity.radius * 0.8, y: y + Math.sin(behind) * entity.radius * 0.8 };
-  swimTail(entity.cellTail, root, behind, speed, time, { length: CELL_TAIL_LENGTH, sweep: 6, offset: entity.wiggleOffset });
+  swimTail(entity.cellTail, root, behind, speed, time, { length: CELL_TAIL_LENGTH * Structures.tailGrowth(entity), sweep: 6, offset: entity.wiggleOffset });
 }
 
 // Moves a tail one step. How hard it beats follows the speed gradually, and the beat is

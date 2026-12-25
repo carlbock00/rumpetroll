@@ -92,7 +92,7 @@ const Portraits = (() => {
       groups.push(Object.assign(g, freePlace(groups, g.room, { aim, ratio })));
       pose(g, 0);
       for (const c of mates) {
-        const r = c.radius * 1.15 + 3, tail = c.type === 'cell' ? (c.hasCellTail ? 24 : 0) : c.type === 'tadpole' ? 30 : 28, tip = r + (c.hasSword ? 24 : c.type === 'tadpole' ? 3 : 0); // With room to hover
+        const r = c.radius * 1.15 + 3, tail = c.type === 'cell' ? (c.hasCellTail ? 24 * Structures.tailGrowth(c) : 0) : c.type === 'tadpole' ? 30 : 28, tip = r + (c.hasSword ? 24 * Structures.stingGrowth(c) : c.type === 'tadpole' ? 3 : 0); // With room to hover
         for (const [px, py] of [[c.x - r, c.y - r], [c.x + r, c.y + r], [c.x - cos(c.angle) * (r + tail), c.y - sin(c.angle) * (r + tail)], [c.x + cos(c.angle) * tip, c.y + sin(c.angle) * tip]]) {
           Object.assign(edge, { left: min(edge.left, px), right: max(edge.right, px), top: min(edge.top, py), bottom: max(edge.bottom, py) });
         }

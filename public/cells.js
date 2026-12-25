@@ -596,10 +596,12 @@ const Cells = (() => {
   }
 
   // A hollow needle with barbs, fed by a sac of venom
-  function stinger(R, turn, t, striking) {
+  // grown: how much larger than a new one, see structures.js. Large ones have more barbs
+  function stinger(R, turn, t, striking, grown = 1) {
     ctx.save();
     ctx.rotate(turn);
-    const from = R * 0.72, tip = R * (1.68 + 0.42 * striking), wide = (u) => R * 0.16 * (1 - u) ** 1.5 + R * 0.012 * (1 - u);
+    const from = R * 0.72, tip = R * (0.72 + 0.96 * grown + 0.42 * striking), girth = R * 0.16 * grown, wide = (u) => girth * (1 - u) ** 1.5 + R * 0.012 * (1 - u);
+    const barbs = [0.45, 0.6, 0.75, ...(grown > 1.25 ? [0.31] : []), ...(grown > 1.55 ? [0.87] : [])];
     drawGlow(R * 0.62, 0, R * 0.42, '255, 80, 140', 0.55 + 0.2 * sin(t * 3));
     ctx.beginPath();
     for (let i = 0; i <= 10; i++) ctx.lineTo(lerp(from, tip, i / 10), -wide(i / 10));
@@ -615,10 +617,10 @@ const Cells = (() => {
     ctx.lineWidth = 0.8;
     ctx.stroke();
     ctx.beginPath();
-    for (const u of [0.45, 0.6, 0.75]) for (const s of [-1, 1]) {
+    for (const u of barbs) for (const s of [-1, 1]) {
       const x = lerp(from, tip, u);
       ctx.moveTo(x, s * wide(u));
-      ctx.lineTo(x - R * 0.1, s * (wide(u) + R * 0.075));
+      ctx.lineTo(x - R * 0.1 * grown, s * (wide(u) + R * 0.075 * grown));
     }
     ctx.moveTo(from, 0);
     ctx.lineTo(lerp(from, tip, 0.82), 0);
@@ -633,10 +635,11 @@ const Cells = (() => {
   function tails(entity, x, y, R) {
     const points = entity.cellTail, behind = (entity.angle || 0) + PI, root = { x: x + cos(behind) * R * 0.78, y: y + sin(behind) * R * 0.78 };
     if (!points || points.length < 2) return;
-    if (!hasPerk(entity, 'twin')) return drawTaperedTail(points, root, R * 0.56, '#e8f4ff');
+    const wide = R * Structures.tailGrowth(entity);
+    if (!hasPerk(entity, 'twin')) return drawTaperedTail(points, root, wide * 0.56, '#e8f4ff');
     for (const s of [-1, 1]) {
       const off = (k) => ({ x: -sin(behind) * s * R * k, y: cos(behind) * s * R * k });
-      drawTaperedTail(points.map((p, i) => { const o = off(0.24 + i * 0.05); return { x: p.x + o.x, y: p.y + o.y }; }), { x: root.x + off(0.2).x, y: root.y + off(0.2).y }, R * 0.42, '#e8f4ff');
+      drawTaperedTail(points.map((p, i) => { const o = off(0.24 + i * 0.05); return { x: p.x + o.x, y: p.y + o.y }; }), { x: root.x + off(0.2).x, y: root.y + off(0.2).y }, wide * 0.42, '#e8f4ff');
     }
   }
 
@@ -941,7 +944,7 @@ const Cells = (() => {
       drawGlow(0, 0, R * 1.75, tint.light.join(', '), (0.17 + (isMe ? min(0.3, levels * 0.03) : 0)) * (1 - fused));
       if (dream) sleepLight(R, dream.p, asleep, t, beat, life.seed);
       if (entity.variant === 'boss') tentacles(R, turn, life, t, Combat.whipOf(entity));
-      if (entity.hasSword) stinger(R, turn, t, pose.thrust);
+      if (entity.hasSword) stinger(R, turn, t, pose.thrust, Structures.stingGrowth(entity));
       const outer = points.map(v => v * (1 + HIDE / FLAT * fused));
       if (!walled) cilia(outer, R, tint, life, t, { count: 66 + min(24, levels * 3), long: (0.17 + (seams ? 0 : (entity.strengthLevel || 0) * 0.013)) * (1 - 0.75 * asleep), seams });
       jelly(path, R, tint, { clear: lerp(0.66, 0.5, fused) });

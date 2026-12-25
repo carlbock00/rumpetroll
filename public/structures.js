@@ -161,6 +161,10 @@
     return touched;
   }
 
+  // Tails and stingers grow with every level: by how much, as a factor on how long and wide they are
+  const tailGrowth = (c) => 1 + 0.18 * Math.min(3, c.cellSpeedLevel || 0);
+  const stingGrowth = (c) => 1 + 0.15 * Math.min(4, c.cellStrengthLevel || 0);
+
   // ---------- Bodies ----------
   // Cells join in squares, side by side and one above the other, by the four long ones of their eight
   // sides. body: { id, col, row, turn }: its slot, and which way it points there in quarters of a circle.
@@ -252,7 +256,7 @@
 
   const api = {
     JOBS, JOB_ORDER, STORAGE, ATP_HELD, GLAND_COOLDOWN, TOUGHER,
-    jobOf, speedOf, towedSpeedOf, healthTimes, grown, stepsOf, isSolid, kindOf, itemsIn, wants, shareStep, pushOut,
+    jobOf, speedOf, towedSpeedOf, tailGrowth, stingGrowth, healthTimes, grown, stepsOf, isSolid, kindOf, itemsIn, wants, shareStep, pushOut,
     SIDES, SLOT, stepsApart, keepsFree, wayOut, toSquares, ARMOUR, guardOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

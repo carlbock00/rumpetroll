@@ -2,7 +2,7 @@
 // lost. Not where they are or what they carry.
 const { TYPES } = require('./creature');
 
-const LOOKS = ['type', 'job', 'healthLevel', 'strengthLevel', 'hasSword', 'hasCellTail', 'hasProtector', 'isFarming', 'perks', 'body'];
+const LOOKS = ['type', 'job', 'healthLevel', 'strengthLevel', 'hasSword', 'hasCellTail', 'hasProtector', 'cellStrengthLevel', 'cellSpeedLevel', 'isFarming', 'perks', 'body'];
 function lookOf(c) {
   const look = { radius: TYPES[c.type].radius };
   for (const key of LOOKS) if (c[key] && !(Array.isArray(c[key]) && !c[key].length)) look[key] = c[key];
