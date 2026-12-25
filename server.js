@@ -168,7 +168,7 @@ const guards = createGuards({
   cellResistance: CELL_DAMAGE_RESISTANCE
 });
 const world = createWorld({
-  guards, places: () => livePlaces(),
+  guards, places: () => livePlaces(MOST_LIVELY),
   items,
   reefStands: items.reefStands,
   io: crowd,
@@ -867,8 +867,9 @@ function keepTime() {
 }
 
 // Where the sea is kept alive: wherever a player's creatures are. Somebody may have a base here and a
-// scout far over there, and each of these places counts by itself. The one the player looks at comes first
-const APART = 1200, MOST_PLACES = 3;
+// scout far over there, and each of these places counts by itself. The one the player looks at comes first.
+// There is plankton around all of them, but wild creatures of their own only around the first ones
+const APART = 1200, MOST_PLACES = 12, MOST_LIVELY = 3;
 function placesOf({ x, y, name, creatures }) {
   const places = [{ x, y, name, creatures: [] }];
   for (const c of creatures) {
@@ -878,7 +879,7 @@ function placesOf({ x, y, name, creatures }) {
   }
   return places;
 }
-const livePlaces = () => Object.values(players).filter(p => !p.isInactive && !p.isIdle && Number.isFinite(p.x) && Number.isFinite(p.y)).flatMap(placesOf);
+const livePlaces = (most = MOST_PLACES) => Object.values(players).filter(p => !p.isInactive && !p.isIdle && Number.isFinite(p.x) && Number.isFinite(p.y)).flatMap(p => placesOf(p).slice(0, most));
 const nearestOf = (list, x, y) => list.reduce((best, p) => Math.min(best, Math.hypot(p.x - x, p.y - y)), Infinity);
 
 // Where wild creatures died lately. Nobody takes their place until the time is up, so an
@@ -930,7 +931,7 @@ function spawnNPCNear(center, isCell, arriving, places) {
 let lived = []; // The places of the last time
 // Maintain NPC density around players - despawn far NPCs, spawn new ones nearby
 function tendNeighbourhoods() {
-  const places = livePlaces();
+  const everywhere = livePlaces(), places = livePlaces(MOST_LIVELY);
   if (places.length === 0) return;
 
   const wild = [];
@@ -948,7 +949,7 @@ function tendNeighbourhoods() {
     if (npc.variant === 'raider') continue;
 
     // If too far from everybody, remove this NPC
-    if (nearestOf(places, npc.x, npc.y) > DESPAWN_RADIUS) {
+    if (nearestOf(everywhere, npc.x, npc.y) > DESPAWN_RADIUS) {
       delete npcs[npcId];
       continue;
     }

@@ -146,6 +146,20 @@ describe('wild animals', { concurrency: true }, () => {
       await leave();
     });
   }
+  test('the wall of a bubble holds wild creatures back', async () => {
+    const { window, state, leave } = await shelter('swarm', TADPOLE), wild = () => [...window.inSight.values()].filter(c => c.kind === 0 && !c.isIdlePlayer && !c.variant), left = [];
+    const far = (c) => Math.hypot(c.easedX - state.x, c.easedY - state.y);
+    await until(() => wild().length > 2, 'some wild creatures', 12000);
+    for (let i = 0; i < 8; i++) { // Each time it stands so that one of them is just inside
+      const { id, easedX, easedY } = wild()[i % wild().length], a = i * 0.8;
+      Object.assign(state, { x: easedX + Math.cos(a) * 138, y: easedY + Math.sin(a) * 138 });
+      await sleep(1300);
+      const it = window.sees(c => c.id === id);
+      if (it) left.push(Math.round(far(it)));
+    }
+    assert.ok(left.length > 5 && left.every(d => d >= 147), `${left}`);
+    await leave();
+  });
   test('whoever strikes from within the circle is struck back', async () => {
     const { window, id, state, one, stay, strikes, leave } = await shelter('swarm', TADPOLE), goBeside = async () => { const { id: npcId, x, y } = await one(); Object.assign(state, { x: x - 95, y }); stay(); return npcId; };
     for (let i = 0; i < 12; i++) { await goBeside(); await sleep(200); } // However close they are

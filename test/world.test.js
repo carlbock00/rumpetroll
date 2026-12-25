@@ -192,3 +192,29 @@ test('a new colony finds something to eat within reach, which fades if nobody wa
   for (const f of meals()) assert.ok(f.type === 'plankton' && f.ttl <= 180000);
   await window.close();
 });
+
+// Which plankton a browser has by now, near this spot
+function platesNear(window, x, y, range) {
+  const all = new Map();
+  for (const { event, message } of window.heard) {
+    if (event === 'sight') for (const f of message.f || []) all.set(f.id, f);
+    else if (event === 'foodSpawned') all.set(message.id, message);
+    else if (event === 'foodEaten') all.delete(message.foodId);
+  }
+  return [...all.values()].filter(f => Math.hypot(f.x - x, f.y - y) < range);
+}
+
+test('the sea is alive around all of a colony, however far apart its creatures are', async () => {
+  const window = await server.browser().play(), y = FAR + 5000 * ++lane, ids = [window.me.creatures[0].id, 'scout', 'far1', 'far2', 'far3'], at = [0, 7000, 14000, 21000, 28000];
+  const tell = () => { window.say('report', { ids, c: ids.map((id, i) => ({ id, type: 'tadpole', x: at[i], y })) }); window.say('move', { x: 0, y, vx: 0, vy: 0 }); };
+  tell();
+  await until(() => at.every(x => platesNear(window, x, y, 1800).length >= 4), 'plankton around everybody', 12000);
+  // Which of them the player looks at makes no difference, and nothing vanishes from around the others
+  const before = at.map(x => platesNear(window, x, y, 1800).length);
+  for (let i = 0; i < 12; i++) { window.say('move', { x: at[i % 5], y, vx: 0, vy: 0 }); await sleep(300); }
+  const after = at.map(x => platesNear(window, x, y, 1800).length);
+  assert.ok(after.every((n, i) => n >= before[i] - 2), `${before} before, ${after} after`);
+  const animals = (x) => [...window.inSight.values()].filter(c => c.kind === 0 && Math.hypot(c.x - x, c.y - y) < 2100).length;
+  await until(() => animals(0) >= 5 && animals(7000) >= 5, 'wild creatures around both', 12000);
+  await window.close();
+});
