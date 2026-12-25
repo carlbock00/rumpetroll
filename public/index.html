@@ -64,6 +64,7 @@
       <div class="menu-item opens-menu" id="evolveBtn">Evolution<span class="key"> (V)</span></div>
       <div class="menu-item hidden" id="supportBtn">Group</div>
       <div class="menu-item hidden" id="farmBtn">Farm</div>
+      <div class="menu-item hidden" id="guardBtn" title="It swims round the closest Protector and fights by itself, also while you are away">Guard</div>
       <div class="menu-item hidden" id="joinBtn">Join</div>
       <div class="menu-item hidden" id="splitOffBtn" title="Leaves the others, which stay joined">Split off</div>
       <div class="menu-item hidden" id="lineBtn">Nanotube</div>
@@ -120,7 +121,7 @@
     </button>
     <div id="safeNote" class="night-panel hidden">Until the clock has run down, no other player can attack your colony, whether you are here or not. If you attack one of them, it ends at once. Wild creatures can always attack.</div>
     <div id="discovery" class="discovery" role="status"></div>
-    <div class="colony-row"><span>Colony level <strong id="colonyLevel">1</strong></span><span id="moon" title="So long your shield lasts while you are away"></span></div>
+    <div class="colony-row"><span>Colony level <strong id="colonyLevel">1</strong></span><span id="moon" title="So long your Protector has ATP while you are away"></span></div>
     <div class="colony-bar">
       <div id="colonyXpBar" class="colony-xp"><div id="colonyXpFill"></div></div>
       <b id="xpGain" class="xp-gain"></b>
@@ -129,7 +130,7 @@
     <button id="openTreeBtn" class="open-tree" tabindex="-1"><span>Colony tree<span class="key"> (T)</span></span></button>
     <!-- The next goal, see badges.js -->
     <button id="goalBtn" class="open-tree goal hidden" tabindex="-1" aria-controls="goalPanel" aria-expanded="false"></button>
-    <div id="nightWarning" class="night-panel warning hidden" role="status">Your colony stays in the sea while you are away, and could be destroyed.</div>
+    <div id="nightWarning" class="night-panel warning hidden" role="status"></div>
     <div id="goalPanel" class="night-panel hidden"></div>
     <div id="leaderboard" class="leaderboard hidden">
       <div class="leaderboard-title">Top colonies</div>
@@ -366,11 +367,12 @@
   <script src="motion.js"></script>
   <script src="idling.js"></script>
   <script src="structures.js"></script>
-  <script src="shield.js"></script>
+  <script src="base.js"></script>
   <script src="strikes.js"></script>
   <script src="bodies.js"></script>
   <script src="groups.js"></script>
   <script src="jobs.js"></script>
+  <script src="home.js"></script>
   <script src="combat.js"></script>
   <script src="cells.js"></script>
   <script src="wildlife.js"></script>

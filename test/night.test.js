@@ -1,67 +1,46 @@
-// Safe to sleep: beginners, shields, sleepers that fight back, and what their owner hears of it
+// Safe to sleep: beginners, a Protector's circle, its guards, sleepers that fight back, and what their owner hears of it
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { startServer, sleep, until } = require('./helpers');
-const { newShield, stepShield, hitShield, strengthOf } = require('../night');
+const Base = require('../public/base');
+const Structures = require('../public/structures');
 const Terrain = require('../public/terrain');
 
-const HOUR = 3600, DELAY = 60000;
-const protector = (more) => ({ id: 'p', type: 'cell', hasProtector: true, health: 120, food: 50, ...more });
-// Lets time pass, a second at a time
-function pass(s, cells, from, seconds) {
-  for (let i = 1; i <= seconds; i++) stepShield(s, cells, from + i * 1000, 1, DELAY);
-  return from + seconds * 1000;
-}
+describe('the circle', () => {
+  const HOUR = 3600, protector = (more) => ({ id: 'p', type: 'cell', hasProtector: true, health: 120, x: 0, y: 0, atp: 10, ebb: 0, ...more });
+  // Hours until it has gone out, looking every ten seconds
+  function lasts(p, guards = 0) { let t = 0; while (!Base.live(p, guards, 10) && t < 100 * HOUR) t += 10; return t / HOUR; }
 
-describe('the shield', () => {
-  test('closes after a minute, lasts a night on 50 plankton, then fades in half an hour', () => {
-    const cells = [protector()], s = newShield(cells, 0);
-    let now = pass(s, cells, 0, 59);
-    assert.equal(s.isUp, false);
-    now = pass(s, cells, now, 1);
-    assert.equal(s.isUp, true);
-    now = pass(s, cells, now, 9.9 * HOUR);
-    assert.equal(s.hp, strengthOf(cells));
-    now = pass(s, cells, now, 0.35 * HOUR);
-    assert.ok(s.isUp && s.hp < strengthOf(cells), 'fading');
-    pass(s, cells, now, 0.5 * HOUR);
-    assert.equal(s.isUp, false);
-    assert.ok(cells[0].health > 0 && cells[0].food < 0.01);
+  test('lasts a night on 10 ATP, then fades in half an hour, and is back as soon as there is some', () => {
+    const p = protector();
+    for (let i = 0; i < 9.9 * HOUR; i += 10) Base.live(p, 0, 10);
+    assert.equal(Base.reachOf(p), 150);
+    for (let i = 0; i < 0.35 * HOUR; i += 10) Base.live(p, 0, 10);
+    assert.ok(Base.reachOf(p) > 0 && Base.reachOf(p) < 150, `fading: ${Base.reachOf(p)}`);
+    assert.ok(Math.abs(lasts(protector()) - 10.5) < 0.05);
+    for (let i = 0; i < 0.5 * HOUR; i += 10) Base.live(p, 0, 10);
+    assert.deepEqual([Base.reachOf(p), p.atp], [0, 0]);
+    p.atp = 1;
+    for (let i = 0; i < 6; i++) Base.live(p, 0, 1);
+    assert.equal(Base.reachOf(p), 150);
   });
-  test('more Protectors make it stronger, and it lasts as long', () => {
-    const one = [protector()], three = [protector({ food: 50 }), protector({ food: 0 }), protector({ food: 0 })];
-    assert.equal(strengthOf(three), 3 * strengthOf(one));
-    for (const cells of [one, three]) {
-      const s = newShield(cells, 0);
-      pass(s, cells, 0, 5 * HOUR);
-      assert.ok(Math.abs(cells[0].food - 25) < 0.2, `${cells[0].food}`);
-    }
+  test('gets wider with every level, and takes more ATP, as each guard does', () => {
+    const at = (level) => protector({ cellHealthLevel: level });
+    assert.deepEqual([0, 1, 2, 3].map(level => Base.reachOf(at(level))), [150, 200, 250, 300]);
+    assert.ok(Math.abs(lasts(at(1)) - 3) < 0.05 && Math.abs(lasts(protector(), 4) - (10 / 9 + 0.5)) < 0.05);
   });
-  test('does not live on what is farmed meanwhile', () => {
-    const cells = [protector({ food: 5 }), { id: 'b', type: 'bacteria', health: 60, food: 0 }], s = newShield(cells, 0);
-    let now = 0;
-    for (let i = 0; i < 20; i++) { cells[1].food = 30; now = pass(s, cells, now, 360); }
-    assert.equal(s.isUp, false);
+  test('softens blows for all in it, but not for itself or another Protector', () => {
+    const p = protector({ circle: 150 }), other = protector({ id: 'q', x: 60, circle: 0 }), near = { id: 'a', type: 'cell', x: 0, y: 149 }, far = { id: 'b', type: 'cell', x: 0, y: 151 }, all = [p, other, near, far];
+    assert.deepEqual(all.map(c => Base.softness(c, all)), [Structures.ARMOUR, Structures.ARMOUR, 0.1, 1]);
+    p.circle = 0;
+    assert.equal(Base.softness(near, all), 1);
   });
-  test('breaks, stays open while they are at it, and closes again weaker', () => {
-    const cells = [protector()], s = newShield(cells, 0);
-    let now = pass(s, cells, 0, 61);
-    assert.equal(hitShield(s, strengthOf(cells) - 1, now), 0);
-    assert.equal(s.isUp, true);
-    assert.equal(hitShield(s, 50, now), 0);
-    assert.equal(s.isUp, false);
-    assert.equal(hitShield(s, 50, now), 50);
-    now = pass(s, cells, now, 30);
-    cells[0].lastHit = now;
-    now = pass(s, cells, now, 59);
-    assert.equal(s.isUp, false);
-    pass(s, cells, now, 1);
-    assert.ok(s.isUp && s.hp < strengthOf(cells) * 0.3);
-  });
-  test('needs a Protector', () => {
-    const cells = [protector({ hasProtector: false })], s = newShield(cells, 0);
-    pass(s, cells, 0, 200);
-    assert.equal(s.isUp, false);
+  test('says how long it will last with what there is, and what is made', () => {
+    const p = protector({ cellHealthLevel: 3, atp: 60, lines: ['1'] }), power = { id: 'w', type: 'cell', job: 'power', lines: ['1', '2'] }, farmer = { id: 'f', type: 'bacteria', isFarming: true, lines: ['2'] };
+    assert.equal(Base.hoursOf(p, [p]), 2);
+    assert.equal(Base.hoursOf(p, [p, power, farmer], () => 108), Infinity);
+    assert.ok(Math.abs(Base.hoursOf(p, [p, power, farmer], () => 20) - 3) < 0.01); // It makes 10 of the 30
+    assert.equal(Base.hoursOf(p, [p, power, { ...farmer, lines: [] }], () => 108), 2);
   });
 });
 
@@ -86,24 +65,26 @@ const strike = (window, target, x, y, damage = 30) => window.say('attackNPC', { 
 
 describe('in the sea', () => {
   let server;
-  before(async () => { server = await startServer({ env: { SHIELD_SECONDS: '1' } }); });
+  before(async () => { server = await startServer(); });
   after(() => server.stop());
 
-  test('raiders get at nobody through a shield, and its owner hears who tried', async () => {
-    const y = nextLane(), { browser, name } = await colony(server, [{ type: 'cell', x: 0, hasProtector: true, food: 40 }, { type: 'tadpole', x: 60 }], y);
+  test('in the circle a blow does a tenth of what it does outside, and the owner hears who came', async () => {
+    const y = nextLane(), { browser, name } = await colony(server, [{ type: 'cell', x: 0, hasProtector: true, atp: 6 }, { type: 'tadpole', x: 60 }, { type: 'tadpole', x: 260 }], y);
     const raider = await server.browser().play();
     raider.put(130, y);
-    await until(() => raider.sees(c => c.ownerName === name && c.shield === 1), 'the shield');
-    const victim = raider.sees(c => c.ownerName === name && c.type === 'tadpole');
-    for (let i = 0; i < 5; i++) strike(raider, victim, 130, y);
-    await raider.next('shieldHit');
-    await sleep(300);
-    assert.equal(raider.sees(c => c.id === victim.id).health, victim.health);
+    await until(() => raider.sees(c => c.ownerName === name && c.circle === 150), 'the circle');
+    const [inside, outside] = [...raider.inSight.values()].filter(c => c.ownerName === name && c.type === 'tadpole').sort((a, b) => a.x - b.x);
+    strike(raider, inside, 130, y);
+    const one = await raider.next('npcDamaged', d => d.npcId === inside.id);
+    assert.deepEqual([one.isCovered, Math.round(one.damage * 10), Math.round((70 - one.health) * 10)], [true, 30, 30]);
+    strike(raider, outside, 200, y);
+    const other = await raider.next('npcDamaged', d => d.npcId === outside.id);
+    assert.deepEqual([other.isCovered, Math.round(other.damage)], [false, 30]);
     const window = await browser.play(), report = await window.next('raidReport');
-    assert.equal(window.me.creatures.length, 2);
+    assert.equal(window.me.creatures.length, 3);
+    assert.ok(Math.abs(window.me.creatures[0].atp - 6) < 0.1);
     assert.deepEqual(report.story.map(c => [c.who, c.held, c.broke, c.times]), [[raider.me.you.name, true, undefined, 1]]);
-    assert.deepEqual([report.lost, report.left], [0, 2]);
-    assert.ok(report.hours === 6 && Date.now() - report.since < 60000, `${report.hours}`); // A cell holds 30 plankton
+    assert.deepEqual([report.lost, report.left, Math.round(report.hours)], [0, 3, 6]);
     await window.close();
     await raider.close();
   });
@@ -119,16 +100,15 @@ describe('in the sea', () => {
     await raider.close();
   });
 
-  test('they strike back at a player from behind their shield as well, and see it wear off', async () => {
-    const y = nextLane(), { name } = await colony(server, [{ type: 'cell', x: 0, hasProtector: true, food: 30 }, { type: 'cell', x: 70, hasSword: true }], y);
+  test('they strike back from within the circle as well', async () => {
+    const y = nextLane(), { name } = await colony(server, [{ type: 'cell', x: 0, hasProtector: true, atp: 5 }, { type: 'cell', x: 70, hasSword: true }], y);
     const raider = await server.browser().play(), me = raider.me.creatures[0].id;
     raider.put(150, y);
-    const victim = await until(() => raider.sees(c => c.ownerName === name && c.hasSword && c.shield === 1), 'the shield');
+    const victim = await until(() => raider.sees(c => c.ownerName === name && c.hasSword), 'the Stinger');
+    await sleep(1100);
     strike(raider, victim, 150, y, 14);
-    assert.ok((await raider.next('shieldHit')).left < 100);
     const blow = await raider.next('strike', (s) => s.to === me, 9000);
     assert.ok(blow.damage > 0);
-    assert.equal(raider.sees(c => c.id === victim.id).health, victim.health);
     await raider.close();
   });
 
@@ -258,5 +238,60 @@ describe('new here, and attacking', () => {
     assert.equal((await fresh.next('playerAttacked')).creatureId, mine);
     await fresh.close();
     await old.close();
+  });
+});
+
+describe('with everything allowed', () => {
+  let server;
+  before(async () => { server = await startServer({ env: { CHEATS: 'on' } }); });
+  after(() => server.stop());
+
+  test('whoever slept in the circle spills a tenth of what it held, others all of it', async () => {
+    const y = nextLane(), full = { type: 'cell', job: 'storage', food: 100 }, { name } = await colony(server, [{ type: 'cell', x: 0, hasProtector: true, atp: 5 }, { ...full, x: 70 }, { ...full, x: 400 }], y);
+    const raider = await server.browser().play();
+    raider.put(200, y);
+    await until(() => raider.sees(c => c.ownerName === name && c.circle), 'the circle');
+    await sleep(1100);
+    const spilt = [];
+    for (const x of [70, 400]) {
+      const victim = raider.sees(c => c.ownerName === name && Math.abs(c.x - x) < 40);
+      raider.put(x + 90, y);
+      await sleep(100);
+      raider.heard = [];
+      strike(raider, victim, x + 90, y, 1e5);
+      const item = await raider.next('itemSpawned', i => i.kind === 'plankton');
+      spilt.push(item.n);
+    }
+    assert.ok(spilt[0] <= 11 && spilt[1] >= 99, `${spilt}`);
+    await raider.close();
+  });
+
+  test('a guard swims round its Protector, and goes for what is angry', async () => {
+    const y = nextLane(), browser = server.browser();
+    await browser.ask('session');
+    const owner = await browser.play(), first = owner.me.creatures[0].id, c = [{ id: first, type: 'cell', x: 0, y, hasProtector: true, atp: 10 }, { id: 'g', type: 'tadpole', x: 100, y, guards: first, perks: ['guard'] }];
+    owner.say('report', { ids: c.map(o => o.id), c });
+    await sleep(100);
+    await owner.close();
+    const name = owner.me.you.name, other = await server.browser().play(), stay = setInterval(() => other.put(0, y + 260), 200);
+    const guard = () => other.sees(o => o.ownerName === name && o.guards === first);
+    const way = [], from = await until(guard, 'the guard'), angle = () => { const g = guard(); return g && Math.atan2(g.easedY - y, g.easedX); };
+    for (let i = 0; i < 12; i++) { await sleep(500); way.push(angle()); }
+    const turned = way.slice(1).reduce((sum, a, i) => sum + Math.atan2(Math.sin(a - way[i]), Math.cos(a - way[i])), 0);
+    assert.ok(turned > 0.5, `it went ${turned.toFixed(2)} round`);
+    other.say('spawnEvent', 'swarm');
+    const blow = await other.next('strike', s => s.id === from.id, 25000);
+    assert.ok(blow.to);
+    clearInterval(stay);
+    await other.close();
+  });
+
+  test('a Protector from before there were circles starts out full', async () => {
+    const y = nextLane(), { browser } = await colony(server, [{ type: 'cell', x: 0, hasProtector: true, cellHealthLevel: 1, food: 20 }, { type: 'tadpole', x: 60 }], y), Database = require('better-sqlite3');
+    await server.restart({}, (dir) => { const db = new Database(`${dir}/rumpetroll.db`); db.prepare("DELETE FROM saves WHERE kind = 'meta' AND name = 'bases'").run(); db.close(); });
+    const window = await browser.play(), [p, tadpole] = window.me.creatures;
+    assert.ok(p.atp > 29 && p.atp <= 30, `${p.atp}`);
+    assert.equal(tadpole.atp || 0, 0);
+    await window.close();
   });
 });

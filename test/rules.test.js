@@ -24,12 +24,13 @@ test('what upgrades and types of creatures are worth', () => {
   same(Creature.damage({ type: 'tadpole' }), 'ATTACK_DAMAGE');
 });
 
-// Plankton and items share one room, so a price is only fair if all of it fits in at once
+// Plankton and items share one room, so a price is only fair if all of it fits in at once. ATP is paid by the
+// whole colony, and no price is more than one large Protector holds
 test('whatever there is to buy, a creature can hold the price', () => {
   const game = source('public/game.js'), expansion = source('public/expansion.js'), { tables: t, TYPES } = Creature, Structures = require('../public/structures');
   const abilities = constant(expansion, 'CREATURE_ABILITIES'), found = (name) => new RegExp(`function ${name}\\([a-z]+\\) \\{[\\s\\S]*?\\n\\}`).exec(expansion)[0];
   const tracks = new Function('Structures', 'ownsAbility', `${['creatureTracks', 'fighterLevels', 'jobTrack'].map(found).join('\n')}; return creatureTracks`)(Structures, () => true);
-  const sum = (price) => Object.values(price).reduce((a, b) => a + b, 0), most = { tadpole: TYPES.tadpole.room + t.CAPACITY.at(-1), cell: TYPES.cell.room + t.CELL_CAPACITY.at(-1), bacteria: TYPES.bacteria.room + t.BACTERIA_CAPACITY.at(-1) };
+  const sum = ({ atp = 0, ...own }) => { assert.ok(atp <= Structures.PROTECTOR.holds.at(-1)); return Object.values(own).reduce((a, b) => a + b, 0); }, most = { tadpole: TYPES.tadpole.room + t.CAPACITY.at(-1), cell: TYPES.cell.room + t.CELL_CAPACITY.at(-1), bacteria: TYPES.bacteria.room + t.BACTERIA_CAPACITY.at(-1) };
   for (const type in TYPES) {
     const prices = [...abilities[type].map(a => [a.name, a.cost]), ...tracks({ type }).flatMap(track => track.costs.map((cost, i) => [`${track.name} ${i + 1}`, cost]))];
     if (type === 'cell') prices.push(['Splitting', { plankton: constant(game, 'SPLIT_COST'), nucleotide: 1 }], ...Object.values(Structures.JOBS).map(job => [job.name, job.cost]));

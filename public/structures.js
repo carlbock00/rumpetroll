@@ -1,6 +1,8 @@
 // Jobs: what a cell can become instead of a fighter. A storage cell or a wall is
 // still a cell that moves (slowly), joins others and stays when its owner leaves.
-// Cells joined into one body share what they make. Protectors guard whoever is behind them.
+// Cells joined into one body, or linked by nanotubes, share what they make. Whatever swims about
+// pays with plankton. What belongs to a base lives on ATP, and grows on it, too. What
+// Protectors do with it is in base.js.
 // Loaded by the browser as a script and by the server through require().
 (function (root) {
   // cost: in items (plankton is one), tech: colony research it needs.
@@ -11,27 +13,27 @@
   const JOBS = {
     storage: {
       name: 'Vacuole', icon: '🫙', effect: 'Stores 150 plankton and items, and 60 ATP, for its body', tech: 'turgor', cost: { plankton: 10, lipid: 1 }, speed: 0.35, towed: 0.6, health: 2,
-      better: 'Roomier', grows: { room: [150, 200, 260, 330], atp: [60, 80, 100, 130] }, steps: [{ plankton: 25, lipid: 1 }, { plankton: 50, lipid: 2 }, { plankton: 90, lipid: 3 }]
+      better: 'Roomier', grows: { room: [150, 200, 260, 330], atp: [60, 80, 100, 130] }, steps: [{ atp: 10, lipid: 1 }, { atp: 20, lipid: 2 }, { atp: 40, lipid: 3 }]
     },
     wall: {
-      name: 'Cell wall', icon: '🧱', effect: '3× health, and nothing wild swims through it. Barely moves', tech: 'turgor', cost: { plankton: 6 }, speed: 0.1, health: 3, solid: true,
-      better: 'Thicker', grows: { health: [3, 3.5, 4.1, 4.8] }, steps: [{ plankton: 8 }, { plankton: 14, lime: 1 }, { plankton: 22, lime: 2 }]
+      name: 'Cell wall', icon: '🧱', effect: '5× health, and nothing wild swims through it. Barely moves', tech: 'turgor', cost: { plankton: 6 }, speed: 0.1, health: 5, solid: true,
+      better: 'Thicker', grows: { health: [5, 6, 7.2, 8.5] }, steps: [{ atp: 3 }, { atp: 6, lime: 1 }, { atp: 10, lime: 2 }]
     },
     spikes: {
-      name: 'Spine cell', icon: '🌵', effect: 'A wall that hurts whatever touches it', tech: 'spines', cost: { plankton: 10, silica: 1 }, speed: 0.1, health: 2.5, solid: true,
-      better: 'Sharper', grows: { spikes: [8, 12, 17, 24] }, steps: [{ plankton: 10 }, { plankton: 16, silica: 1 }, { plankton: 22, silica: 2 }]
+      name: 'Spine cell', icon: '🌵', effect: 'A wall that hurts whatever touches it', tech: 'spines', cost: { plankton: 10, silica: 1 }, speed: 0.1, health: 4, solid: true,
+      better: 'Sharper', grows: { spikes: [8, 12, 17, 24] }, steps: [{ atp: 4 }, { atp: 7, silica: 1 }, { atp: 10, silica: 2 }]
     },
     power: {
       name: 'Powerhouse', icon: '⚡', effect: 'Burns 2 plankton into 1 ATP every 30 s', tech: 'powerhouse', cost: { plankton: 12, pyrite: 1 }, speed: 0.3, towed: 0.6, health: 1.2, takes: { plankton: 2 }, makes: { atp: 1 }, time: 30000,
-      better: 'Hotter', grows: { time: [30000, 24000, 19000, 15000] }, steps: [{ plankton: 10 }, { plankton: 16, pyrite: 1 }, { plankton: 22, pyrite: 2 }]
+      better: 'Hotter', grows: { time: [30000, 24000, 19000, 15000] }, steps: [{ atp: 5 }, { atp: 10, pyrite: 1 }, { atp: 18, pyrite: 2 }]
     },
     ribo: {
       name: 'Ribosome', icon: '🧶', effect: 'Makes 2 enzymes from 3 ATP and a nucleotide', tech: 'ribosome', cost: { plankton: 15, pyrite: 1, lipid: 1 }, speed: 0.3, towed: 0.6, health: 1.2, takes: { atp: 3, nucleotide: 1 }, makes: { enzyme: 2 }, time: 20000,
-      better: 'Quicker', grows: { time: [20000, 16000, 12500, 10000] }, steps: [{ plankton: 12 }, { plankton: 18, lipid: 1 }, { plankton: 22, lipid: 2 }]
+      better: 'Quicker', grows: { time: [20000, 16000, 12500, 10000] }, steps: [{ atp: 6 }, { atp: 10, lipid: 1 }, { atp: 15, lipid: 2 }]
     },
     gland: {
       name: 'Toxin gland', icon: '🧪', effect: 'Shoots enemies nearby, 1 ATP a shot', tech: 'toxinGland', cost: { plankton: 15, sulfur: 1 }, speed: 0.3, towed: 0.6, health: 1.4,
-      better: 'Further', grows: { range: [330, 370, 410, 460], poison: [15, 19, 24, 30] }, steps: [{ plankton: 12, sulfur: 1 }, { plankton: 18, sulfur: 1 }, { plankton: 22, sulfur: 2 }]
+      better: 'Further', grows: { range: [330, 370, 410, 460], poison: [15, 19, 24, 30] }, steps: [{ atp: 6, sulfur: 1 }, { atp: 10, sulfur: 1 }, { atp: 15, sulfur: 2 }]
     }
   };
   const JOB_ORDER = ['storage', 'wall', 'spikes', 'power', 'ribo', 'gland'];
@@ -39,6 +41,8 @@
   const TOUGHER = 20;                      // Health that every step in what it does gives a cell
   const KEPT_FREE = 10;                   // Room a body's plankton leaves in there for what else it makes
   const ATP_HELD = { power: 3, ribo: 6, gland: 8 };
+  // A Protector, without any step and after each: how wide its circle is, what ATP that takes an hour, and how much it holds
+  const PROTECTOR = { radius: [150, 200, 250, 300], burns: [1, 4, 12, 30], holds: [12, 30, 60, 100], health: 3.5 };
   const GLAND_COOLDOWN = 1200;
   const FLOW = 2;                // Of each thing, per cell and second, through a body
 
@@ -51,12 +55,14 @@
     const steps = jobOf(c)?.grows?.[what];
     return steps && steps[Math.max(0, Math.min(steps.length - 1, c.jobLevel || 0))];
   }
-  const healthTimes = (c) => grown(c, 'health') ?? jobOf(c)?.health ?? 1;
+  const healthTimes = (c) => grown(c, 'health') ?? jobOf(c)?.health ?? (c.hasProtector ? PROTECTOR.health : 1);
   // How far a cell has come in what it does: its job, or its way of fighting
   const stepsOf = (c) => Math.max(0, (c.job && c.jobLevel) || 0, (c.hasSword && c.cellStrengthLevel) || 0, (c.hasProtector && c.cellHealthLevel) || 0, (c.hasCellTail && c.cellSpeedLevel) || 0);
   const isSolid = (c) => !!jobOf(c)?.solid;
   const kindOf = (c) => c.job || (c.hasProtector && 'protector') || (c.hasSword && 'sword') || (c.hasCellTail && 'tail') || c.type; // In a word, for the story of who was lost
-  const atpRoom = (c) => (grown(c, 'atp') || ATP_HELD[c.job] || 0) - (c.atp || 0);
+  const protects = (c, what) => (c.hasProtector ? PROTECTOR[what][Math.max(0, Math.min(3, c.cellHealthLevel || 0))] : 0);
+  const atpHeld = (c) => grown(c, 'atp') || ATP_HELD[c.job] || protects(c, 'holds'); // How much ATP it can hold
+  const atpRoom = (c) => atpHeld(c) - (c.atp || 0);
   const planktonIn = (c) => c.food || 0; // Kept apart from the other items
   const itemsIn = (c) => Object.values(c.items || {}).reduce((n, k) => n + (k > 0 ? k : 0), 0);
 
@@ -66,13 +72,13 @@
     if (c.job === 'power' && kind === 'plankton') return 4 - planktonIn(c);
     if (c.job === 'ribo' && kind === 'atp') return 6 - (c.atp || 0);
     if (c.job === 'ribo' && kind === 'nucleotide') return 1 - (c.items?.nucleotide || 0);
-    if (c.job === 'gland' && kind === 'atp') return 8 - (c.atp || 0);
+    if ((c.job === 'gland' || c.hasProtector) && kind === 'atp') return atpRoom(c);
     return 0;
   }
   // What a cell makes and can hand on
   function spare(c, kind) {
     if (c.job === 'storage') return Math.floor(have(c, kind));
-    if (c.job === 'power' && kind === 'atp') return c.atp || 0;
+    if (c.job === 'power' && kind === 'atp') return c.atp || 0; // What a Protector has, it keeps
     if (c.job === 'ribo' && kind === 'enzyme') return c.items?.enzyme || 0;
     if (c.type === 'bacteria' && c.isFarming && kind === 'plankton') return Math.floor(planktonIn(c));
     return 0;
@@ -92,11 +98,32 @@
     return Math.max(0, grown(c, 'room') - planktonIn(c) - itemsIn(c) - (kind === 'plankton' ? KEPT_FREE : 0));
   }
 
-  // One second of a body's work: its jobs work, and what they make goes round.
+  // Creatures that share what they have: joined into one body or linked by nanotubes, also through others
+  function networks(creatures) {
+    const groups = new Map(), ends = new Map(); // creature → its network, id of a line → the creature at its other end
+    const unite = (a, b) => {
+      const one = groups.get(a), other = groups.get(b);
+      if (one === other) return;
+      for (const c of other) { one.push(c); groups.set(c, one); }
+    };
+    for (const c of creatures) {
+      groups.set(c, [c]);
+      for (const end of [...(c.body ? [`body ${c.body.id}`] : []), ...(c.lines || [])]) {
+        if (ends.has(end)) unite(ends.get(end), c);
+        else ends.set(end, c);
+      }
+    }
+    return [...new Set(groups.values())];
+  }
+  // In which nothing would ever happen
+  const isIdle = (mates) => !mates.some(c => c.job === 'power' || c.job === 'ribo' || (mates.length > 1 && (c.job === 'storage' || (c.type === 'bacteria' && c.isFarming))));
+
+  // One second of a network's work: its jobs work, and what they make goes round.
   // The same code runs in the browser and, while the owner is away, on the server.
   // made: counts what was made, for the "while you were away" note
   // atpPace(cell): how fast powerhouses work where it is
-  function shareStep(mates, made, atpPace) {
+  // passed(from, to, kind, n): hears of all that goes from one to another
+  function shareStep(mates, made, atpPace, passed) {
     for (const c of mates) {
       const job = jobOf(c);
       if (!job || !job.makes) continue;
@@ -116,7 +143,7 @@
       }
     }
     if (mates.length < 2) return;
-    const first = [...mates].sort((a, b) => (b.job === 'gland') - (a.job === 'gland')); // Defence before anything
+    const rank = (c) => (c.job === 'gland' ? 2 : c.hasProtector ? 1 : 0), first = [...mates].sort((a, b) => rank(b) - rank(a)); // Defence before anything
     for (const kind of ['plankton', 'atp', 'nucleotide', 'enzyme']) {
       // To whoever needs it, then into storage
       for (const to of first) {
@@ -128,6 +155,7 @@
           if (n <= 0) continue;
           add(from, kind, -n);
           add(to, kind, n);
+          passed?.(from, to, kind, n);
           need -= n;
         }
       }
@@ -140,6 +168,7 @@
           if (n <= 0) continue;
           add(from, kind, -n);
           add(to, kind, n);
+          passed?.(from, to, kind, n);
           left -= n;
         }
       }
@@ -237,14 +266,15 @@
   }
 
   // ---------- Protectors ----------
-  const ARMOUR = 0.3; // Share of a hit that gets through
-  // The Protector standing in the line of a hit: the one closest to where it comes from
+  const ARMOUR = 0.2; // Share of a hit that gets through
+  // The Protector standing in the line of a hit: the one closest to where it comes from. Not one with a
+  // circle around it: that protects everybody but itself
   function guardOf(target, from, creatures) {
     const dx = target.x - from.x, dy = target.y - from.y, far = dx * dx + dy * dy;
     if (!far) return null;
     let guard = null, first = 1;
     for (const c of creatures) {
-      if (c === target || !c.hasProtector || c.health <= 0) continue;
+      if (c === target || !c.hasProtector || c.circle > 0 || c.health <= 0) continue;
       const along = ((c.x - from.x) * dx + (c.y - from.y) * dy) / far;
       if (along <= 0 || along >= first) continue;
       if (Math.hypot(from.x + dx * along - c.x, from.y + dy * along - c.y) > (c.radius || 30) * 1.1) continue;
@@ -255,8 +285,8 @@
   }
 
   const api = {
-    JOBS, JOB_ORDER, STORAGE, ATP_HELD, GLAND_COOLDOWN, TOUGHER,
-    jobOf, speedOf, towedSpeedOf, tailGrowth, stingGrowth, healthTimes, grown, stepsOf, isSolid, kindOf, itemsIn, wants, shareStep, pushOut,
+    JOBS, JOB_ORDER, STORAGE, PROTECTOR, GLAND_COOLDOWN, TOUGHER,
+    jobOf, speedOf, towedSpeedOf, tailGrowth, stingGrowth, healthTimes, grown, protects, stepsOf, isSolid, kindOf, atpHeld, atpRoom, itemsIn, wants, networks, isIdle, shareStep, pushOut,
     SIDES, SLOT, stepsApart, keepsFree, wayOut, toSquares, ARMOUR, guardOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -115,19 +115,11 @@ module.exports = function createFights(ctx) {
       if (!from || Math.hypot(npc.x - from.x, npc.y - from.y) > expansion.reach(npc) * SLACK) return;
       if (npc.isIdlePlayer) {
         if (isSafe(npc.ownerName, socket)) return;
-        if (colonies.night.shieldOf(npc.ownerName)?.isUp) {
-          const force = strength(player, from.c, data.damage);
-          if (!force) return;
-          attacks(player, npc.ownerName);
-          colonies.guarded(npc, force, player);
-          colonies.night.rise(npc.ownerName, npc, socket.id); // They strike back from behind it
-          return;
-        }
+        // A sleeping Protector without a circle takes the hits meant for creatures behind it
+        npc = Structures.guardOf(npc, from, people.sleepersOf(npc.ownerName)) || npc;
       }
-      // A sleeping Protector takes the hits meant for creatures behind it
-      if (npc.isIdlePlayer) npc = Structures.guardOf(npc, from, people.sleepersOf(npc.ownerName)) || npc;
 
-      const damage = strength(player, from.c, data.damage) * (npc.isIdlePlayer && npc.hasProtector ? Structures.ARMOUR : 1) * combat.weakness(npc);
+      const damage = strength(player, from.c, data.damage) * (npc.isIdlePlayer ? colonies.night.softness(npc) : 1) * combat.weakness(npc);
       if (!damage) return;
       npc.health = Math.max(0, npc.health - damage);
       npc.lastHit = Date.now();
@@ -135,13 +127,13 @@ module.exports = function createFights(ctx) {
       npc.provokedBy = socket.id;
       if (npc.isIdlePlayer) {
         attacks(player, npc.ownerName);
-        colonies.guarded(npc, 0, player); // Remembers who it was
+        colonies.struck(npc, player);
         colonies.night.rise(npc.ownerName, npc, socket.id);
       }
       const angle = Math.atan2(npc.y - from.y, npc.x - from.x);
       npc.vx += Math.cos(angle) * combat.pushOf(npc);
       npc.vy += Math.sin(angle) * combat.pushOf(npc);
-      sight.near(npc.x, npc.y, 'npcDamaged', { npcId: npc.id, health: npc.health, damage, crit: !!data.crit, angle, by: player.id, x: npc.x, y: npc.y });
+      sight.near(npc.x, npc.y, 'npcDamaged', { npcId: npc.id, health: npc.health, damage, isCovered: !!npc.isCovered, crit: !!data.crit, angle, by: player.id, x: npc.x, y: npc.y });
       expansion.onAttack(npc, socket.id, { venom: !!data.venom && !!from.c.perks?.includes('venom'), grip: !!from.c.perks?.includes('grip'), attackerId: from.c.id });
       if (npc.health <= 0) expansion.kill(npc, from.c.id);
     });

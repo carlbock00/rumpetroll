@@ -23,7 +23,7 @@ function sea(creatures, savedAt) {
   const sleepersOf = (name) => Object.values(npcs).filter(c => c.ownerName === name);
   const colonies = createColonies({
     io: { emit() {} }, npcs: () => npcs, players: () => ({}), activePlayers: () => [], tell: (...what) => told.push(what), tellNear() {}, strike() {},
-    beginnerTime: 0, shieldDelay: 60000, sleepersOf, farmRate: () => 1,
+    beginnerTime: 0, sleepersOf, farmRate: () => 1,
     handleNPCDeath(c) { delete npcs[c.id]; colonies.sleeperLost(c); if (!sleepersOf('A').length) colonies.colonyLost('A'); }
   });
   return { colonies, cells: () => sleepersOf('A') };
@@ -39,25 +39,39 @@ test('a raid nobody sees: those who can fight drive it off, helpless ones lose s
   assert.ok(weak.cells().length < 6);
 });
 
-test('after a night the server slept through, a shielded colony is whole and has eaten its plankton', () => {
-  const at = Date.now() - 8 * 3600000, { colonies, cells } = sea([...VACUOLES, { hasProtector: true, food: 40 }], at);
-  const before = cells().reduce((sum, c) => sum + c.food, 0);
+const night = 8 * 3600000;
+test('after a night the server slept through, whoever slept in the circle is alive, and its ATP was used', () => {
+  const { colonies, cells } = sea([{ hasProtector: true, atp: 12 }, ...VACUOLES.map((c, i) => ({ ...c, x: 60 * Math.cos(i * 1.5), y: 60 * Math.sin(i * 1.5) }))], Date.now() - night);
   colonies.catchUp();
   assert.equal(cells().length, 5);
-  assert.ok(cells().every(c => c.health === c.maxHealth), 'nobody hurt');
-  const eaten = before - cells().reduce((sum, c) => sum + c.food, 0);
-  assert.ok(Math.abs(eaten - 40) < 0.5, `${eaten}`);
+  assert.ok(Math.abs(cells()[0].atp - 4) < 0.1, `${cells()[0].atp}`);
+});
+
+test('a bacterium and a Powerhouse keep a large Protector going, joined to it or linked by nanotubes', () => {
+  const large = { hasProtector: true, cellHealthLevel: 3, atp: 5 }, farmer = { type: 'bacteria', isFarming: true };
+  const slot = (col) => ({ body: { id: 'B', col, row: 0, turn: 0 } });
+  for (const [how, creatures, isGoing] of [
+    ['linked', [{ ...large, lines: ['1'] }, { job: 'power', lines: ['1', '2'] }, { ...farmer, lines: ['2'] }], true],
+    ['joined', [{ ...large, ...slot(0) }, { job: 'power', ...slot(1) }, { ...farmer, ...slot(2) }], true],
+    ['apart', [large, { job: 'power' }, farmer], false]
+  ]) {
+    const { colonies, cells } = sea(creatures, Date.now() - night);
+    colonies.catchUp();
+    const [p] = cells();
+    assert.equal(p.circle > 0, isGoing, `${how}: ${p.circle}`);
+    if (isGoing) assert.ok(p.atp > 20, `${how}: ${p.atp}`);
+  }
 });
 
 // A server on which the next raid on this colony is due as soon as it has started again
-async function raided(isShielded, look) {
-  const server = await startServer({ env: { SHIELD_SECONDS: '1' } });
+async function raided(isProtected, look) {
+  const server = await startServer();
   try {
     const browser = server.browser(), y = 305000;
     await browser.ask('session');
     let window = await browser.play();
     const name = window.me.you.name;
-    const c = [{ x: 0, hasProtector: isShielded, food: 50 }, ...VACUOLES.map((v, i) => ({ ...v, x: 75 + i * 75 })), { type: 'tadpole', x: -60 }, { type: 'tadpole', x: -90 }]
+    const c = [{ x: 0, hasProtector: isProtected, cellHealthLevel: 3, atp: 90 }, ...VACUOLES.map((v, i) => ({ ...v, x: 65 + i * 65 })), { type: 'tadpole', x: -60 }, { type: 'tadpole', x: -90 }]
       .map((more, i) => ({ type: 'cell', health: 1000, id: i ? `c${i}` : window.me.creatures[0].id, y, ...more }));
     window.say('report', { ids: c.map(o => o.id), c });
     await sleep(150);
@@ -85,15 +99,17 @@ async function raided(isShielded, look) {
   } finally { await server.stop(); }
 }
 
-test('raiders at a shield hurt and move nobody, and its owner hears of it', { concurrency: true }, async (t) => {
+test('raiders hardly hurt those in a circle, and move nobody, and its owner hears of it', { concurrency: true }, async (t) => {
   await Promise.all([
-    t.test('with a shield', async () => {
-      const { report, moved } = await raided(true, async ({ other, colony }) => {
-        await until(() => other.heard.filter(h => h.event === 'shieldHit').length > 8, 'bites at the shield', 60000);
-        assert.ok(colony().every(o => o.health === o.maxHealth));
+    t.test('with a Protector', async () => {
+      const { report, moved } = await raided(true, async ({ other }) => {
+        const bites = () => other.heard.filter(h => h.event === 'npcDamaged' && h.message.isCovered);
+        await until(() => bites().length > 5, 'bites in the circle', 60000);
+        assert.ok(bites().every(h => h.message.damage < 2.5), // A tenth of 10, more or less
+           `${bites().map(h => h.message.damage)}`);
       });
       assert.deepEqual([report.story[0].held, report.lost, report.left], [true, 0, 7]);
-      assert.ok(Math.max(...moved) < 65, `moved ${moved.map(Math.round)}`); // They swim about a little by themselves, but nobody shoves them
+      assert.ok(Math.max(...moved.slice(0, 5)) < 65, `moved ${moved.map(Math.round)}`); // Cells swim about a little by themselves, but nobody shoves them
     }),
     t.test('without one they are fought off', async () => {
       const { report } = await raided(false, ({ raiders }) => until(() => !raiders().length, 'the raiders to lose', 100000));

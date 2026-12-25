@@ -150,6 +150,7 @@ function drawLandmarks() {
   Dust.draw();
   drawObjects(t);
   drawLines();
+  Home.draw();
 }
 
 // An irregular rock outline, the same every frame

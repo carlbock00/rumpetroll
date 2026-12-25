@@ -45,7 +45,11 @@ const countText = (kind, n) => `${n} ${Landmarks.ITEMS[kind].name}`;
 // Prices are lists of items: { plankton: 12, lipid: 1 }
 let freeItems = false; // Cheat: nothing costs anything
 const itemCost = (price) => (freeItems ? [] : Object.entries(price));
-const hasItems = (tad, price) => itemCost(price).every(([kind, n]) => heldOf(tad, kind) >= n);
+// ATP is no item: all of the colony's pays for it (home.js)
+const ATP = { name: 'ATP', about: 'What every cell runs on. Whatever swims about pays with plankton. A base lives on ATP.', from: 'Powerhouses, 1 for 2 plankton. By hand it takes 10', uses: ['Protectors and their guards', 'Toxin glands', 'Ribosomes', 'every step of the cells in a base'], stacks: true };
+const infoOf = (kind) => (kind === 'atp' ? ATP : Landmarks.ITEMS[kind]);
+const paysFor = (tad, kind) => (kind === 'atp' ? Home.atp() : heldOf(tad, kind));
+const hasItems = (tad, price) => itemCost(price).every(([kind, n]) => paysFor(tad, kind) >= n);
 
 function changeItem(tad, kind, by) {
   const had = kind === 'plankton' ? tad.food || 0 : tad.items?.[kind] || 0;
@@ -72,7 +76,7 @@ function makeRoom(tad, n, giver = null) {
   if (out > back) throwItem(tad, 'plankton', out - back);
 }
 function spendItems(tad, price) {
-  for (const [kind, n] of itemCost(price)) changeItem(tad, kind, -n);
+  for (const [kind, n] of itemCost(price)) kind === 'atp' ? Home.spend(n) : changeItem(tad, kind, -n);
 }
 
 const isBroken = (id) => !!objectStates[id]?.broken;
@@ -495,14 +499,14 @@ function showItemTip(el) {
   const tip = document.getElementById('itemTip');
   tip.classList.toggle('hidden', !el);
   if (!el) return;
-  const kind = el.dataset.item, info = Landmarks.ITEMS[kind];
+  const kind = el.dataset.item, info = infoOf(kind), isCommon = !!info.stacks;
   // Plankton pays for everything, so its own list says enough
-  const levels = inStacks(kind) ? [] : ['tadpole', 'bacteria'].flatMap(type => creatureTracks({ type })
+  const levels = isCommon ? [] : ['tadpole', 'bacteria'].flatMap(type => creatureTracks({ type })
     .filter(track => track.costs.some(cost => cost[kind])).map(track => `higher ${type} ${track.name} levels`));
-  if (!inStacks(kind)) for (const id of ['motorTail', 'sword', 'protector']) if (hasTech('differentiation') && fighterLevels(id).costs.some(cost => cost[kind])) levels.push(`better ${fighterLevels(id).of}s`);
-  if (!inStacks(kind)) for (const { name, tech, cost, steps } of Object.values(Structures.JOBS)) if ([cost, ...steps].some(c => c[kind])) levels.push(hasTech(tech) ? name : 'jobs');
+  if (!isCommon) for (const id of ['motorTail', 'sword', 'protector']) if (hasTech('differentiation') && fighterLevels(id).costs.some(cost => cost[kind])) levels.push(`better ${fighterLevels(id).of}s`);
+  if (!isCommon) for (const { name, tech, cost, steps } of Object.values(Structures.JOBS)) if ([cost, ...steps].some(c => c[kind])) levels.push(hasTech(tech) ? name : 'jobs');
   // What isn't researched yet is only hinted at
-  const abilities = inStacks(kind) ? [] : allAbilities().filter(a => a.cost[kind]).map(a => (hasTech(techFor(a)) ? (isJob(a) ? a.track : a.name) : isJob(a) ? 'jobs' : 'abilities'));
+  const abilities = isCommon ? [] : allAbilities().filter(a => a.cost[kind]).map(a => (hasTech(techFor(a)) ? (isJob(a) ? a.track : a.name) : isJob(a) ? 'jobs' : 'abilities'));
   const uses = [...new Set([...(info.uses || []), ...levels, ...abilities])].join(', ');
   tip.innerHTML = `<strong><img src="${itemIcon(kind)}" alt="">${info.name}</strong><p>${info.about}</p>
     <p><b>Found:</b> ${info.from}</p><p><b>Used for:</b> ${uses}</p>${el.dataset.hint ? `<p class="tip-hint">${el.dataset.hint}</p>` : ''}`;
@@ -567,7 +571,7 @@ function rebuildCreatureList() {
     r.chain = up && down ? 'mid' : up ? 'end' : down ? 'start' : '';
   });
   const opens = !Phone.isSmall && rows.length > 1; // The selected one's row, to show all that is in it. On a phone the card does
-  const key = JSON.stringify([opens, rows.map(r => ({ ...r, tad: [r.tad.id, r.tad.type, r.tad.job, r.tad.atp], items: { ...r.items, plankton: r.items.plankton > 0 } }))]);
+  const key = JSON.stringify([opens, rows.map(r => ({ ...r, tad: [r.tad.id, r.tad.type, r.tad.job, r.tad.hasProtector, Math.floor(r.tad.atp || 0)], items: { ...r.items, plankton: r.items.plankton > 0 } }))]);
   if (list.dataset.key === key) return;
   list.dataset.key = key;
   if (list.querySelector('.inv-slot:hover')) showItemTip(null); // Its slot is about to be replaced
@@ -580,8 +584,11 @@ function rebuildCreatureList() {
   if (rows.length > 1) {
     const header = document.createElement('div');
     header.className = 'creature-list-header';
-    header.innerHTML = `<span>Selected: ${pickedIds.size}</span><span></span>`;
-    liveNumbers.push({ el: header.lastChild, read: () => `Total plankton: ${myTadpoles.reduce((sum, t) => sum + heldOf(t, 'plankton'), 0)}` });
+    const hasBase = myTadpoles.some(t => Structures.atpHeld(t) > 0); // All they have together
+    header.innerHTML = `<span>Selected: ${pickedIds.size}</span><span class="all-told">${(hasBase ? ['plankton', 'atp'] : ['plankton']).map(kind => `<span data-item="${kind}"><img class="cost-icon" src="${itemIcon(kind)}" alt="${infoOf(kind).name}"><b></b></span>`).join('')}</span>`;
+    const [plankton, atp] = header.querySelectorAll('b');
+    liveNumbers.push({ el: plankton, read: () => `${myTadpoles.reduce((sum, t) => sum + heldOf(t, 'plankton'), 0)}` });
+    if (atp) liveNumbers.push({ el: atp, read: () => `${Home.atp()}` });
     parts.unshift(header);
   }
   list.replaceChildren(...parts);
@@ -602,7 +609,7 @@ function creatureRow({ tad, number, isMain, selected, picked, pick, chain, items
   row.dataset.creatureId = tad.id;
   row.dataset.creatureIndex = number - 1;
   const isMixed = [...Object.entries(items), ...coming].some(([kind, n]) => n > 0 && !inStacks(kind)); // More than plankton
-  const atp = Structures.ATP_HELD[tad.job] ? `ATP ${tad.atp || 0}<small>/${Structures.ATP_HELD[tad.job]}</small>` : '';
+  const atp = Structures.atpHeld(tad) ? `<img class="cost-icon" src="${itemIcon('atp')}" alt="ATP">${Math.floor(tad.atp || 0)}` : '';
   row.innerHTML = `<div class="creature-line"><span>${kindOf(tad).icon} ${titleOf(tad)}</span><span class="creature-notes">${atp && `<span>${atp}</span>`}</span></div>`;
   // How full it is. If there is only plankton in it, that says it all, and there is no second line.
   // Nor is there one for the selected creature: all that is in it can be seen (hold.js)
@@ -695,7 +702,7 @@ function itemIcon(kind) {
 // "12 [icon] Plankton + 2 [icon] Lipid" for upgrade buttons; what the creature lacks is marked
 function costHtml(tad, price) {
   return itemCost(price).map(([kind, n], i) =>
-    `<span${heldOf(tad, kind) < n ? ' class="lack"' : ''} data-item="${kind}">${i ? '+ ' : ''}${n} <img class="cost-icon" src="${itemIcon(kind)}" alt="">${Landmarks.ITEMS[kind].name}</span>`).join(' ') || 'Free';
+    `<span${paysFor(tad, kind) < n ? ' class="lack"' : ''} data-item="${kind}">${i ? '+ ' : ''}${n} <img class="cost-icon" src="${itemIcon(kind)}" alt="">${infoOf(kind).name}</span>`).join(' ') || 'Free';
 }
 
 // ---------- Drawing ----------
@@ -712,6 +719,13 @@ function drawItemShape(g, kind, x, y, r) {
   if (kind === 'plankton') {
     // A few specks, as they drift in the water
     for (const [px, py, size, color] of [[0.42, -0.42, 0.36, 3], [0.55, 0.5, 0.25, 1], [-0.3, 0.12, 0.55, 0]]) paintSpeck(g, x + px * r, y + py * r, size * r, PLANKTON_COLORS[color], 1.8);
+  } else if (kind === 'atp') {
+    // A bolt in a bead of gold
+    const gold = g.createRadialGradient(x - r * 0.35, y - r * 0.4, 0, x, y, r);
+    for (const [at, color] of [[0, '#fffbe0'], [0.45, '#ffd75e'], [1, '#c07a14']]) gold.addColorStop(at, color);
+    g.fillStyle = gold;
+    g.beginPath(); g.arc(x, y, r * 0.96, 0, Math.PI * 2); g.fill();
+    face([[0.22, -0.72], [-0.52, 0.12], [-0.1, 0.12], [-0.24, 0.74], [0.52, -0.14], [0.08, -0.14]], '#5c3000');
   } else if (kind === 'lipid') {
     const fat = g.createRadialGradient(x - r * 0.3, y - r * 0.35, 0, x, y, r);
     fat.addColorStop(0, '#fff3c4');

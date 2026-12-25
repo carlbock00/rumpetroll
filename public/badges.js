@@ -5,7 +5,7 @@ const Badges = (() => {
   const { BADGES, metalOf, tiers } = Goals;
   const byId = (id) => document.getElementById(id);
   const button = byId('goalBtn'), panel = byId('goalPanel'), page = byId('pageBadges'), award = byId('award');
-  const MOONS = ['🌑', '🌒', '🌓', '🌕'];
+  const MOONS = ['🌑', '🌒', '🌓', '🌔', '🌕'];
   const SHOWN_FOR = 5200, TOO_MANY = 3; // A new one is shown so long, in ms. More than so many at once are shown as one
 
   let mine = { earned: {}, n: {}, kinds: [] };          // As the server says
@@ -26,47 +26,69 @@ const Badges = (() => {
   const bar = (share) => { const b = make('span', 'goal-bar', make('i', '')); b.firstChild.style.width = `${share * 100}%`; return b; };
 
   // ---------- What comes next ----------
-  // As long as this colony isn't safe, that is the goal, also for those who have the badge already.
-  // Then what the player has chosen, or else whatever is closest to being done
-  const isSafe = (m) => Goals.reached(BADGES.sleep, m) > 0;
+  // Every colony has to get safe once, and then a power supply, also of those who have these badges
+  // already. Should its Protector be gone, or almost out of ATP, that comes first again. Then what the
+  // player has chosen, or else whatever is closest to being done
+  const LOW = 3, FIRST = ['sleep', 'power'];
+  const hasDone = (id) => !!colony.found?.includes(`goal:${id}`);
+  function noteDone(m) {
+    if (colonyLoadedFor !== me.name || isSecondaryWindow) return;
+    for (const id of FIRST) if (!hasDone(id) && Goals.reached(BADGES[id], m)) {
+      colony.found = [...(colony.found || []), `goal:${id}`];
+      colonyDirty = true;
+    }
+  }
   function goalOf(m) {
-    if (!isSafe(m)) return 'sleep';
+    if (!hasDone('sleep') || !m.protectors || m.fuel < LOW) return 'sleep';
+    if (!hasDone('power')) return 'power';
     if (BADGES[pinned] && !isDone(pinned)) return pinned;
     if (next && !isDone(next)) return next;
     const open = Object.keys(BADGES).filter(id => !isDone(id));
     return next = open.sort((a, b) => Goals.progress(BADGES[b], m, tierOf(b)).share - Goals.progress(BADGES[a], m, tierOf(a)).share)[0] || '';
   }
-  // How to get to what is still missing for a good night
-  function helpFor({ of, want }, m) {
-    if (of === 'fighters') return `You have ${m.fighters}`;
-    if (of === 'stored') return `You have ${m.stored}. That feeds the shield for a night`;
-    return !hasTech('nucleus') ? 'Research Nucleus in the colony tree' : !m.cells ? 'First a tadpole has to become a cell'
-      : !hasTech('differentiation') ? 'Research Differentiation in the colony tree' : 'Choose it for a cell under Upgrades';
+  // How to get to what is still missing: words, and a button if there is something to click
+  const needs = (id) => !hasTech(id) && [`Research ${COLONY_TREE[id].name}`, () => { toggle(false); showTreeNode(id); }];
+  function helpFor({ of }, m) {
+    const { outside } = Home.state(), n = outside.length;
+    if (of === 'fighters') return [`You have ${m.fighters}`];
+    if (of === 'fuel') return [m.protectors ? `It has ${m.fuel}. Select it and click “Make ATP”: ${Base.BY_HAND} plankton for each` : `${Base.BY_HAND} plankton make one, by hand`];
+    if (of === 'home') return !m.protectors ? ['There a blow does only a tenth of the damage'] : n ? [`${n === 1 ? 'One is' : `${n} are`} outside`, 'Call them home', () => Home.callAll()] : ['It opens where the Protector stands still, once it has ATP'];
+    if (of === 'farmers') return needs('hibernate') || (myTadpoles.some(t => t.type === 'bacteria') ? ['Select your bacterium and click “Farm”'] : ['A cell gives birth to one: Hibernate, with a ribozyme. That is in the middle of a soup pool']);
+    if (of === 'powerhouses') return needs('powerhouse') || ['Choose it for a cell under Upgrades. It makes 1 ATP of 2 plankton'];
+    if (of === 'supplied') return needs('nanotubes') || ['Select one, click “Nanotube”, then the other. From the bacterium to the Powerhouse, and on to the Protector'];
+    return needs('nucleus') || (!m.cells ? ['First a tadpole has to become a cell'] : needs('differentiation') || ['Choose it for a cell under Upgrades']);
+  }
+  function helpOf(step, m) {
+    const [text, ...more] = helpFor(step, m), run = more.at(-1), label = more.length > 1 ? more[0] : text;
+    const link = run && Object.assign(make('button', 'help-link', `${label}\u00a0→`), { onclick: (e) => { e.stopPropagation(); run(); } });
+    return make('small', '', more.length === 1 ? '' : text, link && more.length > 1 ? ' ' : '', link);
   }
 
   function render() {
     const isThere = myTadpoles.length > 0 && !isSecondaryWindow && !isDead;
     button.classList.toggle('hidden', !isThere);
     if (!isThere) return toggle(false);
-    const m = measure(), id = goalOf(m), badge = BADGES[id], isShown = isOpen(), hours = Safety.shieldHours();
-    const { have, want, share, text } = badge ? Goals.progress(badge, m, id === 'sleep' ? 0 : tierOf(id)) : { have: 1, want: 1, share: 1 };
-    const steps = id === 'sleep' && badge.steps.map(s => [s.text, m[s.of] >= s.want, helpFor(s, m)]);
-    const key = JSON.stringify([id, have, want, earned().length, isShown && [steps, share, hours]]);
+    const m = measure(), isShown = isOpen(), { p, hours, outside } = Home.state();
+    noteDone(m);
+    const id = goalOf(m), badge = BADGES[id], { have, want, share, text } = badge ? Goals.progress(badge, m, FIRST.includes(id) ? 0 : tierOf(id)) : { have: 1, want: 1, share: 1 };
+    const steps = badge?.steps?.map(s => [s, m[s.of] >= s.want]);
+    const key = JSON.stringify([id, have, want, earned().length, isShown && [steps?.map(([s, done]) => [done, done || helpFor(s, m)[0]]), share, Safety.inWords(hours), outside.length]]);
     if (key === shownKey) return;
     shownKey = key;
     button.replaceChildren(make('span', '', make('i', '', id === 'sleep' ? MOONS[have] : badge?.icon || '🏅'), ` ${badge ? badge.name : 'All badges'} `), badge ? make('span', 'count', `${number(have)}/${number(want)}`) : '');
     button.style.setProperty('--share', `${share * 100}%`);
     if (!isShown) return;
     const all = Object.assign(make('button', 'all-badges', make('span', '', 'All badges', make('span', 'key', ' (B)')), make('span', 'count', `${earned().length}/${Object.keys(BADGES).length}`)), { onclick: () => { toggle(false); showMenuPage('badges'); } });
-    panel.replaceChildren(...(steps ? steps.map(([what, done, more]) => make('p', done ? 'done' : '', `${done ? '✓' : '○'} ${what}`, !done && make('small', '', more))) : badge ? [make('p', '', text), bar(share)] : []),
-      make('p', 'note', hours ? `While you are away your shield lasts ${Safety.inWords(hours)}. Then it fades.` : 'While you are away others can attack your colony. A Protector shields all of it.'), all);
+    panel.replaceChildren(...(steps ? steps.map(([s, done]) => make('p', done ? 'done' : '', `${done ? '✓' : '○'} ${s.text}`, !done && helpOf(s, m))) : badge ? [make('p', '', text), bar(share)] : []),
+      make('p', 'note', !p ? 'While you are away others can attack your colony. In the circle of a Protector that does little harm.' : !hours ? 'Your Protector has no ATP, so it protects nobody.'
+        : `Your Protector goes on for ${Safety.inWords(hours)}.${outside.length ? ` ${outside.length === 1 ? 'One of yours is' : `${outside.length} of yours are`} outside its circle.` : ' Everybody is in its circle.'}`), all);
   }
   function toggle(open = panel.classList.contains('hidden')) {
     panel.classList.toggle('hidden', !open);
     button.setAttribute('aria-expanded', open);
   }
   const isOpen = () => !panel.classList.contains('hidden');
-  const isReady = () => isSafe(measure());
+  const isReady = () => Goals.reached(BADGES.sleep, measure()) > 0;
 
   // ---------- All of them ----------
   const dayOf = (at) => new Date(at).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -127,5 +149,5 @@ const Badges = (() => {
   // Those of somebody, as others see them: [{ id, tier }]
   const row = (list) => list.map(({ id, tier }) => Object.assign(medal(id, tier), { title: `${BADGES[id].name}${tiers(BADGES[id]) > 1 ? `, ${metalOf(BADGES[id], tier)}` : ''}` }));
   const rowOfMine = () => row(earned().map(id => ({ id, tier: tierOf(id) })));
-  return { init, hear, isReady, isOpen, renderPage, row, rowOfMine };
+  return { init, hear, isReady, hasDone, isOpen, renderPage, row, rowOfMine };
 })();

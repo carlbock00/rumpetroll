@@ -3,7 +3,7 @@
 // Some come in bronze, silver and gold.
 (function (root) {
   const isServer = typeof module !== 'undefined' && module.exports;
-  const Shield = isServer ? require('./shield') : root.Shield, Structures = isServer ? require('./structures') : root.Structures;
+  const Base = isServer ? require('./base') : root.Base, Structures = isServer ? require('./structures') : root.Structures;
   const { max, min } = Math;
   const NIGHT = 8; // Hours one has to be away for it to count as a night
 
@@ -14,18 +14,27 @@
       icon: '🌕', name: 'Safe to sleep', group: 'Home', about: () => 'Get your colony ready for the time you are away',
       steps: [
         { of: 'protectors', want: 1, text: 'Grow a Protector' },
-        { of: 'fighters', want: Shield.DEFENDERS, text: `${Shield.DEFENDERS} creatures that can fight` },
-        { of: 'stored', want: Shield.NIGHT * Shield.EATS_AN_HOUR, text: `Store ${Shield.NIGHT * Shield.EATS_AN_HOUR} plankton` }
+        { of: 'fuel', want: Base.NIGHT, text: `Give it ${Base.NIGHT} ATP` },
+        { of: 'fighters', want: Base.DEFENDERS, text: `${Base.DEFENDERS} creatures that can fight` },
+        { of: 'home', want: 1, text: 'Everybody in its circle' }
+      ]
+    },
+    power: {
+      icon: '⚡', name: 'Power supply', group: 'Home', about: () => 'Make ATP for your Protector without lifting a finger',
+      steps: [
+        { of: 'farmers', want: 1, text: 'A bacterium that farms' },
+        { of: 'powerhouses', want: 1, text: 'A Powerhouse' },
+        { of: 'supplied', want: 1, text: 'Connect both with your Protector' }
       ]
     },
     nights: { icon: '🌙', name: 'Good night', group: 'Home', of: 'nights', want: [1, 7, 30], about: (n) => `Be away for ${NIGHT} hours and find everybody alive${n > 1 ? `, ${n} times` : ''}` },
-    held: { icon: '🛡️', name: 'Unbroken', group: 'Home', of: 'held', want: [1, 5, 20], about: (n) => `Your shield holds while others attack${n > 1 ? `, ${n} times` : ''}` },
+    held: { icon: '🛡️', name: 'Unbroken', group: 'Home', of: 'held', want: [1, 5, 20], about: (n) => `Your Protector holds while others attack${n > 1 ? `, ${n} times` : ''}` },
 
     cell: { icon: '🔵', name: 'First cell', group: 'Growing', of: 'cells', want: [1], about: () => 'Turn a tadpole into a cell' },
     family: { icon: '🐣', name: 'Family', group: 'Growing', of: 'creatures', want: [5, 15, 40], about: (n) => `Have ${n} creatures` },
     body: { icon: '🔗', name: 'One body', group: 'Growing', of: 'body', want: [3, 7, 15], about: (n) => `Join ${n} of them into one body` },
     roles: { icon: '🎭', name: 'Many talents', group: 'Growing', of: 'roles', want: [3, 6, 9], about: (n) => `Have cells with ${n} different jobs` },
-    research: { icon: '🌳', name: 'Curious mind', group: 'Growing', of: 'research', want: [5, 12, 25], about: (n) => (n === 25 ? 'Research all of the colony tree' : `Research ${n} things in the colony tree`) },
+    research: { icon: '🌳', name: 'Curious mind', group: 'Growing', of: 'research', want: [5, 12, 26], about: (n) => (n === 26 ? 'Research all of the colony tree' : `Research ${n} things in the colony tree`) },
     level: { icon: '⭐', name: 'Growing up', group: 'Growing', of: 'level', want: [5, 15, 30], about: (n) => `Reach colony level ${n}` },
 
     biomes: { icon: '🧭', name: 'Explorer', group: 'Exploring', of: 'biomes', want: [2, 5, 8], about: (n) => (n === 8 ? 'Find all biomes' : `Find ${n} biomes beyond the open ocean`) },
@@ -53,9 +62,13 @@
       const kind = Structures.kindOf(c);
       if (kind !== c.type) roles.add(kind);
     }
+    const isFarmer = (c) => c.type === 'bacteria' && !!c.isFarming, home = Base.homeOf(creatures);
     return {
       nights: 0, held: 0, kills: 0, golden: 0, leviathans: 0, eaten: 0, ...n,
-      protectors: creatures.filter(c => c.hasProtector).length, fighters: creatures.filter(Shield.canFight).length, stored: Math.floor(Shield.holds(creatures)),
+      protectors: creatures.filter(c => c.hasProtector).length, fuel: home ? Math.floor(Base.fuelOf(Base.networkOf(home, creatures))) : 0, fighters: creatures.filter(Base.canFight).length,
+      home: Number(!!home?.circle && creatures.every(c => c.hasProtector || Base.coverOf(c, creatures))),
+      farmers: creatures.filter(isFarmer).length, powerhouses: creatures.filter(c => c.job === 'power').length,
+      supplied: Number(!!home && Structures.networks(creatures).some(net => net.some(c => c.hasProtector) && net.some(isFarmer) && net.some(c => c.job === 'power'))),
       cells: creatures.filter(c => c.type === 'cell').length, creatures: creatures.length, body: max(0, ...Object.values(bodies)), roles: roles.size,
       research: (colony?.tech || []).length + Object.values(colony?.mutations || {}).filter(k => k > 0).length, level: colony?.level || 1,
       biomes: found('biome'), places: found('place'), strands: found('strand'), species: found('creature'), items: kinds.length

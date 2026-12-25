@@ -140,15 +140,15 @@ function groupNumbers() {
 
 // ---------- Orders ----------
 const STEER_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'];
-const isSteered = (tad) => selectedTadpoles.has(tad.id) && STEER_KEYS.some(k => keys[k]);
+const isSteered = (tad) => selectedTadpoles.has(tad.id) && !Base.isOnGuard(tad) && STEER_KEYS.some(k => keys[k]);
 const isAlive = (foe) => !!foe && !(foe.health <= 0) && !!(npcs[foe.id] || strangers[foe.id] || foe.isObject || myTadpoles.includes(foe));
 // Where the player sent it. Stays until all who were sent have arrived
-const goalOf = (tad) => tad.moveTarget || (selectedTadpoles.has(tad.id) && moveTarget) || null;
+const goalOf = (tad) => tad.moveTarget || (selectedTadpoles.has(tad.id) && !Base.isOnGuard(tad) && moveTarget) || null;
 const isOnTheWay = (tad) => !!goalOf(tad) && tad.reachedTarget !== goalOf(tad);
 // What it was sent at. What a group went on to by itself is no order: its members fight it
 // as they defend each other, so a badly hurt one may back off
 function sentAt(tad) {
-  const foe = tad.attackTarget || (selectedTadpoles.has(tad.id) && attackTarget);
+  const foe = tad.attackTarget || (selectedTadpoles.has(tad.id) && !Base.isOnGuard(tad) && attackTarget);
   return isAlive(foe) && !(wentOnTo.has(foe.id) && isGrouped(tad)) ? npcs[foe.id] || strangers[foe.id] || foe : null;
 }
 const hasOrders = (tad) => isSteered(tad) || isOnTheWay(tad) || !!sentAt(tad);
@@ -294,7 +294,7 @@ const timeTo = (tad, p) => Math.hypot(tad.x - p.x, tad.y - p.y) / topSpeedOf(tad
 function planGroups() {
   updateGroups();
   followUpAttacks();
-  const units = unitsOf(myTadpoles), now = Date.now(), groups = new Map();
+  const units = unitsOf(myTadpoles).filter(t => !Base.isOnGuard(t)), now = Date.now(), groups = new Map(); // Guards see to themselves (home.js)
   for (const t of posts.keys()) if (!units.includes(t)) posts.delete(t);
   for (const t of units) {
     if (hasOrders(t)) {
@@ -399,6 +399,7 @@ function shareFoes(team, before, now) {
       const way = timeTo(t, foe);
       // A wall is no hunter: it takes what comes to it, unless it was sent
       if (topSpeedOf(t) < 0.3 && sentAt(t) !== foe && way > 700) continue;
+      if (Home.isRooted(t) && distanceBetween(centreOf(t), foe) > girthOf(t) + reachTo(foe) - 20) continue; // Nor does a Protector leave its circle
       let cost = way + (Terrain.sees(t, foe) ? 0 : 200);
       if (before.get(t)?.foe?.id === foe.id) cost -= 80;
       if (hurt.some(h => distanceBetween(h, foe) < 160)) cost -= 100; // It is after one that can't fight
@@ -472,7 +473,7 @@ function isSafeFor(members, spot) {
 // What lies around home goes to whoever is there first, one thing each. What a kill or
 // a dying creature left behind comes first, and even the head goes for it
 function shareFinds(head, members, before, now) {
-  const free = members.filter(t => canAct(t) && !isBusy(t) && topSpeedOf(t) > 0.3);
+  const free = members.filter(t => canAct(t) && !isBusy(t) && !Home.isRooted(t) && topSpeedOf(t) > 0.3);
   if (!free.length) return;
   const camp = camps.get(head), course = courseOf(head);
   const kills = spoils.filter(s => s.leaderId === head.id && s.until > now);
@@ -526,6 +527,7 @@ function courseOf(head) {
 // What a member does on its own account: { attack } or { move: where } or { swim: how } or { rest }, or null
 function groupDuty(tad) {
   if (isCarried(tad) || tad.isHibernating) return null;
+  if (Base.isOnGuard(tad)) return Home.guardDuty(tad);
   const dock = dockDuty(tad); // On its way to be joined to another
   if (!canAct(tad)) return dock;
   const task = tasks.get(tad);
@@ -601,6 +603,7 @@ const isOpen = (from, p, girth) => Terrain.distanceAt(p.x, p.y) >= girth - 3 && 
 
 // One of ours wants through here: just far enough to the side
 function stepAside(tad) {
+  if (Home.isRooted(tad)) return null;
   const at = centreOf(tad), mine = girthOf(tad);
   for (const other of unitsOf(myTadpoles)) {
     const speed = Math.hypot(other.vx, other.vy);

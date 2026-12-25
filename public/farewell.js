@@ -51,12 +51,12 @@ const Farewell = (() => {
   };
   // What happened in one chapter of the story
   function tell({ who, wild = 'raider', faded, held, broke, fallen, times }) {
-    if (faded) return ['Your shield had eaten all its plankton'];
-    const name = bold(who || WILD[wild] || 'Something'), killed = fallen && ` killed ${listOf(fallen)}`;
-    if (broke) return [name, ` broke your shield${killed ? ` and${killed}` : ''}`];
+    if (faded) return ['Your Protector ran out of ATP'];
+    const name = bold(who || WILD[wild] || 'Something'), others = broke ? fallen.filter((kind, i) => kind !== 'protector' || i !== fallen.indexOf('protector')) : fallen, killed = others?.length && ` killed ${listOf(others)}`;
+    if (broke) return [name, ` destroyed your Protector${killed ? ` and${killed}` : ''}`];
     const came = times > 1 ? ` came ${times} times` : who ? ' attacked' : ' came';
     if (killed) return times > 1 ? [name, `${came} and${killed}`] : [name, killed];
-    return [name, `${came}. ${held ? 'Your shield held' : 'Nobody was lost'}`];
+    return [name, `${came}. ${held ? 'Your Protector held' : 'Nobody was lost'}`];
   }
   const moodOf = (c) => (c.faded ? 'faded' : c.broke ? 'broke' : c.fallen ? 'lost' : 'held');
 
@@ -68,7 +68,7 @@ const Farewell = (() => {
       day = dayOf(when);
       rows.push(make('li', mood, make('time', '', hourOf(when)), make('span', '', ...words)));
     };
-    if (since) row(since, 'left', isHere ? 'Your last move' : hours ? `You left, with a shield for ${span(hours * HOUR)}` : 'You left, without a shield');
+    if (since) row(since, 'left', isHere ? 'Your last move' : hours >= 48 ? 'You left, with a Protector that never runs out' : hours ? `You left, with ATP for ${span(hours * HOUR)}` : 'You left, without a Protector that has ATP');
     for (const c of story) row(c.at, moodOf(c), ...tell(c));
     if (isDestroyed && at) row(at, 'end', 'Nobody was left');
     return rows;
@@ -76,11 +76,11 @@ const Farewell = (() => {
 
   // What would have made the difference
   function adviceOf({ story, hours, isHere }) {
-    const { EATS_AN_HOUR, NIGHT } = Shield;
-    if (isHere) return ['Close the game when you leave. Only then does your colony fall asleep, and a ', bold('Protector'), ' puts its shield around all of it.'];
-    if (!hours) return ['Grow a ', bold('Protector'), '. A minute after you leave, it puts a shield around the whole colony.'];
-    if (story.some(c => c.faded) && !story.some(c => c.broke)) return ['Store more ', bold('plankton'), ` before you leave. ${NIGHT * EATS_AN_HOUR} feed the shield for ${NIGHT} hours. Yours had enough for ${span(hours * HOUR)}.`];
-    return ['Grow more ', bold('Protectors'), '. Each one makes the shield stronger, and it lasts just as long.'];
+    if (isHere) return ['Leave everybody in the circle of a ', bold('Protector'), ' before you go. There a blow does only a tenth of the damage.'];
+    if (!hours) return ['Grow a ', bold('Protector'), ' and give it ATP. Whoever sleeps in its circle takes only a tenth of the damage.'];
+    if (story.some(c => c.faded) && !story.some(c => c.broke)) return ['Give your Protector more ', bold('ATP'), `, or a Powerhouse that makes it. Yours had enough for ${span(hours * HOUR)}.`];
+    if (story.some(c => c.broke)) return ['Nothing protects the Protector itself. Put ', bold('walls'), ' around it, and let ', bold('guards'), ' swim there.'];
+    return ['Leave everybody in the ', bold('circle'), ' of your Protector. There a blow does only a tenth of the damage.'];
   }
 
   // ---------- The page ----------
@@ -106,7 +106,7 @@ const Farewell = (() => {
     byId('farewellAdvice').replaceChildren(...adviceOf(report));
     go.textContent = isDestroyed ? 'Start again' : 'Back to your colony';
     go.disabled = false;
-    byId('farewellNote').textContent = isDestroyed ? `For the first ${Shield.BEGINNER_HOURS === 1 ? 'hour' : `${Shield.BEGINNER_HOURS} hours`}, other players can't attack you.` : '';
+    byId('farewellNote').textContent = isDestroyed ? `For the first ${Base.BEGINNER_HOURS === 1 ? 'hour' : `${Base.BEGINNER_HOURS} hours`}, other players can't attack you.` : '';
     paint();
     page.focus({ preventScroll: true });
   }

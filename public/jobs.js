@@ -7,13 +7,7 @@ let toxinShots = []; // { x, y, tx, ty, at }
 // ---------- Work ----------
 function workJobs() {
   if (!isPlaying()) return;
-  const done = new Set();
-  for (const tad of myTadpoles) {
-    if (done.has(tad)) continue;
-    const mates = matesOf(tad);
-    mates.forEach(t => done.add(t));
-    if (mates.some(t => t.job || (t.type === 'bacteria' && t.isFarming))) Structures.shareStep(mates, null, (c) => Biomes.valueAt('atp', c.x, c.y));
-  }
+  for (const net of Structures.networks(myTadpoles)) if (!Structures.isIdle(net)) Structures.shareStep(net, null, (c) => Biomes.valueAt('atp', c.x, c.y), Home.passed);
 }
 
 // Toxin glands shoot whatever wild thing comes for the colony, and other players' creatures that have just hurt one of ours
@@ -62,6 +56,7 @@ function drawToxinShots() {
 }
 
 function initJobs() {
+  Home.init();
   Safety.init();
   Badges.init();
   Sound.init();

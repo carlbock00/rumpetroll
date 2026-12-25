@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const config = require('./config');
 const Creature = require('./creature');
+const Structures = require('./public/structures');
 const { accounts, saves } = require('./db');
 
 const read = (name) => {
@@ -14,7 +15,25 @@ const read = (name) => {
 };
 const isGuest = (name) => !name || (/^Player\d*$/.test(name) && !accounts.byName(name)); // As guests were called
 
+// Protectors used to live on plankton. Those from then start out with all the ATP they can hold, or
+// their colonies would lie there without any protection the next night
+function fillProtectors() {
+  if (saves.get('meta', 'bases')) return;
+  saves.together(() => {
+    for (const [name, colony] of saves.all('colony')) {
+      if (!colony.creatures?.some(c => c.hasProtector)) continue;
+      for (const c of colony.creatures) if (c.hasProtector) c.atp = Structures.protects(c, 'holds');
+      saves.put('colony', name, colony);
+    }
+    saves.put('meta', 'bases', { at: Date.now() });
+  });
+}
+
 module.exports = function bringOldSaves() {
+  bringFiles();
+  fillProtectors();
+};
+function bringFiles() {
   if (saves.get('meta', 'imported')) return;
   const now = Date.now(), LONG_AGO = 1;
   const colonies = new Map(), sleepers = new Map();
@@ -39,4 +58,4 @@ module.exports = function bringOldSaves() {
     saves.put('meta', 'imported', { at: now, colonies: colonies.size });
   });
   if (colonies.size) console.log(`Brought over ${colonies.size} colonies from the old files`);
-};
+}

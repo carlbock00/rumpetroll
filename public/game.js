@@ -344,6 +344,7 @@ const NPC_CELL_RADIUS = 40; // NPC cells are bigger than player cells
 const BACTERIA_RADIUS = 18; // Bacteria are medium-sized
 const BACTERIA_MAX_HEALTH = 60; // Bacteria are weaker
 const BACTERIA_FARM_RATE = 0.0005; // Food per frame when farming (~0.03 food/sec at 60fps, ~1 food every 33 sec)
+const farmsAnHour = (tad) => BACTERIA_FARM_RATE * 60 * 3600 * farmFactor(tad);
 // Combat stats - NPCs have advantage until player upgrades
 const MAX_HEALTH = 70; // Player base health (weak at start)
 const CELL_MAX_HEALTH = 120; // Player cell base health
@@ -408,6 +409,7 @@ function showVital(name, tad, value, rgb, share, before = share) {
   if (name === 'strength' && number > last.number) bar.animate([{ filter: 'brightness(1.9)' }, { filter: 'none' }], { duration: 900, easing: 'ease-out' });
 }
 
+const takesOrders = (tad) => !tad.isFarming && !Base.isOnGuard(tad); // The others stay where they are
 const shownCreature = () => selectedCreature() || myTadpoles[0]; // Or the first one if none is selected
 Hold.build(document.getElementById('storageBar'));
 
@@ -419,6 +421,7 @@ function updateStatsDisplay() {
   document.getElementById('healthBar').classList.toggle('low', !!tad && share <= 0.3);
   showVital('strength', tad, strength, '178, 156, 255', Math.sqrt(strength / STRONGEST));
   Hold.show(tad);
+  Home.show(tad);
   renderCreatureList();
 }
 
@@ -485,6 +488,7 @@ socket.on('npcDamaged', (data) => {
   npc.health = data.health;
   const share = data.damage / (npc.maxHealth || NPC_MAX_HEALTH);
   if (data.angle !== undefined && data.by !== myId) Combat.show(npc, data.angle, Math.min(1, share * 1.6), data.crit); // Your own show at once
+  if (data.isCovered) Home.sleeperHit(npc, data);
   if (data.crit || share > 0.35) spawnDamageText(npc.easedX ?? data.x, (npc.easedY ?? data.y) - npc.radius - 24, data.damage);
 });
 
@@ -1027,10 +1031,7 @@ canvas.addEventListener('click', (e) => {
   if (clickedFood) {
     // Move to food to eat it - check if any creature can move
     const selectedCreatures = myTadpoles.filter(t => selectedTadpoles.has(t.id));
-    const creaturesCanMove = selectedCreatures.filter(t => {
-      if (t.isFarming) return false; // Farming bacteria can't move
-      return true;
-    });
+    const creaturesCanMove = selectedCreatures.filter(takesOrders);
 
     if (creaturesCanMove.length > 0) {
       const grips = gripsOf(creaturesCanMove);
@@ -1063,7 +1064,7 @@ canvas.addEventListener('click', (e) => {
     // Attack target - set per-creature
     const selectedCreatures = myTadpoles.filter(t => selectedTadpoles.has(t.id));
     selectedCreatures.forEach(t => {
-      if (!t.isFarming) {
+      if (takesOrders(t)) {
         t.attackTarget = clickedEntity;
         t.moveTarget = null;
         t.collectFoodAt = null;
@@ -1076,11 +1077,8 @@ canvas.addEventListener('click', (e) => {
     // Move to location - check if any selected creature can actually move
     const selectedCreatures = myTadpoles.filter(t => selectedTadpoles.has(t.id));
 
-    const creaturesCanMove = selectedCreatures.filter(t => {
-      // Farming bacteria can't move
-      if (t.isFarming) return false;
-      return true;
-    });
+    const creaturesCanMove = selectedCreatures.filter(takesOrders);
+    if (!creaturesCanMove.length) for (const t of selectedCreatures) if (Base.isOnGuard(t)) spawnDamageText(t.x, t.y - 20, 0, 'On guard');
 
     if (creaturesCanMove.length > 0) {
       const grips = gripsOf(creaturesCanMove);
@@ -1426,6 +1424,7 @@ function updateSelectionCount() {
 
   updateJoinButton();
   updateLineButton();
+  Home.updateButtons();
   renderCreatureList();
 }
 
@@ -1434,6 +1433,7 @@ function update(deltaTime = 1) {
   if (isDead || !isOnline) return; // Cut off, the sea stands still
   updateExpansion();
   planGroups();
+  Home.update();
 
   // Once every selected creature has reached the clicked spot, the order is done
   if (moveTarget && !moveTarget.isFoodTarget) {
@@ -1865,7 +1865,7 @@ function update(deltaTime = 1) {
     }
 
     if (!(carried || isSelected || duty || hasPerCreatureTarget)) tad.strikeTarget = null;
-    if (carried) dx = dy = 0;
+    if (carried || Home.isRooted(tad)) dx = dy = 0; // A Protector at home stays there
 
     // Normalize diagonal
     if (dx !== 0 && dy !== 0) {
@@ -2579,7 +2579,6 @@ function render() {
   }
 
   drawExpansionWorld();
-  Safety.draw();
   drawNames();
 
   // Draw damage texts
@@ -2818,6 +2817,7 @@ function drawTadpole(entity, isMe, isNPC, isSelected) {
   if (totalLvl >= 3 && isMe) eyes(0, 0, eyeSize * 1.3, 'rgba(255, 255, 255, 0.9)');
   eyes(0, 0, eyeSize, totalLvl >= 5 && isMe ? 'rgba(60, 0, 120, 0.95)' : 'rgba(0, 0, 0, 0.8)');
   eyes(eyeSize * 0.3, -eyeSize * 0.3, eyeSize * 0.35, 'rgba(255, 255, 255, 0.8)');
+  if (hasPerk(entity, 'guard')) Tadpoles.visor(effectiveRadius, !!entity.guards);
 
   ctx.restore();
   Combat.drawWounds(entity, x, y, effectiveRadius);

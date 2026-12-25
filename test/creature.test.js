@@ -75,7 +75,7 @@ test('saves of older versions', () => {
 test('a cell grows in what it does, and what it had learnt before that still counts', () => {
   const plain = clean({}), health = (more) => clean({ ...more }).maxHealth;
   assert.equal(plain.maxHealth, 120);
-  assert.deepEqual([1, 2, 3].map(jobLevel => health({ job: 'wall', jobLevel })), [490, 656, 864]); // Tougher, and that many times
+  assert.deepEqual([1, 2, 3].map(jobLevel => health({ job: 'wall', jobLevel })), [840, 1152, 1530]); // Tougher, and that many times
   assert.equal(health({ jobLevel: 3 }), 120, 'nothing without a job');
   assert.equal(health({ hasSword: true, cellStrengthLevel: 4 }), 200);
   assert.equal(health({ cellStrengthLevel: 4 }), 120);

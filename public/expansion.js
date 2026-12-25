@@ -22,14 +22,15 @@ const COLONY_TREE = {
   // Joining and sharing
   adhesion: { at: [1, 1], needs: 'nucleus', icon: '🧲', name: 'Cell Adhesion', hint: 'Some touches never let go', effect: 'Cells can join edge to edge into one body', dna: 1 },
   endosymbiosis: { at: [1, 2], needs: 'adhesion', icon: '🦠', name: 'Endosymbiosis', hint: 'Strangers move in and become family', effect: 'Tadpoles and bacteria can join bodies too', dna: 2 },
-  nanotubes: { at: [1, 3], needs: 'endosymbiosis', icon: '🪢', name: 'Nanotubes', hint: 'Give without letting go', effect: 'Lines carry items straight between creatures far apart', dna: 4 },
+  nanotubes: { at: [2, 1], needs: 'nucleus', icon: '🪢', name: 'Nanotubes', hint: 'Give without letting go', effect: 'Plankton and ATP flow through tubes between creatures', dna: 2 },
   sharedStores: { at: [2, 3], needs: 'endosymbiosis', icon: '🤲', name: 'Shared Stores', hint: 'One mouth, many bellies', effect: 'Plankton you can\'t hold goes to your hungriest creature', dna: 2 },
   schooling: { at: [2, 4], needs: 'sharedStores', icon: '🐟', name: 'Schooling', hint: 'Wounds close faster in good company', effect: '+50% healing near another of yours', ranks: 3, gene: 'school' },
   // Jobs for cells
   differentiation: { at: [4, 1], needs: 'nucleus', icon: '🎭', name: 'Differentiation', hint: 'Be one thing, and be it forever', effect: 'Cells can take on a job: Swimmer, Stinger or Protector', dna: 1 },
   spines: { at: [2, 2], needs: 'differentiation', icon: '🌵', name: 'Spines', hint: 'Even stillness has teeth', effect: 'Job: wall that hurts', dna: 2 },
   turgor: { at: [3, 2], needs: 'differentiation', icon: '🎈', name: 'Turgor', hint: 'What fills you holds you up', effect: 'Jobs: vacuole for storage, and cell wall', dna: 2 },
-  powerhouse: { at: [4, 2], needs: 'differentiation', icon: '⚡', name: 'Powerhouse', hint: 'A fire that burns underwater', effect: 'Job: burns plankton into ATP', dna: 2 },
+  powerhouse: { at: [4, 2], needs: 'differentiation', icon: '⚡', name: 'Powerhouse', hint: 'A fire that burns underwater', effect: 'Job: makes ATP out of 2 plankton. By hand it takes 10', dna: 2 },
+  immunity: { at: [3, 3], needs: 'powerhouse', icon: '🛡️', name: 'Immunity', hint: 'Know what is yours. Fight the rest', effect: 'Tadpoles can become guards of a Protector', dna: 3 },
   toxinGland: { at: [4, 3], needs: 'powerhouse', icon: '🧪', name: 'Toxin Gland', hint: 'A whisper that kills from afar', effect: 'Job: shoots enemies with ATP', dna: 3 },
   ribosome: { at: [5, 3], needs: 'powerhouse', icon: '🧶', name: 'Ribosome', hint: 'Read the thread, weave the world', effect: 'Job: makes enzymes', dna: 3 },
   packHunting: { at: [4, 4], needs: 'toxinGland', icon: '🐺', name: 'Pack Hunting', hint: 'The second bite goes deeper', effect: '+25% damage on an enemy another of yours just hit', dna: 3 },
@@ -56,7 +57,8 @@ const CREATURE_ABILITIES = {
     { id: 'ram', perk: 'ram', needs: 'jet', icon: '💥', name: 'Ramming Head', effect: 'Dashing deals damage', cost: { plankton: 10, lime: 1 } },
     { id: 'venom', perk: 'venom', icon: '💉', name: 'Nematocyst', effect: 'Hits poison for 4s', cost: { plankton: 10, sulfur: 1 } },
     { id: 'grip', perk: 'grip', icon: '🐙', name: 'Grabbing Arms', effect: 'Your strikes hold an enemy fast for a moment', cost: { plankton: 10, tendril: 1 } },
-    { id: 'magnet', perk: 'magnet', icon: '🧲', name: 'Receptors', effect: 'Pulls in nearby plankton', cost: { plankton: 8, pyrite: 1 } }
+    { id: 'magnet', perk: 'magnet', icon: '🧲', name: 'Receptors', effect: 'Pulls in nearby plankton', cost: { plankton: 8, pyrite: 1 } },
+    { id: 'guard', perk: 'guard', tech: 'immunity', icon: '🛡️', name: 'Guard', effect: 'Swims round a Protector and fights by itself, also while you are away. Takes 2 ATP an hour', cost: { plankton: 10, enzyme: 2, atp: 15 } }
   ],
   cell: [
     { id: 'mito', perk: 'mito', icon: '🔆', name: 'Mitochondria', effect: 'Heal 2.5× faster', cost: { plankton: 14, enzyme: 1 } },
@@ -66,9 +68,9 @@ const CREATURE_ABILITIES = {
     { id: 'sword', track: 'Stinger', flag: 'hasSword', icon: '⚔️', name: 'Stinger', effect: '+37 damage, 2× head-on', cost: { plankton: 25, silica: 1, pyrite: 2 } },
     { id: 'phago', track: 'Stinger', perk: 'phago', needs: 'sword', icon: '👄', name: 'Phagocytosis', effect: 'Kills: +40 health, +3 plankton', cost: { plankton: 30, enzyme: 1, flavin: 1 } },
     { id: 'nova', track: 'Stinger', perk: 'nova', needs: 'phago', icon: '☣️', name: 'Toxin Nova', effect: 'E to blast all around', cost: { plankton: 40, sulfur: 3, ribozyme: 1 } },
-    { id: 'protector', track: 'Protector', flag: 'hasProtector', icon: '⛨', name: 'Armour', effect: '-70% damage taken, stops hits on whoever is behind it, and shields the whole colony while you are away', cost: { plankton: 20, lipid: 2 } },
-    { id: 'spicules', track: 'Protector', perk: 'spicules', needs: 'protector', icon: '🌵', name: 'Spicules', effect: 'Reflect 60% of bites', cost: { plankton: 30, silica: 2 } },
-    { id: 'sanctuary', track: 'Protector', perk: 'sanctuary', needs: 'spicules', icon: '🏥', name: 'Sanctuary', effect: 'Heals all who touch it 4× faster', cost: { plankton: 40, lipid: 2, ribozyme: 1 } },
+    { id: 'protector', track: 'Protector', flag: 'hasProtector', icon: '⛨', name: 'Protector', effect: 'Where it stands still, all in its circle take only a tenth of the damage. Lives on ATP', cost: { plankton: 20, lipid: 2 } },
+    { id: 'spicules', track: 'Protector', perk: 'spicules', needs: 'protector', icon: '🌵', name: 'Spicules', effect: 'Reflect 60% of bites', cost: { atp: 15, silica: 2 } },
+    { id: 'sanctuary', track: 'Protector', perk: 'sanctuary', needs: 'spicules', icon: '🏥', name: 'Sanctuary', effect: 'Heals all who touch it 4× faster', cost: { atp: 25, lipid: 2, ribozyme: 1 } },
     { id: 'hybrid', perk: 'hybrid', needsAny: ['twin', 'nova', 'sanctuary'], icon: '🧬', name: 'Hybrid', effect: 'Opens the other two tracks to this cell', cost: { plankton: 50, ribozyme: 2, flavin: 2, nucleotide: 1 } }
   ],
   bacteria: [
@@ -91,7 +93,7 @@ const ownsAbility = (tad, id) => {
 // The first step down a track is a job, like the others in structures.js; all the rest are abilities.
 // Both stay out of sight until the colony has researched them
 const isJob = (ability) => !!ability.track && !ability.needs;
-const techFor = (ability) => (isJob(ability) ? 'differentiation' : 'adaptation');
+const techFor = (ability) => ability.tech || (isJob(ability) ? 'differentiation' : 'adaptation');
 // Plankton goes in by itself, other items take a tech
 const canPickUp = (kind) => kind === 'plankton' || hasTech('endocytosis');
 // A colony from before these were needed knows them if one of its creatures shows it: by an
@@ -103,7 +105,7 @@ function rememberTechs() {
     colonyDirty = true;
   };
   const learned = (test) => myTadpoles.some(t => allAbilities().some(a => test(a) && ownsAbility(t, a.id)));
-  learn('adaptation', () => learned(a => !isJob(a)));
+  learn('adaptation', () => learned(a => techFor(a) === 'adaptation'));
   // Vacuole and Cell Wall used to be techs of their own, and then came with Differentiation
   learn('turgor', () => hasTech('vacuole') || hasTech('cellWall') || myTadpoles.some(t => Structures.jobOf(t)?.tech === 'turgor'));
   learn('differentiation', () => hasTech('turgor') || myTadpoles.some(Structures.jobOf) || learned(isJob));
@@ -124,13 +126,17 @@ function missingStep(tad, ability) {
   return steps.length && !steps.some(id => ownsAbility(tad, id)) ? steps.map(id => allAbilities().find(a => a.id === id).name).join(' or ') : '';
 }
 
+// What else is in its way
+const whyNotNow = (tad, ability) => (ability.id === 'guard' && !Home.postFor(tad) ? `Needs a Protector that has fewer than ${Base.GUARDS}` : noWayOut(tad, ability));
 function buyAbility(tad, ability) {
   if (isDead || isSecondaryWindow || ownsAbility(tad, ability.id) || !hasItems(tad, ability.cost)) return;
-  if (missingStep(tad, ability) || closedBy(tad, ability) || noWayOut(tad, ability)) return;
+  if (missingStep(tad, ability) || closedBy(tad, ability) || whyNotNow(tad, ability)) return;
   const healthBefore = maxHealthOf(tad);
   spendItems(tad, ability.cost);
   if (ability.perk) tad.perks = [...(tad.perks || []), ability.perk];
   else tad[ability.flag] = true;
+  if (ability.id === 'protector') Object.assign(tad, { atp: tad.atp || 0, ebb: 1, open: 0, circle: 0 }); // It needs ATP before it can do anything
+  if (ability.id === 'guard') Home.toggleGuard(tad);
   if (bodyOf(tad) && ability.flag && pointOut(tad, matesOf(tad))) refreshBodies();
   applyColonyTech(tad);
   heal(tad, maxHealthOf(tad) - healthBefore);
@@ -164,7 +170,7 @@ function fighterLevels(id) {
   return {
     motorTail: { of: 'Swimmer', field: 'cellSpeedLevel', icon: '🌊', name: 'Speed', costs: [{ plankton: 8 }, { plankton: 12 }, { plankton: 18, flavin: 1 }] },
     sword: { of: 'Stinger', field: 'cellStrengthLevel', icon: '⚡', name: 'Damage', costs: [{ plankton: 8 }, { plankton: 12 }, { plankton: 18, silica: 1 }, { plankton: 25, silica: 2, ribozyme: 1 }] },
-    protector: { of: 'Protector', field: 'cellHealthLevel', icon: '❤️', name: 'Health', costs: [{ plankton: 8 }, { plankton: 12, lipid: 1 }, { plankton: 18, lipid: 2, flavin: 1 }] }
+    protector: { of: 'Protector', field: 'cellHealthLevel', icon: '⛨', name: 'Circle', costs: [{ atp: 8 }, { atp: 20, lipid: 1 }, { atp: 45, lipid: 2, flavin: 1 }] }
   }[id];
 }
 function jobTrack(id) {
@@ -178,6 +184,7 @@ function trackGain(tad, track, level = tad[track.field] || 0) {
   const gain = (of) => Math.round(of(after) - of(before));
   if (track.name === 'Damage') gains.push(`+${gain(attackDamageOf)} damage`);
   if (track.name === 'Storage') gains.push(`+${gain(storageOf)} storage`);
+  if (track.name === 'Circle') gains.push(`Reaches ${Structures.protects(after, 'radius')}, holds ${Structures.protects(after, 'holds')} ATP, takes ${Structures.protects(after, 'burns')} an hour`);
   if (track.name === 'Speed') gains.push(`+${gain(t => (t.cellSpeedLevel ? CELL_SPEED_BONUSES[t.cellSpeedLevel - 1] : 0) * 100)}% speed`);
   if (track.field === 'jobLevel') {
     if (grown('room')) gains.push(`Holds ${grown('room')}, and ${grown('atp')} ATP`);
@@ -339,11 +346,13 @@ function reflectDamage(tad, npc, damage) {
   socket.emit('attackNPC', { npcId: npc.id, damage: damage * 0.6, attackerId: tad.id, attackerX: tad.x, attackerY: tad.y });
 }
 
-// Something hits a creature, unless a Protector stands in the way. Returns who took it
+// Something hits a creature, unless a Protector on its way somewhere stands in between. Returns who took it
 function takeHit(tad, from, damage, { pierce, crit, angle } = {}) {
   const victim = Structures.guardOf(tad, from, myTadpoles) || tad;
   damage *= Combat.weakness(victim);
-  if (victim.hasProtector && !pierce) damage *= Structures.ARMOUR;
+  if (!victim.hasProtector || !pierce) damage *= Home.softness(victim);
+  const cover = victim.circle ? victim : Home.coverOf(victim);
+  if (cover) Home.wave(cover, from);
   if (from.id && npcs[from.id]) {
     reflectDamage(victim, from, damage);
     raiseAlarm(victim, npcs[from.id]);

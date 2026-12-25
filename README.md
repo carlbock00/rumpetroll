@@ -32,7 +32,6 @@ All of them are environment variables, and all are optional.
 | `SESSION_SECRET` | Signs the login cookies. Made up and kept in the data folder if missing |
 | `CHEATS` | `on` or `off` for everybody (default: only on your own computer) |
 | `BEGINNER_MINUTES` | No player can attack a new colony for so long, whether its owner is there or not (default: 60) |
-| `SHIELD_SECONDS` | A shield closes this long after its colony was left, or last hurt (default: 60) |
 | `PORT` | Default: 3000 |
 
 ## Going live on Render
@@ -86,7 +85,7 @@ A browser is only told about what its creatures could see, and only what it can'
 | `ranks.js`, `badges.js` | The ranks, and what others may know about a colony; who has earned which badge |
 | `pages.js`, `portrait.js`, `html.js` | The pages around the game |
 | `db.js`, `oldsaves.js` | The database; bringing over data of older versions |
-| `night.js` | What protects a colony: the first hour, the shield while its owner is away, sleepers that fight back |
+| `night.js` | What protects a colony: the first hour, the circle of a Protector while its owner is away, guards, sleepers that fight back |
 | `absence.js`, `looks.js` | The story of what happened to a colony while its owner was away; what creatures look like, for pictures of them |
 | `world.js`, `items.js`, `guards.js`, `colonies.js`, `expansion.js` | Landmarks, items, guards, raids, events and levels |
 
@@ -101,7 +100,8 @@ A browser is only told about what its creatures could see, and only what it can'
 | `combat.js` | Strikes, dodges, wounds |
 | `tadpoles.js` | How wild tadpoles look, and the sticky arms one can take from a grabber |
 | `wildlife.js`, `species.js` | How those creatures look, and what their darts, grips and bursts do; what they are called, and the first time one is discovered |
-| `safety.js`, `tips.js` | The clock of new colonies, how long a shield lasts and how it looks; the first steps |
+| `home.js` | The base: a Protector's circle, the ATP it lives on, what flows through nanotubes, everybody called home, guards |
+| `safety.js`, `tips.js` | The clock of new colonies, a word of warning for those who leave too early; the first steps |
 | `sound.js` | The music and all sounds, made by the browser as it goes. `M` turns them off |
 | `phone.js` | Where things are on a small screen: what one looks at at the top, what one taps at the bottom |
 | `growth.js`, `growth.css` | The upgrades page: a creature as the root of a tree of all that it can grow into |
@@ -111,7 +111,7 @@ A browser is only told about what its creatures could see, and only what it can'
 | `badges.js` | The next goal, the page with all badges, the moment one is earned. What there is to earn is in `goals.js`, `medal.css` is how they look |
 | `farewell.js`, `portraits.js` | The page for creatures that died while their player was away; living pictures of creatures, for it and the ranks |
 | `expansion.js`, `items.js`, `hold.js`, `world.js` | Tree, upgrades, items, what the selected creature holds, landmarks |
-| `biomes.js`, `terrain.js`, `landmarks.js`, `structures.js`, `shield.js`, `strikes.js`, `goals.js` | Rules shared with the server |
+| `biomes.js`, `terrain.js`, `landmarks.js`, `structures.js`, `base.js`, `strikes.js`, `goals.js` | Rules shared with the server |
 | `motion.js`, `memory.js` | Where others are right now; remembering what was worked out. Also shared |
 | `idling.js`, `away.js` | How creatures swim about while their player is away (the first one is shared); is anybody at the keyboard? |
 | `sea.js`, `cells.js`, `look.js` and the rest | How it all looks |

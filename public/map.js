@@ -187,6 +187,14 @@ const SeaMap = (() => {
     : c.provoked || c.type === 'cell' ? 'rgba(255, 100, 100, 0.9)' : 'rgba(255, 255, 255, 0.8)');
   function paintCreatures(g, f, isLarge) {
     const size = isLarge ? 1.5 : 1;
+    for (const p of [...Object.values(npcs), ...Object.values(strangers), ...myTadpoles]) { // How far a Protector's circle reaches
+      if (!p.circle || !isExplored(p.x, p.y)) continue;
+      g.strokeStyle = myTadpoles.includes(p) ? 'rgba(128, 236, 222, 0.6)' : 'rgba(176, 196, 255, 0.5)';
+      g.lineWidth = size;
+      g.beginPath();
+      g.arc(across(f, p.x), down(f, p.y), across(f, p.x + p.circle) - across(f, p.x), 0, TAU);
+      g.stroke();
+    }
     for (const c of [...Object.values(npcs), ...Object.values(strangers)]) {
       const px = across(f, c.x), py = down(f, c.y);
       if (c.health <= 0 || !isOn(f, px, py) || Wildlife.isHidden(c) || !isExplored(c.x, c.y)) continue;

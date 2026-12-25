@@ -186,6 +186,7 @@ const Combat = (() => {
     if (foe.isObject) return hitObject(tad, foe, damage);
     show(foe, angle, clamp(damage / (foe.maxHealth || 100) * 1.6), crit);
     if (npcs[foe.id] || strangers[foe.id]) tad.lastFoe = { id: foe.id, time: now };
+    Home.strikesAt(tad, foe);
     if (npcs[foe.id]) {
       socket.emit('attackNPC', { npcId: foe.id, damage, crit, times, venom: hasPerk(tad, 'venom'), attackerId: tad.id, attackerX: tad.x, attackerY: tad.y });
     } else if (strangers[foe.id]) {
@@ -231,7 +232,7 @@ const Combat = (() => {
   // Out of a grip even a large one can tear itself, and it needn't rest as long
   function canSlip(tad) {
     const lead = anchorOf(tad), isHeld = !!Wildlife.holdsOf(lead);
-    return !isOpen(lead) && !lead.slip && Date.now() >= (lead.slipReadyAt || 0) - (isHeld ? Strikes.SPACE_REST - Strikes.DODGE_REST : 0) && !isBound(lead) && slipFar(lead) > 0 && (isHeld || isNimble(lead));
+    return !isOpen(lead) && !lead.slip && Date.now() >= (lead.slipReadyAt || 0) - (isHeld ? Strikes.SPACE_REST - Strikes.DODGE_REST : 0) && !isBound(lead) && slipFar(lead) > 0 && (isHeld || (isNimble(lead) && !Home.isRooted(lead)));
   }
   function isSlipping(c) {
     const lead = own(c.id) ? anchorOf(c) : c, now = Date.now(), slipAt = fighters.get(lead.id)?.slip?.at || 0;

@@ -56,6 +56,8 @@ const FIELDS = {
   x: number(-EDGE, EDGE), y: number(-EDGE, EDGE), vx: number(-60, 60), vy: number(-60, 60), angle: number(-1000, 1000),
   radius: number(5, 45), // Grows while it turns into a cell
   health: number(-1e5, 1e5), food: number(0, 1e5), atp: number(0, Structures.STORAGE.atp),
+  ebb: number(0, 1), circle: whole(300), // Of a Protector: how much of its circle is gone, and how wide that is right now
+  guards: (v) => word(v),                 // The id of the Protector it swims round
   act, perks, body, items, lines: words(12), group: (v) => word(v),
   job: (v) => (typeof v === 'string' && Object.hasOwn(Structures.JOBS, v) ? v : null),
   healthLevel: whole(HEALTH.length), strengthLevel: whole(STRENGTH.length), capacityLevel: whole(CAPACITY.length),
@@ -63,7 +65,7 @@ const FIELDS = {
   cellCapacityLevel: whole(CELL_CAPACITY.length), cellSpeedLevel: whole(CELL_SPEED.length), jobLevel: whole(3),
   hasProtector: flag, hasSword: flag, hasCellTail: flag, canHibernate: flag, isFarming: flag
 };
-const PASSING = ['vx', 'vy', 'act']; // Of the moment, not worth saving
+const PASSING = ['vx', 'vy', 'act', 'circle']; // Of the moment, not worth saving
 
 const bonus = (table, level) => (level > 0 ? table[Math.min(level, table.length) - 1] : 0);
 const has = (c, perk) => !!c.perks?.includes(perk);

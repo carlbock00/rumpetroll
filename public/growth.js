@@ -24,7 +24,7 @@ const Growth = (() => {
   const levelTwig = (tad, track) => ({ name: track.name, icon: track.icon, steps: levels(tad, track) });
   function step(tad, ability, name = ability.name) {
     const isOwned = ownsAbility(tad, ability.id), isNext = !isOwned && !closedBy(tad, ability) && !missingStep(tad, ability);
-    return { icon: ability.icon, name, effect: ability.effect, cost: ability.cost, state: isOwned ? 'owned' : isNext ? 'next' : 'later', why: isNext ? noWayOut(tad, ability) : '', buy: () => buyAbility(tad, ability) };
+    return { icon: ability.icon, name, effect: ability.effect, cost: ability.cost, state: isOwned ? 'owned' : isNext ? 'next' : 'later', why: isNext ? whyNotNow(tad, ability) : '', buy: () => buyAbility(tad, ability) };
   }
   // Abilities that lead to each other, from the one that needs none
   function chains(list) {
@@ -97,14 +97,15 @@ const Growth = (() => {
 
   function render(tad) {
     const limbs = tad ? treeOf(tad) : [];
-    const key = JSON.stringify([tad?.id, tad && titleOf(tad), tad?.items, Math.floor(tad?.food || 0), Phone.isSmall, limbs]);
+    const key = JSON.stringify([tad?.id, tad && titleOf(tad), tad?.items, Math.floor(tad?.food || 0), Home.atp(), Phone.isSmall, limbs]);
     if (box.dataset.key === key) return; // Rebuilding would swallow a click in progress
     box.dataset.key = key;
     box.replaceChildren();
     links = [];
     if (!tad) return;
     const purse = Object.entries(carriedBy(tad)).filter(([kind, n]) => n > 0 || kind === 'plankton').map(([kind, n]) => `<span data-item="${kind}"><img class="cost-icon" src="${itemIcon(kind)}" alt="${Landmarks.ITEMS[kind].name}">${n}</span>`).join('');
-    box.append(make('div', 'creature-head', `<strong>${titleOf(tad)}</strong><span class="purse">${purse}<small>${storedIn(tad)}/${storageOf(tad)}</small></span>`));
+    const atp = Home.atp() || tad.job || tad.hasProtector ? `<span data-item="atp" class="all-atp"><img class="cost-icon" src="${itemIcon('atp')}" alt="ATP">${Home.atp()}</span>` : '';
+    box.append(make('div', 'creature-head', `<strong>${titleOf(tad)}</strong><span class="purse">${purse}<small>${storedIn(tad)}/${storageOf(tad)}</small>${atp}</span>`));
 
     const tree = box.appendChild(make('div', 'growth')), root = tree.appendChild(make('div', 'growth-root')), crown = tree.appendChild(make('div', 'limbs'));
     tree.prepend(document.createElementNS(SVG, 'svg'));

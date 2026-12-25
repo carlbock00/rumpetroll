@@ -7,6 +7,7 @@ const Terrain = require('./public/terrain');
 const { bucket } = require('./gate');
 
 const LOOSE_TTL = 60000;       // Loose items dissolve after this long
+const COVERED_FOR = 3600000, COVERED_LOOT = 0.1; // Who slept in a Protector's circle within the last hour spills only so much
 const MAX_LOOSE = 1500;        // Oldest go first beyond this
 const MAX_DROP = 30;           // Most items one creature can spill, or throw at once
 const MAX_STACK = 330;         // Plankton spills as one stack, at most what a vacuole holds
@@ -93,7 +94,12 @@ module.exports = function createItems(ctx) {
       const factor = Biomes.valueAt('loot', npc.x, npc.y);
       return Object.fromEntries(Object.entries(table).map(([kind, average]) => [kind, kind === 'nucleotide' ? average : average * factor]));
     };
-    if (npc.isIdlePlayer) return { ...npc.items, plankton: npc.food }; // A sleeping player's creature spills what it carried
+    // A sleeping player's creature spills what it carried. Of one that a Protector has looked after lately
+    // hardly anything is left: that makes it a poor prize
+    if (npc.isIdlePlayer) {
+      const spills = { ...npc.items, plankton: npc.food };
+      return Date.now() - (npc.coveredAt || 0) < COVERED_FOR ? roll(Object.fromEntries(Object.entries(spills).map(([kind, n]) => [kind, n * COVERED_LOOT]))) : spills;
+    }
     if (npc.variant === 'boss') return roll({ nucleotide: 2, enzyme: 2, sulfur: 1, pyrite: 1, silica: 1, lipid: 1 });
     if (npc.variant === 'golden') return roll({ flavin: 1, enzyme: 1 });
     if (npc.variant === 'sentinel') return roll(richer({ enzyme: 0.5, lipid: 0.5 }));

@@ -200,7 +200,7 @@ const colonies = createColonies({
   damageNPC: expansion.damageNPC,
   dropFood: expansion.dropFood,
   dropItems: items.dropAll,
-  beginnerTime: config.beginnerTime, shieldDelay: config.shieldDelay,
+  beginnerTime: config.beginnerTime,
   counted: (name, what) => badges.count(name, what),
   sleepersOf: (name) => people.sleepersOf(name),
   tellNear: (x, y, event, data) => sight.near(x, y, event, data),
@@ -365,7 +365,7 @@ function pushApart(npc) {
   if (npc.home && !npc.home.room) return; // What stands still asleep, like a wall, isn't shoved about: the others give way
   for (const other of around(npc.x, npc.y, npc.radius)) {
     if (other === npc || (npc.body && npc.body.id === other.body?.id)) continue; // Joined cells sit closer than others can
-    if (npc.shield && !other.isIdlePlayer) continue; // Nobody shoves those behind a shield
+    if ((npc.isCovered || npc.circle) && !other.isIdlePlayer) continue; // Nobody shoves those in a Protector's circle
     const dx = npc.x - other.x, dy = npc.y - other.y;
     const distance = Math.sqrt(dx * dx + dy * dy), overlap = npc.radius + other.radius - distance;
     if (overlap <= 0 || distance === 0) continue;
@@ -685,7 +685,7 @@ function updateNPC(npc) {
     const playerRadius = player.radius || 8;
     const minDistance = npc.radius + playerRadius;
 
-    if (distance < minDistance && distance > 0 && !npc.shield) {
+    if (distance < minDistance && distance > 0 && !npc.isCovered && !npc.circle) {
       const angle = Math.atan2(dy, dx);
       const overlap = minDistance - distance;
       npc.x += Math.cos(angle) * overlap * 0.5;

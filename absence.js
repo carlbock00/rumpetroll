@@ -1,5 +1,5 @@
 // What happened to a colony while its owner was away, kept as a short story for when they are
-// back: who came and when, whether the shield held, who fell. Noted by colonies.js, told by
+// back: who came and when, whether their Protector held, who fell. Noted by colonies.js, told by
 // public/farewell.js.
 const Creature = require('./creature');
 const Structures = require('./public/structures');
@@ -9,8 +9,8 @@ const ONE_ATTACK = 5 * 60000; // Blows of the same attacker within this time bel
 const MOST_CHAPTERS = 80;
 const MOST_SHOWN = 30;        // Of those who fell. Joined ones all of them
 
-// story: chapters { at, until, who, held, broke, fallen: [kinds] }, or { at, faded } for a shield that
-// had eaten everything. who: a player's name, or nothing for wild raiders. fallen: what they looked like
+// story: chapters { at, until, who, held, broke, fallen: [kinds] }, or { at, faded } for a Protector
+// that ran out of ATP. held: they struck at some in its circle. broke: they destroyed it. who: a player's name, or nothing for wild raiders. fallen: what they looked like
 const newAbsence = () => ({ made: {}, story: [], fallen: [] });
 
 function write(away, chapter) {

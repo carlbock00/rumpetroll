@@ -184,5 +184,17 @@ const Tadpoles = (() => {
     }
     ctx.restore();
   }
-  return { draw, arms };
+  // ---------- Guards ----------
+  // Three plates around the front of its head, which shine while it is on duty. Painted where it is, turned its way
+  function visor(R, isOnDuty) {
+    ctx.save();
+    if (isOnDuty) drawGlow(0, 0, R * 2.6, '128, 236, 222', 0.4);
+    const [edge, plate, shine] = isOnDuty ? ['rgba(10, 58, 72, 0.95)', 'rgb(104, 224, 212)', 'rgba(236, 255, 252, 0.95)'] : ['rgba(34, 50, 66, 0.9)', 'rgb(140, 162, 178)', 'rgba(230, 240, 246, 0.8)'];
+    for (const from of [-1.04, -0.32, 0.40]) for (const [far, wide, color] of [[0, 0.46, edge], [0, 0.3, plate], [0.09, 0.08, shine]]) {
+      ctx.beginPath(); ctx.ellipse(0, 0, R * (1.42 + far), R * (1.24 + far), 0, from + (wide < 0.4 ? 0.04 : 0), from + 0.64 - (wide < 0.4 ? 0.04 : 0));
+      ctx.lineWidth = R * wide; ctx.strokeStyle = color; ctx.stroke();
+    }
+    ctx.restore();
+  }
+  return { draw, arms, visor };
 })();

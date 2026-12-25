@@ -851,16 +851,26 @@ function updateLineButton() {
   button.textContent = lining ? 'Click the other creature' : 'Nanotube';
 }
 
+// A tube sways between its ends: where the middle of the curve is drawn to, and a point of it
+function bendOf(ax, ay, bx, by) {
+  const from = ax < bx || (ax === bx && ay < by) ? ax : bx, down = ax < bx || (ax === bx && ay < by) ? by - ay : ay - by; // The same from either end
+  const sag = Math.min(40, Math.hypot(bx - ax, by - ay) * 0.12) * Math.sin(performance.now() / 1400 + from * 0.01);
+  return { x: (ax + bx) / 2 - down / 400 * sag, y: (ay + by) / 2 + sag };
+}
+function tubePoint(ax, ay, bx, by, s) {
+  const m = bendOf(ax, ay, bx, by), a = (1 - s) ** 2, b = 2 * s * (1 - s), c = s * s;
+  return { x: a * ax + b * m.x + c * bx, y: a * ay + b * m.y + c * by };
+}
 function drawLines() {
   const tube = (ax, ay, bx, by, alpha) => {
-    const sag = Math.min(40, Math.hypot(bx - ax, by - ay) * 0.12) * Math.sin(performance.now() / 1400 + ax * 0.01);
+    const m = bendOf(ax, ay, bx, by);
     ctx.lineCap = 'round';
-    for (const [width, style] of [[7, `rgba(120, 190, 220, ${0.25 * alpha})`], [2, `rgba(210, 240, 255, ${0.6 * alpha})`]]) {
+    for (const [width, style] of [[8, `rgba(120, 190, 220, ${0.22 * alpha})`], [5, `rgba(12, 40, 60, ${0.35 * alpha})`], [1.6, `rgba(210, 240, 255, ${0.5 * alpha})`]]) {
       ctx.lineWidth = width;
       ctx.strokeStyle = style;
       ctx.beginPath();
       ctx.moveTo(ax, ay);
-      ctx.quadraticCurveTo((ax + bx) / 2 - (by - ay) / 400 * sag, (ay + by) / 2 + sag, bx, by);
+      ctx.quadraticCurveTo(m.x, m.y, bx, by);
       ctx.stroke();
     }
   };
