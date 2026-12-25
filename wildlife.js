@@ -495,12 +495,15 @@ module.exports = function createWildlife(ctx) {
     glide(npc, cos(to) * speed + cos(off) * SHOAL.flight * k, sin(to) * speed + sin(off) * SHOAL.flight * k, 0.1 + 0.18 * k, SHOAL.gains);
   }
 
-  // Large and slow. It swims in beats
+  // Large and slow. It swims in strokes. pulse: when they began (as clocks in browsers count) and how far they are apart, so
+  // that one sees them just when they drive it. A blow sets off the next one at once
   function bell(npc, m, now) {
-    const isAlarmed = now - npc.lastHit < 6000, beat = (now + m.seed * 1000) % (isAlarmed ? 1200 : 2800);
-    if (isAlarmed && now - npc.lastHit < 200) m.way = Terrain.openAngle(npc.x, npc.y, awayFrom(npc, 700).angle, 170, npc.radius);
+    const at = performance.now(), isAlarmed = now - npc.lastHit < 6000, isHit = now - npc.lastHit < 200, every = isAlarmed ? 1150 : 2900;
+    if (npc.pulse?.[1] !== every || (isHit && at - npc.pulse[0] > 450)) npc.pulse = [Math.round(npc.pulse ? at : at - random() * every), every];
+    const beat = (at - npc.pulse[0]) % every;
+    if (isHit) m.way = Terrain.openAngle(npc.x, npc.y, awayFrom(npc, 700).angle, 170, npc.radius);
     else wander(npc, m, now, npc.radius);
-    if (beat < 460) steer(npc, m.way, isAlarmed ? 170 : 66, 0.08);
+    if (beat < 520) steer(npc, m.way, isAlarmed ? 175 : 68, 0.02 + 0.1 * sin(PI * beat / 520));
     else coast(npc, 0.978);
   }
 

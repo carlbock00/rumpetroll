@@ -356,6 +356,7 @@ const Combat = (() => {
   }
 
   // Badly hurt ones leave a trail
+  const blowOn = (c) => fighters.get(c.id)?.flinch; // The last one that hit it, if that was lately
   const shareOf = (c) => clamp((c.health || 0) / (c.maxHealth || (npcs[c.id] ? NPC_MAX_HEALTH : MAX_HEALTH)));
   const woundsOf = (c) => { const share = shareOf(c); return share > 0.6 ? 0 : Math.ceil((0.6 - share) / 0.17); }; // Up to four
   const woundAt = (c, i) => { const n = [...String(c.id)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 9973, 7); return (c.angle || 0) + 0.7 + i * 2.2 + (n % 100) / 100; };
@@ -554,7 +555,7 @@ const Combat = (() => {
   }
 
   return {
-    strike, step, slide, slip, crewOf, wayFor, whoDodges, threatTo, isFighting, isOpen, isSlipping, slipFar, spinOf, weakness, feel, show,
+    strike, step, slide, slip, crewOf, wayFor, whoDodges, threatTo, isFighting, isOpen, isSlipping, slipFar, spinOf, weakness, feel, show, blowOn,
     place, lungeOf, whipOf, aimOf, jolted, healthShown, draw, drawWounds, listen, CALM
   };
 })();

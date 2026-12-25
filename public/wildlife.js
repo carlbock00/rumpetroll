@@ -23,7 +23,7 @@ const Wildlife = (() => {
     burster: { deep: [70, 38, 8], body: [224, 160, 48], light: [255, 226, 140], skin: [255, 244, 206], core: [255, 116, 46] },
     grazer: { deep: [58, 46, 62], body: [196, 170, 150], light: [240, 224, 206], skin: [252, 242, 230], core: [150, 120, 200] },
     glimmer: { deep: [8, 52, 84], body: [84, 208, 238], light: [190, 246, 255], skin: [232, 252, 255], core: [255, 255, 255] },
-    bell: { deep: [30, 32, 88], body: [122, 136, 228], light: [204, 212, 255], skin: [234, 238, 255], core: [250, 150, 218] },
+    bell: Jellyfish.TINT,
     cleaner: { deep: [6, 34, 84], body: [36, 128, 222], light: [150, 236, 255], skin: [226, 250, 255], core: [255, 236, 120] }
   };
   const isOne = (npc) => !!npc && Object.hasOwn(TINTS, npc.variant || '');
@@ -65,6 +65,7 @@ const Wildlife = (() => {
       const at = gazeOf(npc);
       if (at) want = atan2(at.y - npc.y, at.x - npc.x);
     } else if (npc.variant === 'hunter' || npc.variant === 'glimmer' || npc.variant === 'cleaner') most = 0.3;
+    else if (npc.variant === 'bell') most = npc.pulse?.[1] < 2000 ? 0.045 : 0.018; // So large a thing comes round slowly
     const turn = want === null ? 0 : wrapAngle(want - (npc.angle || 0));
     npc.angle = wrapAngle((npc.angle || 0) + clamp(turn * 0.2, -most, most));
     npc.bend += (turn - npc.bend) * 0.05; // What trails behind it follows late
@@ -174,7 +175,7 @@ const Wildlife = (() => {
   function lights() {
     const t = performance.now() / 1000, all = [];
     for (const npc of Object.values(npcs)) {
-      if (npc.variant === 'bell') all.push({ thing: npc, reach: 135, strength: 0.8 + 0.15 * sin(t * 1.3 + npc.x), floor: [0.55, 0.6, 1] });
+      if (npc.variant === 'bell') all.push({ thing: npc, reach: 135, strength: 0.8 + 0.15 * sin(t * 1.3 + npc.x) + 1.4 * Jellyfish.flareOf(npc), floor: [0.55, 0.6, 1] });
       else if (npc.variant === 'glimmer') all.push({ thing: npc, reach: 34, strength: 0.85 });
       else if (npc.variant === 'cleaner') all.push({ thing: npc, reach: 30, strength: 0.7 });
       else if (npc.litAt) all.push({ thing: npc, reach: 150, strength: 0.9, floor: [1, 0.45, 0.15] });
@@ -476,60 +477,6 @@ const Wildlife = (() => {
     shine(() => drawGlow(-R * 0.2, 0, R * 1.1, '255, 255, 255', 0.8 * beat));
   }
 
-  // A great bell. It draws together, shoots forward, and glides on while its arms trail behind
-  function bell(npc, R, t, life) {
-    const tint = TINTS.bell, speed = hypot(life.vx, life.vy);
-    npc.squeeze = lerp(npc.squeeze || 0, clamp((speed - 16) / 52), 0.07);
-    const q = npc.squeeze, wide = 1.04 - 0.22 * q, long = 0.86 + 0.16 * q, seed = life.seed % 100, lag = clamp(npc.bend, -1, 1);
-    const trail = (x, y, length, sway, phase, n) => Array.from({ length: n + 1 }, (_, k) => {
-      const u = k / n;
-      return [x - length * u, y * (1 - 0.4 * u * (0.4 + q)) + sin(t * 1.9 - u * 5 + phase) * sway * u + lag * length * 0.75 * u * u];
-    });
-    ctx.lineCap = ctx.lineJoin = 'round';
-    drawGlow(0, 0, R * 2, tint.light.join(', '), 0.2 + 0.08 * sin(t * 0.9 + seed));
-    for (let i = 0; i < 15; i++) { // Fine threads along its edge
-      const y = (i / 14 * 2 - 1) * R * 0.92 * wide, points = trail(-R * 0.2, y, R * (1.5 + 0.55 * sin(i * 3.7 + seed) ** 2), R * 0.13, i * 0.9, 12);
-      const [x0, y0] = points[0], [x1, y1] = points[12], fade = ctx.createLinearGradient(x0, y0, x1, y1);
-      fade.addColorStop(0, rgba(tint.light, 0.62));
-      fade.addColorStop(1, rgba(tint.light, 0));
-      line(points, 1.5, fade);
-    }
-    for (let i = 0; i < 4; i++) { // Four frilled arms from its middle
-      const y = (i - 1.5) * R * 0.2, points = trail(R * 0.05, y, R * 1.3, R * 0.16, i * 1.7 + seed, 14), [x1, y1] = points[14], fade = ctx.createLinearGradient(0, y, x1, y1);
-      fade.addColorStop(0, 'rgba(255, 190, 236, 0.75)');
-      fade.addColorStop(1, 'rgba(214, 170, 255, 0)');
-      line(points, R * 0.13, fade);
-      line(points.map(([x, py], k) => [x, py + (k % 2 ? 1 : -1) * R * 0.055]), 1.2, fade);
-    }
-    // The bell itself, open at the back, with a scalloped edge
-    const edge = [];
-    for (let i = 0; i <= 26; i++) { const a = -PI * 0.56 + i / 26 * PI * 1.12; edge.push(cos(a) * long + 0.02, sin(a) * 0.98 * wide); }
-    for (let i = 1; i < 18; i++) { const u = 1 - i / 18 * 2; edge.push(-0.15 - 0.1 * (1 - u * u) + (i % 2 ? -0.07 : 0.03) * (1 + 0.4 * sin(t * 2.4 + i)), u * 0.92 * wide); }
-    const path = skinOf(edge, R);
-    jelly(path, R, tint, { cx: R * 0.25, clear: 0.34 });
-    ctx.lineWidth = 1;
-    for (let i = 0; i < 13; i++) { // Canals from its middle to the edge
-      const a = -PI * 0.55 + i / 12 * PI * 1.1, x = R * 0.3;
-      line([[x + cos(a) * R * 0.14, sin(a) * R * 0.14], [x * 0.6 + cos(a) * R * long * 0.6, sin(a) * R * 0.62 * wide], [cos(a) * R * long, sin(a) * R * wide]], 1.1, rgba(tint.light, 0.3));
-    }
-    const glow = 0.75 + 0.25 * sin(t * 1.3 + seed);
-    for (let i = 0; i < 4; i++) { // Four horseshoes of light
-      const a = i / 4 * TAU + PI / 4, x = R * 0.3 + cos(a) * R * 0.23, y = sin(a) * R * 0.23 * wide;
-      drawGlow(x, y, R * 0.3, tint.core.join(', '), 0.5 * glow);
-      ctx.beginPath(); ctx.arc(x, y, R * 0.13, a - 2.1, a + 2.1);
-      ctx.lineWidth = R * 0.055; ctx.strokeStyle = `rgba(255, 196, 238, ${0.9 * glow})`; ctx.stroke();
-    }
-    stamp(sheen(), R * 0.22, 0, R * 1.6, -npc.angle, 0.75, R * 1.75 * wide);
-    ctx.restore();
-    rim(path, R, tint, { alpha: 0.9 });
-    shine(() => { // Lights that run along the edge
-      for (let i = 0; i < 9; i++) {
-        const u = i / 8 * 2 - 1, on = 0.5 + 0.5 * sin(t * 3.2 - i * 0.8 + seed);
-        drawGlow(-R * (0.17 + 0.1 * (1 - u * u)), u * R * 0.9 * wide, R * 0.13, '196, 226, 255', 0.25 + 0.75 * on ** 3);
-      }
-    });
-  }
-
   // Slim and quick, with a stripe that shows from afar what it does for a living
   function cleaner(npc, R, t, life) {
     const tint = TINTS.cleaner;
@@ -547,11 +494,12 @@ const Wildlife = (() => {
     for (const side of [-1, 1]) line([[R * 0.3, side * R * 0.5], [-R * 0.1, side * R * (1.05 + 0.2 * sin(t * 24 + side + life.seed))]], 1, rgba(tint.light, 0.75));
   }
 
-  const LOOKS = { hunter, amoeba, amoebaHalf: amoeba, amoebaQuarter: amoeba, harpooner, snare, burster, grazer, glimmer, bell, cleaner };
-  const TURNS = ['hunter', 'harpooner', 'grazer', 'bell']; // Drawn facing right, then turned
+  const LOOKS = { hunter, amoeba, amoebaHalf: amoeba, amoebaQuarter: amoeba, harpooner, snare, burster, grazer, glimmer, cleaner };
+  const TURNS = ['hunter', 'harpooner', 'grazer']; // Drawn facing right, then turned
   function draw(npc, x, y) {
     if (!isInView(x, y, npc.radius * 3 + 90)) return;
     if (npc.bend === undefined) face(npc, Date.now() / 1000); // It has only just come
+    if (npc.variant === 'bell') return Jellyfish.draw(npc, x, y);
     const t = performance.now() / 1000, pose = npc.pose || Combat.CALM, R = npc.radius, life = lifeOf(npc, x, y), tint = TINTS[npc.variant];
     if (npc.tail && hasTail(npc)) drawTaperedTail(npc.tail, { x, y }, R * 1.05, npc.color, 0.9);
     ctx.save();
@@ -569,6 +517,7 @@ const Wildlife = (() => {
   // ---------- Over all creatures ----------
   function drawOver() {
     const now = Date.now(), t = performance.now() / 1000;
+    Jellyfish.drawRemains();
     for (const npc of Object.values(npcs)) {
       if (npc.variant === 'snare' && npc.closed > 0.3 && npc.arms) {
         const { x, y } = spot(npc);

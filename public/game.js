@@ -496,6 +496,7 @@ socket.on('npcDamaged', (data) => {
 socket.on('npcDied', (data) => {
   claimSpoils(data.id, data.x, data.y);
   const npc = npcs[data.id];
+  if (npc?.variant === 'bell') Jellyfish.release(npc);
   if (!npc?.isIdlePlayer && !data.splits) Dust.die(data.x, data.y, data.radius, npc, false, true); // A sleeper only goes because its owner is back
 
   // Remove the NPC from local state
