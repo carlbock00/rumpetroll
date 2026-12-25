@@ -58,7 +58,8 @@ function planJoin(a, sideA, b, sideB, range = JOIN_RANGE) {
     const other = inSlot(slotNeighbour(body, side));
     return other && (sideTaken(tad, side) || sideTaken(other, quarters(side + body.turn + 2 - (slotOf(other).turn || 0))));
   });
-  const why = !canJoin(a) || !canJoin(b) ? 'Research Endosymbiosis to join tadpoles and bacteria'
+  const why = !canStay(a) || !canStay(b) ? ([a, b].some(t => t.isHibernating) ? 'One of them is asleep' : 'Not right now')
+    : !canJoin(a) || !canJoin(b) ? 'Research Endosymbiosis to join tadpoles and bacteria'
     : places.some(p => inSlot(p.body)) ? 'Taken'
       : places.some(isBlocked) ? 'A stinger or tail is in the way'
         : Math.hypot(a.x - b.x, a.y - b.y) > range ? 'Too far apart'
@@ -85,9 +86,14 @@ function joinAt(a, sideA, b, sideB) {
 // ---------- Swimming up to each other ----------
 // Nothing jumps into its slot. The nimbler of the two is the guest: with all that's joined to it,
 // it swims round to the chosen edge of the host. They turn those edges together and join as they touch
-let dockings = [];            // { guest, side, host, hostSide } and what updateDockings adds
+// What the player tells the other one to do comes first, and joining goes on during that, or after it. Only
+// if the one that was clicked first is sent elsewhere, joining is off
+let dockings = [];            // { guest, side, host, hostSide, asked: the one clicked first } and what updateDockings adds
 const GATE = 30;              // The guest lines up this far out, then slides in
-const DOCK_PATIENCE = 1200;   // It gives up after so many steps without getting closer: 20 s for a plain cell
+const DOCK_STUCK = 75;        // Steps without getting closer: then it glides straight to its slot
+const DOCK_PATIENCE = 700;    // And after so many it gives up: 12 s for a plain cell
+const DOCK_JOURNEY = 2700;    // So long they may take to find each other round the rocks: 45 s
+const TIGHT = BODY_CELL - 3;  // A slot this close to rock has no room for a cell
 
 // How fast a creature swims, as a share of a tadpole's speed
 function paceOf(tad) {
@@ -119,7 +125,7 @@ function swimToJoin(a, sideA, b, sideB) {
   // A new choice replaces an older one for the same two, or for the same edge
   const uses = (d, tad, side) => (d.guest === tad && d.side === side) || (d.host === tad && d.hostSide === side);
   dockings = dockings.filter(d => !uses(d, a, sideA) && !uses(d, b, sideB) && ![[a, b], [b, a]].some(([p, q]) => d.guest === p && d.host === q));
-  dockings.push(castRoles({ guest: a, side: sideA, host: b, hostSide: sideB, held: new Map(), facing: null, best: Infinity }));
+  dockings.push(castRoles({ asked: a, guest: a, side: sideA, host: b, hostSide: sideB, held: new Map(), facing: null, best: Infinity }));
   for (const t of [...matesOf(a), ...matesOf(b)]) Object.assign(t, { moveTarget: null, attackTarget: null, reachedTarget: null });
   moveTarget = attackTarget = null;
   return '';
@@ -131,40 +137,49 @@ function dockDuty(tad) {
   if (!dock) return null;
   const isGuest = anchorOf(dock.guest) === tad;
   dock[isGuest ? 'guestFree' : 'hostFree'] = true;
-  return { move: (isGuest ? dock.goal : dock.meet) || null };
+  return isGuest && dock.isGliding ? { rest: true } : { move: (isGuest ? dock.goal : dock.meet) || null };
 }
 
 // Own creatures bump into each other, unless they are one body or sliding together to become one
-const slidesPast = (a, b) => sameBody(a, b) || isLeaving(a, b) || isLeaving(b, a) || dockings.some(d => d.lined &&
+const slidesPast = (a, b) => sameBody(a, b) || isLeaving(a, b) || isLeaving(b, a) || dockings.some(d => (d.lined || d.isGliding) &&
   [[d.guest, d.host], [d.host, d.guest]].some(([p, q]) => anchorOf(p) === anchorOf(a) && anchorOf(q) === anchorOf(b)));
 
-// From where a guest can slide into its slots: the free side closest to where it comes from, or right
-// over the others if there is none. And how far out it has room to turn. As seen by the host
-function slideInto(places, staying, girth, bearing) {
+// From where a guest can slide into its slots: the free side closest to where it comes from, best one in open
+// water, or right over the others if there is none. And how far out it has room to turn. As seen by the host.
+// isWater(angle, gap): is there room for it?
+function slideInto(places, staying, girth, bearing, isWater) {
   const isFree = ([dc, dr]) => !places.some(({ body }) => staying.some(t => {
     const { col, row } = slotOf(t), steps = Structures.stepsApart({ col, row }, body);
     return col - body.col === dc * steps && row - body.row === dr * steps;
   }));
-  const angle = Structures.SIDES.map((step, n) => ({ at: n * QUARTER, free: isFree(step) })).filter(s => s.free)
-    .sort((a, b) => Math.abs(wrapAngle(a.at - bearing)) - Math.abs(wrapAngle(b.at - bearing)))[0]?.at ?? bearing;
   const middle = middleOf(places), spots = staying.map(t => ({ ...slotPlace(slotOf(t)), room: girth + t.radius + 4 }));
-  let gap = GATE;
-  while (gap < 500 && spots.some(p => Math.hypot(middle.x + Math.cos(angle) * gap - p.x, middle.y + Math.sin(angle) * gap - p.y) < p.room)) gap += 10;
-  return { angle, gap };
+  const gapAt = (angle) => {
+    let gap = GATE;
+    while (gap < 500 && spots.some(p => Math.hypot(middle.x + Math.cos(angle) * gap - p.x, middle.y + Math.sin(angle) * gap - p.y) < p.room)) gap += 10;
+    return { angle, gap, isWater: isWater(angle, gap) };
+  };
+  const sides = Structures.SIDES.map((step, n) => ({ at: n * QUARTER, free: isFree(step) })).filter(s => s.free).map(s => gapAt(s.at));
+  return sides.sort((a, b) => b.isWater - a.isWater || Math.abs(wrapAngle(a.angle - bearing)) - Math.abs(wrapAngle(b.angle - bearing)))[0] || gapAt(bearing);
 }
 
-// The way to a spot past the cells of a body: straight if it can, or else around all of it
+// The way to a spot past the cells of a body: straight if it can, or else around all of it, on the side
+// without rock. left: how far it still is. null if there is rock on both
 function wayPast(from, to, middle, cells, girth) {
   const far = Math.hypot(to.x - from.x, to.y - from.y) || 1, ux = (to.x - from.x) / far, uy = (to.y - from.y) / far;
   const isClear = cells.every(t => {
     const along = Math.max(0, Math.min(far, (t.x - from.x) * ux + (t.y - from.y) * uy));
     return Math.hypot(from.x + ux * along - t.x, from.y + uy * along - t.y) > girth + t.radius;
   });
-  if (isClear) return to;
-  const bearing = (p) => Math.atan2(p.y - middle.y, p.x - middle.x), turn = wrapAngle(bearing(to) - bearing(from));
+  if (isClear) return { x: to.x, y: to.y, left: far };
+  const bearing = (p) => Math.atan2(p.y - middle.y, p.x - middle.x), start = bearing(from), turn = wrapAngle(bearing(to) - start);
   const room = girth + Math.max(...cells.map(t => Math.hypot(t.x - middle.x, t.y - middle.y) + t.radius)) + 10;
-  const next = bearing(from) + Math.sign(turn) * Math.min(Math.abs(turn), 0.5);
-  return { x: middle.x + Math.cos(next) * room, y: middle.y + Math.sin(next) * room };
+  const at = (angle) => ({ x: middle.x + Math.cos(angle) * room, y: middle.y + Math.sin(angle) * room });
+  const isWater = (all) => { // All along the arc
+    for (let a = 0.35; a < Math.abs(all); a += 0.35) { const p = at(start + Math.sign(all) * a); if (Terrain.distanceAt(p.x, p.y) < Math.min(girth, 55) * 0.8) return false; }
+    return true;
+  };
+  const way = [turn, turn - Math.sign(turn || 1) * Math.PI * 2].find(isWater);
+  return way === undefined ? null : { ...at(start + Math.sign(way) * Math.min(Math.abs(way), 0.5)), left: Math.abs(way) * room };
 }
 
 // Turns a single creature a bit, instead of letting it face the way it drifts
@@ -186,68 +201,129 @@ function updateDockings() {
     if (!myTadpoles.includes(guest) || !myTadpoles.includes(host) || sameBody(guest, host)) return end();
     const { places, why } = dock.plan = planJoin(guest, side, host, hostSide, JOIN_RANGE * 2);
     if (why) return end(why);
-    const lead = anchorOf(guest), waiter = anchorOf(host), isNext = dockOf(lead) === dock, { guestFree, hostFree } = dock;
+    const lead = anchorOf(guest), waiter = anchorOf(host), { guestFree, hostFree } = dock;
+    if (hasOrders(dock.asked === guest ? lead : waiter) && !hasOrders(dock.asked === guest ? waiter : lead)) return end('Joining is off');
     dock.guestFree = dock.hostFree = false;
-    if (isNext && !guestFree) return end(); // The player sent it elsewhere
-
-    // The berth is where the middle of the guest's body comes to lie
     for (const [tad, angle] of held) tad.angle = angle;
     held.clear();
-    const heading = headingOf(host), girth = girthOf(guest), from = centreOf(guest), staying = matesOf(host);
-    const toHost = placeIn({ body: slotOf(host) }, middleOf(places), heading);
-    const berth = { x: host.x - toHost.x, y: host.y - toHost.y };
+    dock.facing = null;
+
+    // The berth is where the middle of the guest's body comes to lie
+    const heading = headingOf(host), girth = girthOf(guest), from = centreOf(guest), at = centreOf(host), staying = matesOf(host), inHost = middleOf(staying.map(t => ({ body: slotOf(t) })));
+    const out = placeAt(middleOf(places), inHost, heading), berth = { x: at.x + out.x, y: at.y + out.y };
     const away = { x: from.x - berth.x, y: from.y - berth.y }, dist = dock.dist = Math.hypot(away.x, away.y);
 
-    // A single cell comes to meet the guest, then turns the edge towards it. A body stays as it is
-    const bearing = (p) => Math.atan2(p.y - host.y, p.x - host.x), helps = hostFree && !host.body;
-    const hold = Math.max(Math.hypot(toHost.x, toHost.y) + GATE, girth + host.radius + 10), apart = Math.hypot(from.x - host.x, from.y - host.y);
-    dock.meet = helps && !host.isFarming && apart > hold + 50 ? from : null;
+    // A single cell comes to meet the guest, then turns the edge towards it. A body stays as it is, and so
+    // does a tail that is on its way
+    const bearing = (p) => Math.atan2(p.y - at.y, p.x - at.x), helps = !host.body && (hostFree || !host.hasCellTail);
+    const hold = Math.max(Math.hypot(out.x, out.y) + GATE, girth + host.radius + 10), apart = Math.hypot(from.x - at.x, from.y - at.y);
+    const swing = helps ? wrapAngle(bearing(from) - Math.atan2(out.y, out.x)) : 0; // What it still has to turn
+    // With rock between them they swim towards each other. Is there rock where the guest is to lie? Then they
+    // first get away from it, if they can
+    const isApart = !Terrain.freeLine(from.x, from.y, at.x, at.y, 20) && apart > hold + 20;
+    const spots = places.map(({ body }) => placeAt(slotPlace(body), inHost, heading + swing)).map(p => ({ x: at.x + p.x, y: at.y + p.y })).map(p => ({ ...p, room: Terrain.distanceAt(p.x, p.y) }));
+    const tightest = spots.reduce((a, b) => (b.room < a.room ? b : a)), isTight = tightest.room < TIGHT + (dock.isTight ? 10 : 0);
+    dock.isTight = isTight;
+    dock.turnTo = isTight && !isApart && host.body && hostFree ? roomyHeading(at, [...staying.map(slotOf), ...places.map(p => p.body)].map(slot => placeAt(slotPlace(slot), inHost, 0)), heading) : null;
+    if (!isTight || isApart || dock.turnTo !== null) dock.refuge = null;
+    else if (!dock.refuge || Math.hypot(dock.refuge.x - at.x, dock.refuge.y - at.y) < 12) dock.refuge = roomNear(at, girthOf(host) + Structures.SLOT + 12);
+    dock.meet = !hostFree || host.isFarming ? null : isApart || (helps && !isTight && apart > hold + 50) ? from : dock.refuge;
     if (hostFree && !dock.meet) { waiter.vx *= 0.92; waiter.vy *= 0.92; }
-    const swing = helps ? wrapAngle(bearing(from) - bearing(berth)) : 0; // What it still has to turn
-    if (helps && !dock.meet) turnInPlace(host, dock, swing);
+    if (helps && !(dock.meet && !isTight)) turnInPlace(host, dock, swing);
 
-    dock.facing = null;
-    if (!isNext || lead.strikeTarget) { // Joining someone else first, or in a fight
-      Object.assign(dock, { goal: null, lined: false, best: Infinity });
+    // Told to do something else first, in a fight, or joining someone else before this
+    if (!guestFree || dockOf(lead) !== dock || lead.strikeTarget) {
+      Object.assign(dock, { goal: null, lined: false, isGliding: false, best: Infinity, stalled: 0 });
       continue;
     }
 
     // It lines up in front of the berth, and slides in once both lie right
     const off = wrapAngle(heading + swing + places.find(p => p.tad === guest).body.turn * QUARTER - (guest.angle || 0));
-    let gate, isInLine;
-    if (helps) {
-      gate = { x: host.x + Math.cos(bearing(from)) * hold, y: host.y + Math.sin(bearing(from)) * hold };
-      isInLine = Math.abs(swing) < 0.2 && apart < hold + 15;
+    const isGoing = !hostFree && Math.hypot(waiter.vx, waiter.vy) > 0.3; // The player moves the host
+    let gate, isInLine = false, way;
+    if (isApart) way = gate = { ...at, left: apart };
+    else if (helps || isGoing) { // Straight to the side of it that is closest
+      const far = helps ? hold : girth + girthOf(host) + 12;
+      gate = { x: at.x + Math.cos(bearing(from)) * far, y: at.y + Math.sin(bearing(from)) * far };
+      isInLine = helps && Math.abs(swing) < 0.2 && apart < hold + 15;
+      way = { ...gate, left: Math.max(0, apart - far) + Math.abs(swing) * 40 };
     } else {
-      const slide = slideInto(places, staying, girth, Math.atan2(away.y, away.x) - heading), ux = Math.cos(heading + slide.angle), uy = Math.sin(heading + slide.angle);
+      const isWater = (angle, gap) => { const x = berth.x + Math.cos(heading + angle) * gap, y = berth.y + Math.sin(heading + angle) * gap; return Terrain.distanceAt(x, y) > Math.min(girth, 60) * 0.85 && Terrain.freeLine(berth.x, berth.y, x, y, 20); };
+      const slide = slideInto(places, staying, girth, Math.atan2(away.y, away.x) - heading, isWater), ux = Math.cos(heading + slide.angle), uy = Math.sin(heading + slide.angle);
       gate = { x: berth.x + ux * slide.gap, y: berth.y + uy * slide.gap };
       const along = away.x * ux + away.y * uy;
       isInLine = along > -10 && along < slide.gap + 15 && Math.abs(away.x * uy - away.y * ux) < (dock.lined ? 25 : 10);
+      way = slide.isWater ? wayPast(from, gate, at, staying, girth) : null;
+      if (way) way.left += slide.gap;
     }
     dock.lined = isInLine && Math.abs(off) < (dock.lined ? 0.6 : 0.3);
-    dock.goal = dock.lined ? berth : helps ? gate : wayPast(from, gate, centreOf(host), staying, girth);
 
-    if (dock.lined || Math.hypot(gate.x - from.x, gate.y - from.y) < 60) {
+    // How long it hasn't come any closer. What stands or swims in the way of the last bit doesn't matter then
+    const togo = (dock.lined ? dist : way ? way.left + GATE : apart) + Math.abs(off) * 30, slowness = Math.max(1, 0.4 / Math.max(paceOf(guest), dock.meet ? paceOf(host) : 0));
+    dock.travels = isApart ? (dock.travels || 0) + 1 : 0;
+    if (dock.travels > DOCK_JOURNEY * slowness) return end("Can't get there");
+    if (isApart) Object.assign(dock, { best: Infinity, stalled: 0 });
+    else if (togo < dock.best - 2) Object.assign(dock, { best: togo, stalled: 0 });
+    else if (isGoing) Object.assign(dock, { best: togo, stalled: (dock.stalled || 0) + 1 });
+    else if (++dock.stalled > DOCK_PATIENCE * slowness) return end(isTight ? 'Rock is in the way' : "Can't get there");
+    const isNear = !isApart && apart < girth + girthOf(host) + 90 && !isTight && Terrain.freeLine(from.x, from.y, berth.x, berth.y, 9);
+    dock.isGliding = isNear && (dock.isGliding || !way || (!dock.lined && dock.stalled > (isGoing ? 20 : DOCK_STUCK)) || (dock.lined && dock.stalled > DOCK_STUCK * 2));
+
+    if (dock.isGliding || dock.lined || Math.hypot(gate.x - from.x, gate.y - from.y) < 60) {
       if (guest.body) dock.facing = headingOf(lead) + off;
       else turnInPlace(guest, dock, off);
-      // Skins this close pull at each other
-      const dx = dock.goal.x - from.x, dy = dock.goal.y - from.y, left = Math.hypot(dx, dy) || 1;
-      const pull = Math.min(left * 0.05, 0.15 + 0.6 * Math.min(1, paceOf(guest))) / left;
-      for (const [x, y] of [['x', 'y'], ['renderX', 'renderY']]) { lead[x] += dx * pull; lead[y] += dy * pull; }
+    }
+    const pace = Math.min(1, paceOf(guest)), shift = (x, y) => { for (const [i, j] of [['x', 'y'], ['renderX', 'renderY']]) { lead[i] += x; lead[j] += y; } };
+    if (dock.isGliding) {
+      // As if the host stood still, wherever it goes: only the way that is left gets shorter. Not all of it until it has turned
+      const was = dock.away || away, far = Math.hypot(was.x, was.y) || 1, least = Math.abs(off) + Math.abs(swing) > 0.5 ? GATE : 0;
+      const now = Math.max(Math.min(far, least), far - Math.min(0.5 + 0.9 * pace, 0.15 + far * 0.06)) / far, dx = berth.x + was.x * now - from.x, dy = berth.y + was.y * now - from.y, step = Math.hypot(dx, dy), most = Math.min(1, 6 / (step || 1));
+      shift(dx * most, dy * most);
+      dock.away = { x: from.x + dx * most - berth.x, y: from.y + dy * most - berth.y };
+      Object.assign(lead, { vx: waiter.vx, vy: waiter.vy });
+      dock.goal = null;
+    } else {
+      dock.away = null;
+      dock.goal = dock.lined ? berth : way || gate;
+      if (dock.lined || Math.hypot(gate.x - from.x, gate.y - from.y) < 60) {
+        // Skins this close pull at each other
+        const dx = dock.goal.x - from.x, dy = dock.goal.y - from.y, left = Math.hypot(dx, dy) || 1, pull = Math.min(left * 0.05, 0.15 + 0.6 * pace) / left;
+        shift(dx * pull, dy * pull);
+      }
     }
     // They hold their breath, so nothing jerks when they become one shape
-    if (dock.lined) for (const t of [guest, host]) t.calm = Math.min(1, (t.calm || 0) + 0.06);
+    if (dock.lined || dock.isGliding) for (const t of [guest, host]) t.calm = Math.min(1, (t.calm || 0) + 0.06);
 
-    if (dock.lined && dist < 2.5 && Math.abs(off) + Math.abs(swing) < 0.06) {
+    if ((dock.lined || dock.isGliding) && dist < 2.5 && Math.abs(off) + Math.abs(swing) < 0.06) {
       end(joinAt(guest, side, host, hostSide));
       dockings.forEach(castRoles);
       return;
     }
-    const togo = dist + Math.abs(off) * 30;
-    const isMoving = !hostFree && Math.hypot(waiter.vx, waiter.vy) > 0.3; // The player moves the host: it follows
-    if (togo < dock.best - 3 || isMoving) Object.assign(dock, { best: togo, stalled: 0 });
-    else if (++dock.stalled > DOCK_PATIENCE * Math.max(1, 0.4 / paceOf(guest))) return end("Can't get there");
   }
+}
+// A place in the slots of a body, seen from its middle, once turned
+function placeAt(p, middle, heading) {
+  const dx = p.x - middle.x, dy = p.y - middle.y;
+  return { x: dx * Math.cos(heading) - dy * Math.sin(heading), y: dx * Math.sin(heading) + dy * Math.cos(heading) };
+}
+// A place close by with that much water around it, or as much as there is, and that it can swim to in a
+// straight line. null if it is no better anywhere
+function roomNear({ x, y }, need) {
+  const roomAt = (p) => Math.min(need, Terrain.distanceAt(p.x, p.y));
+  let best = null, most = roomAt({ x, y }) + 6;
+  for (let far = 30; far <= 330; far += 30) for (let i = 0; i < 16; i++) {
+    const a = i / 8 * Math.PI, p = { x: x + Math.cos(a) * far, y: y + Math.sin(a) * far }, room = roomAt(p) - far * 0.05;
+    if (room > most && Terrain.freeLine(x, y, p.x, p.y, 20)) [best, most] = [p, room];
+  }
+  return best;
+}
+// How a body has to lie for all of these places to have room, seen from its middle: the least it has to turn. null if there is no way
+function roomyHeading(at, places, heading) {
+  for (let i = 1; i <= 8; i++) for (const way of [i, -i]) {
+    const turned = heading + way * Math.PI / 8;
+    if (places.every(p => { const q = placeAt(p, { x: 0, y: 0 }, turned); return Terrain.distanceAt(at.x + q.x, at.y + q.y) > TIGHT + 10; })) return turned;
+  }
+  return null;
 }
 
 let joining = null; // While joining: { cell, side } once the first edge is picked
@@ -539,13 +615,13 @@ function updateBodies() {
     }
     // Face the way it has to lie to be joined, or the enemy when close, or where it swims
     const centre = centreOf(anchor), foe = anchor.strikeTarget, dock = dockOf(anchor);
-    const isDocking = !!dock && dock.facing !== null && anchorOf(dock.guest) === anchor;
-    const facing = isDocking ? dock.facing : foe && Math.hypot(foe.x - centre.x, foe.y - centre.y) < 380 ? Math.atan2(foe.y - centre.y, foe.x - centre.x) - strike
-      : Math.hypot(anchor.vx, anchor.vy) > 0.15 && !Away.isIdle(anchor) && !anchor.sidles ? Math.atan2(anchor.vy, anchor.vx) - forward : null;
+    const turnTo = (dock && (anchorOf(dock.guest) === anchor ? dock.facing : dock.turnTo)) ?? null, isDocking = turnTo !== null;
+    const facing = isDocking ? turnTo : foe && Math.hypot(foe.x - centre.x, foe.y - centre.y) < 380 ? Math.atan2(foe.y - centre.y, foe.x - centre.x) - strike
+      : Math.hypot(anchor.vx, anchor.vy) > 0.15 && !mates.some(Away.isIdle) && !anchor.sidles ? Math.atan2(anchor.vy, anchor.vx) - forward : null;
     let heading = headingOf(anchor);
     if (facing !== null) {
       const turn = ((facing - heading + Math.PI * 3) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-      const most = isDocking ? 2.5 / girthOf(anchor) : Infinity; // Slow enough for its outer cells
+      const most = (isDocking ? 2.5 : 8) / girthOf(anchor); // Slow enough for its outer cells, in pixels per step
       heading += Math.max(-most, Math.min(most, turn * 0.07));
     }
     keepOutOfRock(mates, anchor, middle, heading, centre);
