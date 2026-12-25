@@ -54,15 +54,17 @@ test('a new stinger or tail points out of the body, and best the way the others 
   assert.equal(wayOut(pair[1], pair), 0, 'both push the same way');
   const cross = [cell('m', 0, 0, 1, STING), ...SIDES.map(([col, row], i) => cell(`n${i}`, col, row, 0))];
   assert.equal(wayOut(cross[0], cross), null, 'no side is free');
+  let seed = 11;
+  const dice = () => (seed = (seed * 48271) % 2147483647) / 2147483647, pick = (list) => list[Math.floor(dice() * list.length)];
   for (let n = 0; n < 200; n++) { // Any body: whoever can turn it out does, and is then clear of everybody
     const cells = [cell('x', 0, 0, 0)];
     while (cells.length < 9) {
-      const by = cells[(n * 7 + cells.length * 5) % cells.length].body, [dc, dr] = SIDES[(n + cells.length * 3) % 4], col = by.col + dc, spot = [col, by.row + dr];
-      if (cells.some(c => c.body.col === spot[0] && c.body.row === spot[1])) { n += 0.25; continue; }
-      cells.push(cell(`y${cells.length}`, ...spot, (n + cells.length) % 4 | 0, [{}, TAIL, STING, { ...TAIL, ...STING }][(n * 3 + cells.length) % 4 | 0]));
+      const by = pick(cells).body, [dc, dr] = pick(SIDES), col = by.col + dc, row = by.row + dr;
+      if (cells.some(c => c.body.col === col && c.body.row === row)) continue;
+      cells.push(cell(`y${cells.length}`, col, row, pick([0, 1, 2, 3]), pick([{}, TAIL, STING, { ...TAIL, ...STING }])));
     }
     for (const c of cells) {
-      const turn = wayOut(c, cells), blocked = (t) => keepsFree(c).some(side => { const [dc, dr] = SIDES[(side + t) % 4]; return stepsApart({ col: c.body.col + dc, row: c.body.row + dr }, c.body) === 1 && cells.some(o => o.body.col === c.body.col + dc && o.body.row === c.body.row + dr); });
+      const turn = wayOut(c, cells), blocked = (t) => keepsFree(c).some(side => { const [dc, dr] = SIDES[(side + t) % 4]; return cells.some(o => o.body.col === c.body.col + dc && o.body.row === c.body.row + dr); });
       assert.equal(turn === null, [0, 1, 2, 3].every(blocked));
       if (turn !== null) assert.ok(!blocked(turn));
     }
