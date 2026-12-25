@@ -16,7 +16,7 @@ const Growth = (() => {
   // Levels. as: what it would be by then, for those that only come with something it doesn't have yet
   function levels(tad, track, as) {
     const level = as ? -1 : tad[track.field] || 0;
-    return track.costs.map((cost, i) => ({
+    return track.costs.slice(0, as ? undefined : levelsOpen(tad, track)).map((cost, i) => ({
       mark: ROMAN[i], name: `${track.name} ${ROMAN[i]}`, effect: trackGain(as || tad, track, i), cost,
       state: i < level ? 'owned' : i === level ? 'next' : 'later', buy: () => buyCreatureLevel(tad, track)
     }));
@@ -41,10 +41,13 @@ const Growth = (() => {
 
   function treeOf(tad) {
     const of = (...ids) => CREATURE_ABILITIES[tad.type].filter(a => ids.includes(a.id));
-    if (tad.type === 'tadpole') return [
-      { name: 'Body', twigs: creatureTracks(tad).map(track => levelTwig(tad, track)) },
-      { name: 'Abilities', twigs: twigsOf(tad, CREATURE_ABILITIES.tadpole), research: 'adaptation' }
-    ];
+    if (tad.type === 'tadpole') { // Only what the colony knows already, and what this one has
+      const all = CREATURE_ABILITIES.tadpole, known = all.filter(a => ownsAbility(tad, a.id) || hasTech(techFor(a)));
+      return [
+        { name: 'Body', twigs: creatureTracks(tad).map(track => levelTwig(tad, track)) },
+        known.length ? { name: 'Abilities', twigs: twigsOf(tad, known), more: known.length < all.length } : { name: 'Abilities', twigs: twigsOf(tad, of('jet')), research: 'adaptation' }
+      ];
+    }
     if (tad.type === 'bacteria') return [
       { name: 'Body', twigs: creatureTracks(tad).map(track => levelTwig(tad, track)) },
       { name: 'Farming', twigs: twigsOf(tad, of('chloro', 'thylakoid', 'nitro')), research: 'adaptation' },

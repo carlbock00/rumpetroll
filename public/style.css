@@ -1824,6 +1824,8 @@ body:not(.may-cheat) .only-cheats { display: none; }
     linear-gradient(var(--line) 0 0) 0 23px / 100% 2px no-repeat,
     linear-gradient(var(--shaft), transparent 75%) 0 25px no-repeat;
 }
+.tree-era small { float: right; padding-top: 2px; font-size: 11px; font-weight: 400; opacity: 0.75; }
+.tree-era.far small { display: none; }
 .tree-era.reached { --line: #c9a040; --shaft: rgba(222, 180, 76, 0.08); color: #ffe3a1; }
 
 #treeLines {

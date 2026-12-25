@@ -20,14 +20,14 @@ const COLONY_TREE = {
   spores: { at: [0, 4], needs: 'broodCare', icon: '🌱', name: 'Spores', hint: 'Even the end carries a seed', effect: 'Your last creature survives a fatal blow, every 3 min', ranks: 1, gene: 'spores' },
   gestation: { at: [1, 4], needs: 'broodCare', icon: '⏳', name: 'Fast Gestation', hint: 'The dream grows shorter', effect: 'Hibernate in half the time', dna: 4 },
   // Joining and sharing
-  adhesion: { at: [1, 1], needs: 'nucleus', icon: '🧲', name: 'Cell Adhesion', hint: 'Some touches never let go', effect: 'Cells can join edge to edge into one body', dna: 1 },
+  adhesion: { at: [1, 1], needs: 'nucleus', icon: '🧲', name: 'Cell Adhesion', hint: 'Some touches never let go', effect: 'Cells can join bodies. Tadpoles can grow grabbing arms', dna: 1 },
   endosymbiosis: { at: [1, 2], needs: 'adhesion', icon: '🦠', name: 'Endosymbiosis', hint: 'Strangers move in and become family', effect: 'Tadpoles and bacteria can join bodies too', dna: 2 },
-  nanotubes: { at: [2, 1], needs: 'nucleus', icon: '🪢', name: 'Nanotubes', hint: 'Give without letting go', effect: 'Tubes bring plankton from bacteria to Powerhouses and Vacuoles', dna: 2 },
+  nanotubes: { at: [2, 1], needs: 'nucleus', icon: '🪢', name: 'Nanotubes', hint: 'Give without letting go', effect: 'Tubes that bring plankton from one creature to another', dna: 2 },
   sharedStores: { at: [2, 3], needs: 'endosymbiosis', icon: '🤲', name: 'Shared Stores', hint: 'One mouth, many bellies', effect: 'Plankton you can\'t hold goes to your hungriest creature', dna: 2 },
   schooling: { at: [2, 4], needs: 'sharedStores', icon: '🐟', name: 'Schooling', hint: 'Wounds close faster in good company', effect: '+50% healing near another of yours', ranks: 3, gene: 'school' },
   // Jobs for cells
   differentiation: { at: [4, 1], needs: 'nucleus', icon: '🎭', name: 'Differentiation', hint: 'Be one thing, and be it forever', effect: 'Cells can take on a job: Swimmer, Stinger or Protector', dna: 1 },
-  spines: { at: [2, 2], needs: 'differentiation', icon: '🌵', name: 'Spines', hint: 'Even stillness has teeth', effect: 'Job: wall that hurts', dna: 2 },
+  spines: { at: [2, 2], needs: 'differentiation', icon: '🌵', name: 'Spines', hint: 'Even stillness has teeth', effect: 'Job: wall that hurts. Tadpoles can grow nematocysts', dna: 2 },
   turgor: { at: [3, 2], needs: 'differentiation', icon: '🎈', name: 'Turgor', hint: 'What fills you holds you up', effect: 'Jobs: vacuole for storage, and cell wall', dna: 2 },
   powerhouse: { at: [4, 2], needs: 'differentiation', icon: '⚡', name: 'Powerhouse', hint: 'A fire that burns underwater', effect: 'Job: makes ATP out of 2 plankton. By hand it takes 10', dna: 2 },
   immunity: { at: [3, 3], needs: 'powerhouse', icon: '🛡️', name: 'Immunity', hint: 'Know what is yours. Fight the rest', effect: 'Tadpoles can become guards of a Protector', dna: 3 },
@@ -36,9 +36,9 @@ const COLONY_TREE = {
   packHunting: { at: [4, 4], needs: 'toxinGland', icon: '🐺', name: 'Pack Hunting', hint: 'The second bite goes deeper', effect: '+25% damage on an enemy another of yours just hit', dna: 3 },
   // Living off the ocean
   endocytosis: { at: [6, 0], icon: '🫧', name: 'Endocytosis', hint: 'What you embrace becomes yours', effect: 'Pick up items, not just plankton', dna: 1 },
-  adaptation: { at: [6, 1], needs: 'endocytosis', icon: '✨', name: 'Adaptation', hint: 'Change, before the sea changes you', effect: 'Unlocks abilities: a dash, poison and more', dna: 1 },
+  adaptation: { at: [6, 1], needs: 'endocytosis', icon: '✨', name: 'Adaptation', hint: 'Change, before the sea changes you', effect: 'Opens abilities for all your creatures, such as a dash', dna: 1 },
   startle: { at: [5, 2], needs: 'adaptation', icon: '👁️', name: 'Startle Reflex', hint: 'Be gone before the bite arrives', effect: 'SPACE to dodge a strike, alone or in twos', dna: 2 },
-  chemotaxis: { at: [6, 2], needs: 'adaptation', icon: '👃', name: 'Chemotaxis', hint: 'Distant places have a taste', effect: 'Sense landmarks on the minimap before you explore', dna: 2 },
+  chemotaxis: { at: [6, 2], needs: 'adaptation', icon: '👃', name: 'Chemotaxis', hint: 'Distant places have a taste', effect: 'Landmarks show on the map. Tadpoles can grow receptors', dna: 2 },
   reefBuilders: { at: [6, 3], needs: 'chemotaxis', icon: '🪸', name: 'Reef Dwellers', hint: 'The coral mends what the sea breaks', effect: 'Reefs heal 2× more', ranks: 2, gene: 'reef' },
   currentRiders: { at: [5, 4], needs: 'reefBuilders', icon: '🌊', name: 'Current Riders', hint: 'Stop swimming. Start arriving.', effect: 'Currents carry you 35% faster', ranks: 2, gene: 'rider' },
   thermophily: { at: [6, 4], needs: 'reefBuilders', icon: '🌋', name: 'Thermophily', hint: 'What burns others keeps you warm', effect: 'Vent plumes don\'t burn your colony', dna: 3 }
@@ -51,13 +51,15 @@ const TREE_LANES = 7;
 // Bought by one creature with its own items, and kept for life (a tadpole keeps
 // its abilities when it becomes a cell).
 //   perk - ability checked with hasPerk(), flag - boolean creature field
+//   tech - what the colony has to research for it, unless it is Adaptation (see techFor). A tadpole starts with little to
+//   choose from, and every step in the colony tree adds something
 const CREATURE_ABILITIES = {
   tadpole: [
     { id: 'jet', perk: 'jet', icon: '💨', name: 'Jet Burst', effect: 'SPACE to dash', cost: { plankton: 5 } },
     { id: 'ram', perk: 'ram', needs: 'jet', icon: '💥', name: 'Ramming Head', effect: 'Dashing deals damage', cost: { plankton: 10, lime: 1 } },
-    { id: 'venom', perk: 'venom', icon: '💉', name: 'Nematocyst', effect: 'Hits poison for 4s', cost: { plankton: 10, sulfur: 1 } },
-    { id: 'grip', perk: 'grip', icon: '🐙', name: 'Grabbing Arms', effect: 'Your strikes hold an enemy fast for a moment', cost: { plankton: 10, tendril: 1 } },
-    { id: 'magnet', perk: 'magnet', icon: '🧲', name: 'Receptors', effect: 'Pulls in nearby plankton', cost: { plankton: 8, pyrite: 1 } },
+    { id: 'venom', perk: 'venom', tech: 'spines', icon: '💉', name: 'Nematocyst', effect: 'Hits poison for 4s', cost: { plankton: 10, sulfur: 1 } },
+    { id: 'grip', perk: 'grip', tech: 'adhesion', icon: '🐙', name: 'Grabbing Arms', effect: 'Your strikes hold an enemy fast for a moment', cost: { plankton: 10, tendril: 1 } },
+    { id: 'magnet', perk: 'magnet', tech: 'chemotaxis', icon: '🧲', name: 'Receptors', effect: 'Pulls in nearby plankton', cost: { plankton: 8, pyrite: 1 } },
     { id: 'guard', perk: 'guard', tech: 'immunity', icon: '🛡️', name: 'Guard', effect: 'Swims round a Protector and fights by itself, also while you are away. Takes 2 ATP an hour', cost: { plankton: 10, enzyme: 2, atp: 15 } }
   ],
   cell: [
@@ -166,6 +168,10 @@ function creatureTracks(tad) {
   if (tad.job) return [jobTrack(tad.job)];
   return [{ field: 'cellCapacityLevel', icon: '💧', name: 'Storage', costs: [{ plankton: 6 }, { plankton: 10 }, { plankton: 15 }] }, ...['motorTail', 'sword', 'protector'].filter(id => ownsAbility(tad, id)).map(fighterLevels)];
 }
+// How far a tadpole can get in health and damage: one level from the start, and one more with every era that the
+// colony tree has reached. Room there is always, or nobody could save up for becoming a cell
+const eraReached = () => Math.max(-1, ...colony.tech.map(id => COLONY_TREE[id]?.at[1] ?? -1));
+const levelsOpen = (tad, track) => (tad.type !== 'tadpole' || track.field === 'capacityLevel' ? track.costs.length : Math.min(track.costs.length, Math.max(tad[track.field] || 0, eraReached() + 2)));
 function fighterLevels(id) {
   return {
     motorTail: { of: 'Swimmer', field: 'cellSpeedLevel', icon: '🌊', name: 'Speed', costs: [{ plankton: 8 }, { plankton: 12 }, { plankton: 18, flavin: 1 }] },
@@ -198,7 +204,7 @@ function trackGain(tad, track, level = tad[track.field] || 0) {
 
 function buyCreatureLevel(tad, track) {
   const level = tad[track.field] || 0, cost = track.costs[level];
-  if (isDead || isSecondaryWindow || !cost || !hasItems(tad, cost)) return;
+  if (isDead || isSecondaryWindow || !cost || level >= levelsOpen(tad, track) || !hasItems(tad, cost)) return;
   const healthBefore = maxHealthOf(tad);
   spendItems(tad, cost);
   tad[track.field] = level + 1;
@@ -836,7 +842,7 @@ function buildColonyTree() {
   const svgNS = 'http://www.w3.org/2000/svg';
   const tree = document.getElementById('colonyTree');
   TREE_ERAS.forEach((name, era) => {
-    const heading = Object.assign(document.createElement('div'), { id: `era-${era}`, textContent: name });
+    const heading = Object.assign(document.createElement('div'), { id: `era-${era}`, innerHTML: `${name}${era < 4 ? `<small>Tadpoles: level ${['II', 'III', 'IV', 'V'][era]}</small>` : ''}` }); // See levelsOpen()
     heading.style.gridColumn = era + 1; // Fills its column, behind the cards
     tree.append(heading);
   });
@@ -905,7 +911,7 @@ function renderColonyTree() {
     document.getElementById(`line-${node.id}`)?.setAttribute('class', owned ? (isResearched(COLONY_TREE[node.needs]) ? 'lit' : 'hidden') : token ? '' : !open ? 'hidden' : state === 'locked' ? 'ahead' : 'next');
     if (owned) eras[node.at[1]] = 'tree-era reached';
   }
-  eras.forEach((name, era) => { document.getElementById(`era-${era}`).className = name; });
+  eras.forEach((name, era) => { document.getElementById(`era-${era}`).className = name + (era < seen ? '' : ' far'); });
   document.getElementById('colonyTree').style.gridTemplateColumns = `repeat(${seen}, minmax(256px, 1fr))${seen < TREE_ERAS.length ? ` repeat(${TREE_ERAS.length - seen}, 112px)` : ''}`;
   // Lines share their first stretch, so the brightest go on top
   const lines = document.getElementById('treeLines');
