@@ -179,6 +179,12 @@ module.exports = function createWildlife(ctx) {
     npc.vx *= drag;
     npc.vy *= drag;
   }
+  // Whether somebody has struck it since it last looked. Not by how long ago that was: the server may have been held up
+  function wasStruck(npc, m) {
+    if (!(npc.lastHit > (m.noticed || 0))) return false;
+    m.noticed = npc.lastHit;
+    return true;
+  }
   function roam(npc, m, now, speed) {
     if (!m.goal || now > m.goalUntil || distanceBetween(npc, m.goal) < 30) {
       for (let i = 0; i < 6; i++) {
@@ -434,7 +440,7 @@ module.exports = function createWildlife(ctx) {
   // Herds of shelled grazers. When one is hurt, all flee
   function grazer(npc, m, now) {
     const g = m.group;
-    if (now - npc.lastHit < 200) g.panicUntil = now + GRAZE.panic;
+    if (wasStruck(npc, m)) g.panicUntil = now + GRAZE.panic;
     if (now < (g.panicUntil || 0)) {
       const { angle, fright } = awayFrom(npc, 620);
       if (now > (m.fleeAt || 0)) Object.assign(m, { fleeAt: now + 300, fleeWay: Terrain.openAngle(npc.x, npc.y, (fright ? angle : m.fleeWay ?? m.seed) + (m.seed / PI - 1) * 0.35, 130, npc.radius) });
@@ -498,10 +504,10 @@ module.exports = function createWildlife(ctx) {
   // Large and slow. It swims in strokes. pulse: when they began (as clocks in browsers count) and how far they are apart, so
   // that one sees them just when they drive it. A blow sets off the next one at once
   function bell(npc, m, now) {
-    const at = performance.now(), isAlarmed = now - npc.lastHit < 6000, isHit = now - npc.lastHit < 200, every = isAlarmed ? 1150 : 2900;
+    const at = performance.now(), isAlarmed = now - npc.lastHit < 6000, isHit = wasStruck(npc, m), every = isAlarmed ? 1150 : 2900;
     if (npc.pulse?.[1] !== every || (isHit && at - npc.pulse[0] > 450)) npc.pulse = [Math.round(npc.pulse ? at : at - random() * every), every];
     const beat = (at - npc.pulse[0]) % every;
-    if (isHit) m.way = Terrain.openAngle(npc.x, npc.y, awayFrom(npc, 700).angle, 170, npc.radius);
+    if (isHit) Object.assign(m, { way: Terrain.openAngle(npc.x, npc.y, awayFrom(npc, 700).angle, 170, npc.radius), turnAt: now + 2000 });
     else wander(npc, m, now, npc.radius);
     if (beat < 520) steer(npc, m.way, isAlarmed ? 175 : 68, 0.02 + 0.1 * sin(PI * beat / 520));
     else coast(npc, 0.978);
@@ -511,7 +517,7 @@ module.exports = function createWildlife(ctx) {
   function cleaner(npc, m, now) {
     const g = m.group;
     g.home ||= { x: g.x, y: g.y };
-    if (now - npc.lastHit < 300) g.scaredUntil = now + CLEAN.scared;
+    if (wasStruck(npc, m)) g.scaredUntil = now + CLEAN.scared;
     if (now < (g.scaredUntil || 0)) {
       const { angle, fright } = awayFrom(npc, 260);
       return fright ? steer(npc, angle, 190, 0.2) : coast(npc);

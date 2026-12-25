@@ -106,13 +106,14 @@ module.exports = function createGuards(ctx) {
     const { pool, post, index } = entry, { l } = pool, style = STYLE[post.kind];
 
     // The whole garrison shares its mood
+    const isStruck = now - npc.lastHit < 300 || npc.lastHit > (pool.struck?.lastHit || 0); // Also if the server was held up just then
     if (npc.lastHit > (pool.struck?.lastHit || 0)) pool.struck = { provokedBy: npc.provokedBy, lastHit: npc.lastHit };
     const prey = preyNear(l, pool), lair = l.kind === 'heart';
     const seen = (c, range) => Math.hypot(c.x - npc.x, c.y - npc.y) < range && Terrain.sees(npc, c);
-    if (now - npc.lastHit < 300) pool.angry = true;
+    if (isStruck) pool.angry = true;
     else if (!pool.angry) pool.angry = prey.some(({ c }) => (lair ? seen(c, l.aggro) : Math.hypot(c.x - l.x, c.y - l.y) < AGGRO));
     if (lair && pool.angry) {
-      if (now - npc.lastHit < 300 || prey.some(({ c }) => seen(c, l.leash))) pool.sawAt = now;
+      if (isStruck || prey.some(({ c }) => seen(c, l.leash))) pool.sawAt = now;
       else if (now - pool.sawAt > TRAIL) pool.angry = false;
     }
     if (!prey.length) pool.angry = false;

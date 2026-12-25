@@ -147,7 +147,8 @@ describe('wild animals', { concurrency: true }, () => {
     });
   }
   test('the wall of a bubble holds wild creatures back', async () => {
-    const { window, state, leave } = await shelter('swarm', TADPOLE), wild = () => [...window.inSight.values()].filter(c => c.kind === 0 && !c.isIdlePlayer && !c.variant), left = [];
+    const { window, state, leave } = await shelter('swarm', TADPOLE), home = { ...state }, left = [];
+    const wild = () => [...window.inSight.values()].filter(c => c.kind === 0 && !c.isIdlePlayer && !c.variant && Math.hypot(c.x - home.x, c.y - home.y) < 1400); // It stays in its own part of the sea
     const far = (c) => Math.hypot(c.easedX - state.x, c.easedY - state.y);
     await until(() => wild().length > 2, 'some wild creatures', 12000);
     for (let i = 0; i < 8; i++) { // Each time it stands so that one of them is just inside
@@ -279,6 +280,30 @@ describe('wild animals', { concurrency: true }, () => {
     await leave();
   });
 
+  test('a herd flees even if the server is held up just when one is hurt', async () => {
+    const own = await startServer({ env: { CHEATS: 'on' } }); // Others mustn't wait for this
+    try {
+      const window = await own.browser().play(), at = somewhere('open', isOpenWater), id = window.me.creatures[0].id, me = { ...at }, stay = () => window.put(me.x, me.y, TADPOLE), timer = setInterval(stay, 100);
+      const grazers = () => [...window.inSight.values()].filter(c => c.variant === 'grazer'), far = (c) => Math.hypot(c.x - me.x, c.y - me.y);
+      for (let round = 0; round < 4; round++) {
+        Object.assign(me, { x: at.x + 4000 * round });
+        stay();
+        await sleep(300);
+        window.say('spawnEvent', 'grazer');
+        const one = await until(() => grazers().filter(c => far(c) < 700).sort((a, b) => far(a) - far(b))[0], 'a grazer', 10000);
+        Object.assign(me, { x: one.x + 40, y: one.y });
+        await sleep(250);
+        window.heard = [];
+        window.say('attackNPC', { npcId: one.id, damage: 14, attackerId: id });
+        await window.next('npcDamaged', d => d.npcId === one.id);
+        await own.holdUp(450);
+        const start = far(one);
+        await until(() => far(one) > start + 70, `it to flee in round ${round}`, 6000);
+      }
+      clearInterval(timer);
+      await window.close();
+    } finally { await own.stop(); }
+  });
   test('cleaners come to who is hurt', async () => {
     const { me, all, call, far, leave } = await meet('cleaner', { ...TADPOLE, health: 20 }), one = await call();
     Object.assign(me, { x: one.x + 200, y: one.y });
