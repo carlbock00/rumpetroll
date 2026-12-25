@@ -783,7 +783,7 @@ function drawExpansionWorld() {
 
 // Arrows at the screen edge: your own creatures out of view, and other players nearby
 const PLAYER_ARROW_RANGE = 2000;
-const ARROW_PANELS = ['#creatureList', '#statsDisplay', '#colonyHud', '#selectionMenu', '.overlay-bottom', '#ranks'];
+const ARROW_PANELS = ['#creatureList', '#statsDisplay', '#colonyHud', '#selectionMenu', '.overlay-bottom', '#ranks', '#actions', '.overlay-top', '#goalPanel'];
 
 function drawCreatureArrows() {
   const outOfView = (t) => Math.abs(t.x - camera.x) > view.width / 2 + 10 || Math.abs(t.y - camera.y) > view.height / 2 + 10;
@@ -802,7 +802,7 @@ function drawCreatureArrows() {
   }
   if (!arrows.length) return;
 
-  const panels = [{ left: 0, top: 0, right: 180, bottom: 180 }]; // The minimap
+  const { x: left, y: top, side } = Phone.map, panels = [{ left: 0, top: 0, right: left + side + 10, bottom: top + side + 10 }]; // The minimap
   for (const panel of ARROW_PANELS) {
     const r = document.querySelector(panel)?.getBoundingClientRect();
     if (r?.width) panels.push(r);
@@ -879,7 +879,7 @@ function renderColonyHud() {
   document.getElementById('colonyXpFill').style.width = `${(colony.xp / xpNeeded(colony.level)) * 100}%`;
 
   const treeButton = document.getElementById('openTreeBtn');
-  treeButton.innerHTML = `Colony tree<span class="key"> (T)</span>${colony.picks > 0 ? `: ${colony.picks} DNA` : ''}`;
+  treeButton.innerHTML = `<span>Colony tree<span class="key"> (T)</span></span>${colony.picks > 0 ? `<span class="count">${colony.picks} DNA</span>` : ''}`;
   treeButton.classList.toggle('ready', Object.values(COLONY_TREE).some(n => nodeState(n) === 'ready'));
   if (!upgradeMenu.classList.contains('hidden')) updateUpgradeMenu();
   else { // Their buttons light up when there is something to do

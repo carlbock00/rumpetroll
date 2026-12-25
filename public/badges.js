@@ -54,7 +54,7 @@ const Badges = (() => {
     const key = JSON.stringify([id, have, want, earned().length, isShown && [steps, share, hours]]);
     if (key === shownKey) return;
     shownKey = key;
-    button.replaceChildren(make('span', '', id === 'sleep' ? MOONS[have] : badge?.icon || '🏅', ` ${badge ? badge.name : 'All badges'} `), badge ? make('span', 'count', `${number(have)}/${number(want)}`) : '');
+    button.replaceChildren(make('span', '', make('i', '', id === 'sleep' ? MOONS[have] : badge?.icon || '🏅'), ` ${badge ? badge.name : 'All badges'} `), badge ? make('span', 'count', `${number(have)}/${number(want)}`) : '');
     button.style.setProperty('--share', `${share * 100}%`);
     if (!isShown) return;
     const all = Object.assign(make('button', 'all-badges', make('span', '', 'All badges', make('span', 'key', ' (B)')), make('span', 'count', `${earned().length}/${Object.keys(BADGES).length}`)), { onclick: () => { toggle(false); showMenuPage('badges'); } });

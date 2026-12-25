@@ -150,7 +150,14 @@ function initItems() {
   creatureList.addEventListener('click', (e) => { if (hasJustDragged) e.stopImmediatePropagation(); }, true);
 
   // Anything with data-item gets the tooltip
-  document.addEventListener('mouseover', (e) => showItemTip(draggedItem ? null : e.target.closest?.('[data-item]')));
+  document.addEventListener('mouseover', (e) => { if (!isFinger) showItemTip(draggedItem ? null : e.target.closest?.('[data-item]')); });
+  // A finger can't point without touching: a tap shows it, and the next one hides it
+  let isFinger = false;
+  document.addEventListener('pointerdown', (e) => {
+    isFinger = e.pointerType === 'touch';
+    if (isFinger) showItemTip(null);
+  }, true);
+  document.addEventListener('click', (e) => { if (isFinger && !hasJustDragged) showItemTip(e.target.closest?.('[data-item]')); });
   document.addEventListener('mouseleave', () => showItemTip(null));
 }
 
@@ -447,7 +454,8 @@ function markTakers() {
   }
   // A long list moves along at its edges
   const box = creatureList.getBoundingClientRect();
-  if (x > box.left && x < box.right && y > box.top - 40 && y < box.bottom + 40) creatureList.scrollTop += y < box.top + 24 ? -6 : y > box.bottom - 24 ? 6 : 0;
+  if (!Phone.isSmall && x > box.left && x < box.right && y > box.top - 40 && y < box.bottom + 40) creatureList.scrollTop += y < box.top + 24 ? -6 : y > box.bottom - 24 ? 6 : 0;
+  if (Phone.isSmall && y > box.top - 20 && y < box.bottom + 20) creatureList.scrollLeft += x < box.left + 40 ? -6 : x > box.right - 40 ? 6 : 0;
 }
 
 function letGo(e) {
@@ -497,7 +505,7 @@ function showItemTip(el) {
   tip.style.top = `${r.y - t.height - 8 > 8 ? r.y - t.height - 8 : r.bottom + 8}px`;
   // Beside the creature list, so the other rows stay in reach
   const list = el.closest('#creatureList, .creature-card')?.getBoundingClientRect();
-  if (list) {
+  if (list && !Phone.isSmall) {
     tip.style.left = `${list.x - t.width - 8}px`;
     tip.style.top = `${Math.max(8, Math.min(innerHeight - t.height - 8, r.y))}px`;
   }

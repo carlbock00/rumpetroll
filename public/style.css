@@ -1567,6 +1567,7 @@ body:not(.may-cheat) .only-cheats { display: none; }
 .open-tree:hover { background: var(--tile-hover); }
 .open-tree.ready { border-color: #ffd54a; color: #ffd54a; }
 
+.colony-row { display: flex; align-items: baseline; }
 .colony-row #moon { margin-left: auto; color: #dfe9c8; font-size: 12px; white-space: nowrap; }
 
 /* The next goal, with how far it is, and what is missing (badges.js) */
@@ -1574,6 +1575,8 @@ body:not(.may-cheat) .only-cheats { display: none; }
 .open-tree.goal.hidden { display: none; }
 .open-tree.goal:hover { background: linear-gradient(90deg, rgba(143, 240, 207, 0.36) var(--share, 0%), transparent 0), var(--tile-hover); }
 .open-tree.goal > :first-child { overflow: hidden; text-overflow: ellipsis; }
+#openTreeBtn .count { margin-left: 7px; color: inherit; }
+.open-tree i { font-style: normal; }
 .count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
 .goal-bar { display: block; height: 6px; margin-top: 7px; overflow: hidden; background: rgba(3, 14, 24, 0.7); border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(150, 215, 240, 0.16); }
 .goal-bar i { display: block; height: 100%; background: linear-gradient(90deg, #58c9a4, #a6f7da); border-radius: 3px; }
@@ -1637,7 +1640,7 @@ body:not(.may-cheat) .only-cheats { display: none; }
 @keyframes over { to { box-shadow: 0 0 26px rgba(var(--glow), 0.55); } }
 
 /* Safe to sleep: what is still missing, and how long the shield lasts (safety.js) */
-.night-panel { margin-top: 6px; padding: 9px 10px; line-height: 16px; background: var(--panel); border: 1px solid var(--edge); border-radius: 14px; }
+.night-panel { margin-top: 6px; padding: 9px 10px; color: var(--text); line-height: 16px; background: var(--panel); border: 1px solid var(--edge); border-radius: 14px; }
 .night-panel p + p { margin-top: 6px; }
 .night-panel .done { color: #a4f2b6; }
 .night-panel small { display: block; padding-left: 15px; color: var(--muted); font-size: 11px; line-height: 14px; }
@@ -1949,7 +1952,7 @@ body:has(.ranks:not(.hidden)) :is(.colony-hud, .biome-mark) { visibility: hidden
   #chatInput { min-width: 0; width: 170px; }
   .overlay-top { left: calc(50% - 55px); } /* Between the map and the creatures */
 }
-/* A phone held upright: the bar goes to the bottom, where the thumb is */
+/* A narrow window: the bar goes to the bottom */
 @media (max-width: 800px) {
   .overlay-top { top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); left: 12px; right: 12px; transform: none; display: flex; align-items: center; }
   #chatInput { flex: 1; width: 0; font-size: 16px; margin-right: 8px; } /* Smaller type makes a phone zoom in */
@@ -1959,14 +1962,14 @@ body:has(.ranks:not(.hidden)) :is(.colony-hud, .biome-mark) { visibility: hidden
   .badge-cards { grid-template-columns: 1fr; gap: 7px; }
   .badge-card { padding: 8px 12px 8px 9px; }
   .badge-card .medal { --size: 48px; }
-  .award { top: 190px; gap: 13px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 22px 10px 12px; }
+  .award { gap: 13px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 22px 10px 12px; }
   .award .medal { --size: 60px; }
   .award b { font-size: 17px; line-height: 22px; }
   .cheat-list { display: none; }
   :root { --creatures: 200px; --lone: 200px; }
   .ranks { top: max(8px, env(safe-area-inset-top)); left: 8px; right: 8px; width: auto; max-height: calc(100dvh - 16px); }
   .key, .creature-notes small { display: none; } /* No keyboard, and less room */
-  .biome-mark { top: 138px; left: 180px; }
+  .biome-mark { top: 66px; }
 }
 .login-container input { font-size: 16px; }
 @media (max-width: 400px) { .ranks dt { font-size: 12px; } .rank-seen { font-size: 13px; } }
@@ -1975,4 +1978,104 @@ body:has(.ranks:not(.hidden)) :is(.colony-hud, .biome-mark) { visibility: hidden
   .ranks > header { padding-bottom: 8px; }
   .rank-podium { height: 206px; }
   .rank-colony { height: 180px; }
+}
+
+/* ===== A phone (phone.js): what one looks at is at the top, what one taps at the bottom ===== */
+.foot { display: none; padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+.small .foot { position: fixed; inset: auto 0 0; z-index: 1000; display: flex; flex-direction: column; gap: 7px; pointer-events: none; }
+.small .foot > * { position: static; inset: auto; width: auto; max-width: none; margin: 0; transform: none; }
+.small .foot > :is(.actions, .creature-list, .night-panel) { pointer-events: auto; }
+.small :is(.key, .ability-key kbd, .leaderboard, .cheat-list) { display: none; }
+
+/* The buttons, side by side */
+.small .actions { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.small .actions > button, .small .actions > .menu-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; height: 46px; margin: 0; padding: 0 3px; font-size: 12px; line-height: 16px; text-align: center; white-space: nowrap; background-color: var(--panel); border: 1px solid var(--edge); border-radius: 15px; }
+.small .actions > .hidden { display: none; }
+.small .actions > button > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.small .actions .count { margin: 0; font-size: 11px; line-height: 13px; }
+.small .actions .ready { border-color: var(--gold); color: var(--gold); }
+.small .actions .ready .count { color: inherit; }
+.small:has(#selectionMenu.hidden) :is(#upgradeBtn, #evolveBtn) { opacity: 0.4; pointer-events: none; }
+.small .overlay-top { display: flex; align-items: center; }
+.small .overlay-top > * { pointer-events: auto; }
+.small #chatInput { flex: 1; width: 0; min-width: 0; margin-right: 8px; font-size: 16px; }
+.small .overlay-top:has(#chatInput:focus) { z-index: 1600; }
+.small .actions i { display: none; }
+
+/* All creatures in a row to swipe through. What one of them holds is in the card, once it is chosen */
+.small .creature-list { display: flex; gap: 5px; padding: 5px; overflow: auto hidden; overscroll-behavior: contain; scrollbar-width: none; border-radius: 15px; }
+.small .creature-list:empty { display: none; }
+.small .creature-list::-webkit-scrollbar { display: none; }
+.small :is(.creature-list-header, .creature-list .inv-slots) { display: none; }
+.small .creature-item, .small .creature-item + .creature-item { flex: none; margin: 0; padding: 6px 10px; }
+.small .creature-line { gap: 10px; font-size: 12.5px; }
+.small .creature-notes > span { display: none; }
+.small .creature-item.chained { margin-left: 0; }
+.small .creature-item.chained::before, .small .creature-item.chained::after { content: none; }
+.small .creature-item:is(.chain-mid, .chain-end) { margin-left: -5px; border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
+.small .creature-item:is(.chain-start, .chain-mid) { border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
+
+.small .chat-display { align-items: center; }
+.small .chat-message { font-size: 13px; padding: 5px 12px; }
+.small .bottom-stack { align-items: flex-end; }
+.small .ability-key { padding: 13px 22px; font-size: 15px; border-radius: 25px; }
+.small .night-panel { padding: 11px 14px; font-size: 13px; line-height: 18px; }
+.small .night-panel small, .small .night-panel .note { font-size: 12px; line-height: 16px; }
+.small .colony-hud .night-panel { width: 100%; }
+
+/* The top: the map with the place below it, the creature beside it, the colony below both */
+.small { --lone: auto; --creatures: auto; --left: max(10px, env(safe-area-inset-left)); --top: max(10px, env(safe-area-inset-top)); }
+.small .top-right { top: var(--top); left: calc(var(--left) + var(--map) + 9px); right: max(10px, env(safe-area-inset-right)); align-items: stretch; }
+.small .creature-card { width: auto; padding: 7px 8px; }
+.small .creature-card .selection-menu { min-height: 0 !important; margin-top: 7px; }
+.small .selection-menu:not(:has(> .menu-item:not(.hidden))) { display: none !important; }
+.small .vital { margin-top: 3px; }
+.small .hold { margin-top: 4px; }
+.small .biome-mark { top: calc(var(--top) + var(--map) + 6px); left: var(--left); width: var(--map); gap: 2px; font-size: 11.5px; line-height: 15px; }
+.small #coordinates { margin: 0; font-size: 11px; }
+.small .signs { flex-flow: row wrap; gap: 1px 8px; font-size: 11px; }
+.small .sign { cursor: pointer; }
+.small .biome-mark i { min-width: 0; margin-right: 3px; }
+.small .biome-mark img { width: 13px; height: 13px; }
+.small .sign::after { top: calc(100% + 5px); left: 0; padding: 6px 12px; font-size: 13px; transform: translate(0, -5px); }
+.small .sign:is(:hover, .told)::after { transform: none; }
+.small .colony-hud { top: var(--under, 200px); left: var(--left); right: max(10px, env(safe-area-inset-right)); width: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; }
+.small .safe-clock { width: auto; margin: 0; padding: 3px 12px 3px 4px; }
+.small .safe-clock .ring { width: 30px; height: 30px; }
+.small .safe-clock svg { width: 16px; height: 16px; }
+.small .safe-clock b { font-size: 16px; line-height: 17px; }
+.small .safe-clock small { font-size: 10px; line-height: 11px; }
+.small .colony-row { display: contents; }
+.small .colony-row > :first-child { white-space: nowrap; }
+.small .colony-bar { flex: 1 1 60px; }
+.small .colony-xp-text { margin: 0; white-space: nowrap; }
+.small .colony-row #moon { order: 1; margin: 0; }
+.small .colony-row #moon:empty { display: none; }
+.small .colony-hud .night-panel { order: 2; }
+.small .discovery { position: absolute; top: calc(100% + 3px); left: 0; margin: 0; }
+.small .discovery.shown { margin: 0; }
+.small .xp-gain { top: calc(100% + 5px); left: auto; right: 0; margin: 0; }
+.small .award { top: calc(var(--under, 200px) + 46px); }
+.small .notice { top: calc(var(--under, 200px) + 52px); bottom: auto; width: max-content; max-width: calc(100vw - 30px); text-align: center; }
+
+/* A tip points down at its button there */
+.small .foot > .tip:not(.shown) { display: none; }
+.small .foot > .tip { font-size: 13px; }
+.small .foot > .tip > div { display: flex; flex-direction: column; align-items: center; overflow: visible; }
+.small .foot > .tip p { align-self: stretch; margin: 0 0 3px; padding: 9px 12px; background: #2b2a20; }
+.small .foot > .tip p::before { inset: 100% auto auto var(--at, 50%); border: 6px solid transparent; border-bottom: 0; border-top-color: rgba(255, 213, 74, 0.75); }
+.small .foot > .tip button { order: -1; padding: 3px 12px 6px; font-size: 12px; text-shadow: 0 1px 3px #000; }
+
+/* Lying on its side there is more room beside than below */
+@media (max-height: 500px) {
+  .small .top-right { left: auto; width: 250px; }
+  .small .biome-mark { top: var(--top); left: calc(var(--left) + var(--map) + 10px); width: auto; }
+  .small .colony-hud { top: calc(var(--top) + 54px); left: calc(var(--left) + var(--map) + 10px); right: 280px; }
+  .small .foot { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .small .foot > * { grid-column: 1 / 3; }
+  .small .foot > .actions { grid-column: 1; }
+  .small .foot > .overlay-top { grid-column: 2; }
+  .small .foot > .night-panel { grid-column: 2; max-height: 40vh; overflow-y: auto; }
+  .small .foot > .creature-list { margin-right: 262px; }
+  .small .award { top: 12px; }
 }

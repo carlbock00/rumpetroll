@@ -105,7 +105,7 @@
       <b id="xpGain" class="xp-gain"></b>
     </div>
     <div id="colonyXpText" class="colony-xp-text"></div>
-    <button id="openTreeBtn" class="open-tree" tabindex="-1">Colony tree<span class="key"> (T)</span></button>
+    <button id="openTreeBtn" class="open-tree" tabindex="-1"><span>Colony tree<span class="key"> (T)</span></span></button>
     <!-- The next goal, see badges.js -->
     <button id="goalBtn" class="open-tree goal hidden" tabindex="-1" aria-controls="goalPanel" aria-expanded="false"></button>
     <div id="nightWarning" class="night-panel warning hidden" role="status">Your colony stays in the sea while you are away, and could be destroyed.</div>
@@ -147,6 +147,9 @@
       </div>
     </main>
   </div>
+
+  <!-- On a phone: everything at the bottom, see phone.js -->
+  <div id="foot" class="foot"><div id="actions" class="actions"></div></div>
 
   <!-- A badge was earned (badges.js) -->
   <button id="award" class="award" tabindex="-1" role="status"></button>
@@ -366,6 +369,7 @@
   <script src="cells.js"></script>
   <script src="wildlife.js"></script>
   <script src="dust.js"></script>
+  <script src="phone.js"></script>
   <script src="away.js"></script>
   <script src="portraits.js"></script>
   <script src="farewell.js"></script>

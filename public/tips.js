@@ -53,7 +53,8 @@ const Tips = (() => {
   const onScreen = ({ x, y }) => [x - camera.x + view.width / 2, y - camera.y + view.height / 2];
   const isInView = (f) => {
     const [x, y] = onScreen(f);
-    return x > 190 && x < view.width - 60 && y > 60 && y < view.height - 80; // Clear of the minimap, with room for the text
+    const { left, right, top, bottom } = Phone.clearing(); // Of the minimap and the buttons, with room for the text
+    return x > left && x < view.width - right && y > top && y < view.height - bottom;
   };
   let snack = null;
   function findSnack() {
@@ -77,7 +78,11 @@ const Tips = (() => {
     box.dataset.tip = id;
     box.classList.toggle('afloat', !button);
     box.style.transform = '';
-    if (button) (button.closest('.selection-menu') || button).after(box);
+    if (button) {
+      if (Phone.isSmall) byId('actions').before(box);
+      else (button.closest('.selection-menu') || button).after(box);
+      box.style.setProperty('--at', `${button.offsetLeft + button.offsetWidth / 2}px`); // Where it points on a phone
+    }
     else document.body.append(box);
     box.getBoundingClientRect(); // So that it unfolds from here
     box.classList.add('shown');

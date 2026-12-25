@@ -3,7 +3,7 @@ const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 const statusEl = document.getElementById('status');
 const chatInput = document.getElementById('chatInput');
-if (innerWidth <= 800) chatInput.placeholder = 'Chat';
+if (Phone.isSmall || innerWidth <= 800) chatInput.placeholder = 'Chat';
 const chatDisplay = document.getElementById('chatDisplay');
 const selectionMenu = document.getElementById('selectionMenu');
 const deathScreen = document.getElementById('deathScreen');
@@ -976,10 +976,8 @@ canvas.addEventListener('click', (e) => {
   const clickY = e.clientY - rect.top;
 
   // Check if clicking on minimap to toggle full map view
-  const minimapSize = minimapSide();
-  const minimapPadding = 20;
-  if (clickX >= minimapPadding && clickX <= minimapPadding + minimapSize &&
-      clickY >= minimapPadding && clickY <= minimapPadding + minimapSize) {
+  const { map } = Phone;
+  if (clickX >= map.x && clickX <= map.x + map.side && clickY >= map.y && clickY <= map.y + map.side) {
     fullMapVisible = !fullMapVisible;
     return;
   }
@@ -2855,15 +2853,9 @@ function isExplored(worldX, worldY) {
   return exploredRegions.has(`${rx},${ry}`);
 }
 
-// On a narrow phone it leaves room for the creature card beside it
-const minimapSide = () => Math.min(150, view.width - 248);
-
 const CALM_DOT = 'rgba(130, 225, 200, 0.75)'; // Animals that harm nobody, on the maps
 function drawMinimap() {
-  const minimapSize = minimapSide();
-  const minimapPadding = 20;
-  const minimapX = minimapPadding;
-  const minimapY = minimapPadding;
+  const { x: minimapX, y: minimapY, side: minimapSize } = Phone.map;
 
   // Center minimap around player's position
   const playerX = myTadpoles.length > 0 ? myTadpoles[0].x : 0;
