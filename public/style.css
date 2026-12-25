@@ -548,11 +548,9 @@ body {
 .creature-item > .hold { margin-top: 6px; }
 .creature-item .hold-head, .creature-card:has(+ .creature-list.opens) .hold { display: none; }
 .creature-item .inside { margin: 0; }
-.inside > i { position: relative; display: grid; place-items: center; width: var(--place); height: var(--place); font-style: normal; }
+.inside > i { position: relative; display: grid; grid-template: 100% / 100%; place-items: center; /* Items are larger than their place, and stick out evenly */ width: var(--place); height: var(--place); font-style: normal; }
 .inside .free::before { content: ''; width: 26%; height: 26%; min-width: 2.5px; min-height: 2.5px; border-radius: 50%; background: rgba(150, 215, 240, 0.2); }
 .inside .bead::before { content: ''; width: 58%; height: 58%; border-radius: 50%; background: radial-gradient(circle at 35% 28%, #fff, rgba(255, 255, 255, 0.25) 34%, transparent 62%), rgb(var(--tone)); box-shadow: inset -1px -1.5px 2px rgba(0, 30, 50, 0.35), 0 0 6px rgba(var(--tone), 0.5); }
-.inside .bead:nth-child(3n) { translate: 0.5px -1px; }
-.inside .bead:nth-child(4n+1) { translate: -0.8px 0.8px; }
 .inside > [data-item] { cursor: grab; touch-action: none; -webkit-touch-callout: none; }
 /* Plankton moves all at once, and one can see that before */
 .inside:has(.bead:hover) .bead::before { filter: brightness(1.15); box-shadow: 0 0 0 1px rgba(255, 213, 74, 0.85); }
@@ -561,9 +559,10 @@ body {
 .inside .thing:hover { z-index: 2; }
 .inside .thing .inv-drop { top: -6px; right: -6px; width: 13px; height: 13px; font-size: 11px; line-height: 11px; }
 .inside .thing:hover img { transform: scale(1.18); }
-.inside .thing.many { grid-area: span 2 / span 3; width: auto; height: auto; }
-.inside .many img { width: 20px; height: 20px; margin-right: 9px; }
-.inside .many b { position: absolute; right: 1px; bottom: 0; color: #fff; font-size: 11.5px; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+/* In large creatures: one picture and a number beside it, two rows high */
+.inside .thing.many { display: flex; gap: 2px; align-items: center; grid-area: span 2 / span var(--wide); width: auto; height: auto; }
+.inside .many img { width: min(19px, var(--place) * 2); height: min(19px, var(--place) * 2); }
+.inside .many b { color: #fff; line-height: 1; font-variant-numeric: tabular-nums; font-size: 11.5px; font-weight: 700; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 .inside .lifted { opacity: 0.3; }
 .inside .coming { animation: coming 0.7s ease-in-out infinite alternate; }
 .inside .new { animation: bead 0.45s cubic-bezier(0.3, 1.9, 0.5, 1); }

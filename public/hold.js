@@ -36,7 +36,10 @@ const Hold = (() => {
     }
     e.className = `thing ${mark || ''}${n ? 'many' : ''}`;
     e.append(Object.assign(new Image(), { src: itemIcon(kind), alt: Landmarks.ITEMS[kind].name, draggable: false }));
-    if (n) e.append(Object.assign(document.createElement('b'), { textContent: n }));
+    if (n) {
+      e.append(Object.assign(document.createElement('b'), { textContent: n }));
+      e.style.setProperty('--wide', String(n).length + 3);
+    }
     if (!mark) e.append(Object.assign(document.createElement('button'), { className: 'inv-drop', textContent: '×', tabIndex: -1, ariaLabel: `Drop one ${Landmarks.ITEMS[kind].name}` }));
     return e;
   }
