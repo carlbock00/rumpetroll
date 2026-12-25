@@ -352,7 +352,10 @@ function takeHit(tad, from, damage, { pierce, crit, angle } = {}) {
   damage *= Combat.weakness(victim);
   if (!victim.hasProtector || !pierce) damage *= Home.softness(victim);
   const cover = victim.circle ? victim : Home.coverOf(victim);
-  if (cover) Home.wave(cover, from);
+  if (cover) {
+    Home.wave(cover, from);
+    if (cover !== victim) Bubbles.hit(victim, Math.atan2(victim.y - from.y, victim.x - from.x));
+  }
   if (from.id && npcs[from.id]) {
     reflectDamage(victim, from, damage);
     raiseAlarm(victim, npcs[from.id]);

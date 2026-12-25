@@ -22,13 +22,14 @@ module.exports = function createGuards(ctx) {
   const pools = new Map();    // landmark or heart id → { l, posts: [{ kind, id, dead }], angry, sawAt, quietSince }
   const postOf = new Map();   // guard id → { pool, post, index }
 
-  // Creatures the guards may hunt. A reef hides them, as from any hunter
-  function preyNear(l) {
+  // Creatures the guards may hunt. A reef hides them, as from any hunter, and in the circle of a Protector they are
+  // left alone, unless their player has just struck one of the garrison
+  function preyNear(l, pool) {
     const prey = [];
     for (const [playerId, p] of Object.entries(ctx.players())) {
       if (p.isInactive || p.isIdle || p.isDead || p.testMode) continue;
       for (const c of p.creatures?.length ? p.creatures : [p]) {
-        if (Math.hypot(c.x - l.x, c.y - l.y) < (l.leash || LEASH) && !ctx.isSheltered(c.x, c.y, {})) prey.push({ playerId, c });
+        if (Math.hypot(c.x - l.x, c.y - l.y) < (l.leash || LEASH) && !ctx.isSheltered(c.x, c.y, {}) && !ctx.leavesAlone(pool?.struck || {}, p, c.id)) prey.push({ playerId, c });
       }
     }
     return prey;
@@ -41,7 +42,7 @@ module.exports = function createGuards(ctx) {
       pool = { l, posts: POSTS[l.kind].map(kind => ({ kind, id: null, dead: false })), angry: false, sawAt: 0, quietSince: now };
       pools.set(l.id, pool);
     }
-    if (pool.angry || preyNear(l).length) pool.quietSince = now;
+    if (pool.angry || preyNear(l, pool).length) pool.quietSince = now;
     if ((l.kind === 'heart' || !isCleared(l.id)) && now - pool.quietSince > (l.regroup || REGROUP)) pool.posts.forEach(p => { p.dead = false; });
     pool.posts.forEach((post, index) => {
       if (post.dead || ctx.npcs()[post.id]) return;
@@ -105,7 +106,8 @@ module.exports = function createGuards(ctx) {
     const { pool, post, index } = entry, { l } = pool, style = STYLE[post.kind];
 
     // The whole garrison shares its mood
-    const prey = preyNear(l), lair = l.kind === 'heart';
+    if (npc.lastHit > (pool.struck?.lastHit || 0)) pool.struck = { provokedBy: npc.provokedBy, lastHit: npc.lastHit };
+    const prey = preyNear(l, pool), lair = l.kind === 'heart';
     const seen = (c, range) => Math.hypot(c.x - npc.x, c.y - npc.y) < range && Terrain.sees(npc, c);
     if (now - npc.lastHit < 300) pool.angry = true;
     else if (!pool.angry) pool.angry = prey.some(({ c }) => (lair ? seen(c, l.aggro) : Math.hypot(c.x - l.x, c.y - l.y) < AGGRO));

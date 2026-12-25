@@ -198,7 +198,8 @@ module.exports = function createWildlife(ctx) {
   }
 
   // ---------- Players' creatures ----------
-  // The nearest within range that fits, and whose it is. A reef hides them, as from any hunter
+  // The nearest within range that fits, and whose it is. A reef hides them, as from any hunter, and in the circle
+  // of a Protector they are left alone
   function nearest(npc, range, fits) {
     let best = null;
     const players = ctx.players();
@@ -208,7 +209,7 @@ module.exports = function createWildlife(ctx) {
       if (npc.x < realm.left || npc.x > realm.right || npc.y < realm.top || npc.y > realm.bottom) continue;
       for (const c of p.creatures) {
         const dist = distanceBetween(c, npc);
-        if (dist < range && (!best || dist < best.dist) && (!fits || fits(c, playerId, p)) && !ctx.isSheltered(c.x, c.y, npc)) best = { c, playerId, dist };
+        if (dist < range && (!best || dist < best.dist) && (!fits || fits(c, playerId, p)) && !ctx.isSheltered(c.x, c.y, npc) && !ctx.leavesAlone(npc, p, c.id)) best = { c, playerId, dist };
       }
     }
     return best;
@@ -343,10 +344,10 @@ module.exports = function createWildlife(ctx) {
       ctx.tellNear(npc.x, npc.y, 'aim', { id: npc.id, to: c.id, time: SHOOT.draw });
     }
     if (!m.aimsAt || now < m.fireAt) return;
-    const at = creatureOf(m.aimsAt), { crit, times } = Strikes.luck();
+    const at = creatureOf(m.aimsAt), whose = ctx.players()[m.aimsAt.playerId], { crit, times } = Strikes.luck();
     m.aimsAt = null;
     m.shootAt = now + between(SHOOT.every);
-    if (!at) return;
+    if (!at || ctx.leavesAlone(npc, whose, at.id)) return; // It has made it into the circle
     const flight = min(1.6, distanceBetween(npc, at) / DART.speed) * between(SHOOT.lead) * 60; // Players' speeds are per picture
     const angle = atan2(at.y + (at.vy || 0) * flight - npc.y, at.x + (at.vx || 0) * flight - npc.x), out = npc.radius + 4;
     npc.vx -= cos(angle) * 1.6; // It is thrown back a little

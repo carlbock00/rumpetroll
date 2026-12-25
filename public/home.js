@@ -7,8 +7,7 @@ const Home = (() => {
   const byId = (id) => document.getElementById(id);
   const SETTLES = 700, OPENS_IN = 2200, SHUTS_IN = 350; // It stands still for so long, then the circle opens. In ms
   const STILL = 0.9;             // Pixels per step: a push doesn't shut it, swimming does
-  const OUTLAW = 20000;          // Whoever struck at another player isn't protected for so long
-  const { BY_HAND, HAND_RANGE, GUARDS } = Base;
+  const { OUTLAW, BY_HAND, HAND_RANGE, GUARDS } = Base;
 
   // ---------- The circle ----------
   const protectors = () => myTadpoles.filter(t => t.hasProtector);
@@ -25,6 +24,7 @@ const Home = (() => {
     if (isSecondaryWindow) return;
     for (const p of myTadpoles) {
       if (p.guards && p.type !== 'tadpole') p.guards = null;
+      p.bare = Date.now() < (p.outlawUntil || 0); // For others to see
       if (!p.hasProtector) { p.circle = 0; continue; }
       const lead = anchorOf(p);
       if (hasOrders(lead) || dockOf(lead) || hypot(lead.vx, lead.vy) > STILL) p.wentAt = now;
@@ -45,14 +45,15 @@ const Home = (() => {
   }
 
   // Who protects it right now. Nobody who attacks others: a circle is there to defend a home
-  const coverOf = (tad) => (Date.now() < (tad.outlawUntil || 0) ? null : Base.coverOf(tad, myTadpoles));
+  const bareFor = (tad) => max(0, (tad.outlawUntil || 0) - Date.now()); // For so long it isn't protected, wherever it is. In ms
+  const coverOf = (tad) => (bareFor(tad) ? null : Base.coverOf(tad, myTadpoles));
   const softness = (tad) => (tad.hasProtector ? Structures.ARMOUR : coverOf(tad) ? Base.SOFTENS : 1);
   // One of ours strikes at another player's creature. Whoever has hurt one of ours before that has it coming
   function strikesAt(tad, foe) {
     const isTheirs = npcs[foe.id]?.isIdlePlayer || (strangers[foe.id] && !strangersAtUs().includes(strangers[foe.id]));
     if (!isTheirs) return;
-    if (coverOf(tad)) spawnDamageText(tad.x, tad.y - tad.radius - 14, 0, 'Not protected while it attacks');
-    tad.outlawUntil = Date.now() + OUTLAW;
+    if (coverOf(tad)) spawnDamageText(tad.x, tad.y - tad.radius - 26, 0, `Unprotected for ${OUTLAW / 1000} s`);
+    for (const t of matesOf(tad)) t.outlawUntil = Date.now() + OUTLAW; // All that is joined to it
   }
 
   // ---------- What it looks like ----------
@@ -70,6 +71,7 @@ const Home = (() => {
     const now = Date.now(), p = Object.values(npcs).find(o => o.ownerName === npc.ownerName && Base.covers(o, npc));
     if (!p) return;
     wave(p, { x: npc.x - cos(angle) * 60, y: npc.y - sin(angle) * 60 });
+    Bubbles.hit(npc, angle);
     if (by !== myId) return;
     pointed.set(p.id, now + 4000);
     spawnDamageText(npc.easedX ?? npc.x, (npc.easedY ?? npc.y) - npc.radius - 14, 0, 'Protected');
@@ -120,6 +122,19 @@ const Home = (() => {
       ctx.beginPath(); ctx.arc(x, y, r + far, 0, TAU); ctx.stroke();
     }
     ctx.setLineDash([]);
+    if (!isFading) { // Its heart beats: every beat runs out to the skin, and that lights up
+      const beat = (t / 2.7 + (x * 0.013 + y * 0.007) % 1 + 1) % 1, out = min(1, beat / 0.62), at = 34 + (r - 34) * (1 - (1 - out) ** 1.6), glow = beat < 0.62 ? 0 : 1 - (beat - 0.62) / 0.38;
+      if (out < 1 && r > 60) {
+        ctx.strokeStyle = `rgba(${isMine ? '255, 226, 130' : tone}, ${0.42 * (1 - out) + 0.06})`;
+        ctx.lineWidth = 5 - 3 * out;
+        ctx.beginPath(); ctx.arc(x, y, at, 0, TAU); ctx.stroke();
+      }
+      if (glow) {
+        ctx.strokeStyle = `rgba(${tone}, ${0.34 * glow ** 1.5})`;
+        ctx.lineWidth = 5 + 7 * (1 - glow);
+        ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+      }
+    }
     for (const { a, at } of waves) { // Where a blow came from it lights up, and that runs along the skin
       const q = (now - at) / 700, wide = 0.12 + 0.75 * q;
       ctx.strokeStyle = `rgba(235, 255, 252, ${0.8 * (1 - q) ** 2})`;
@@ -199,7 +214,7 @@ const Home = (() => {
     trickles.set(key, sum < 0.25 ? sum : 0);
     if (sum < 0.25) return;
     let late = 0;
-    for (const [a, b] of wayThrough(from, to)) { fly(kind, a, b, late, true); late += 400 + distanceBetween(a, b) * 6; }
+    for (const [a, b] of wayThrough(from, to)) { fly(kind, a, b, late, true); late += 300 + distanceBetween(a, b) * 6; }
   }
   function drawFlights(now) {
     flights = flights.filter(f => now < f.at + f.takes && (myTadpoles.includes(f.a) || myTadpoles.includes(f.b)));
@@ -311,28 +326,29 @@ const Home = (() => {
   const number = bar.querySelector('b'), note = bar.querySelector('span'), button = bar.querySelector('button');
   button.innerHTML = `Make ATP <small>${BY_HAND} <img class="cost-icon" alt="plankton"> → 1</small>`;
   button.title = `${BY_HAND} plankton of creatures close by for 1 ATP. A Powerhouse needs only 2. Hold it down for more`;
-  function noteFor(tad) {
-    if (tad.job === 'gland') return tad.atp >= 1 ? `${floor(tad.atp)} shots` : 'Needs ATP';
-    if (!tad.hasProtector) return '';
-    if (!tad.atp) return tad.circle ? 'It is fading' : 'Needs ATP';
-    return tad.open > 0 ? `Lasts ${Safety.inWords(Base.hoursOf(tad, myTadpoles, farmsOf, paceAt))}` : 'No circle on its way';
-  }
   let shownKey = '', shownAt = 0;
   // Looked at every frame, so the page is only touched where something has changed
   function show(tad) {
     const holds = tad ? Structures.atpHeld(tad) : 0;
-    bar.classList.toggle('hidden', !holds);
-    typeStat.classList.toggle('covered', !!tad && !!coverOf(tad));
-    if (!holds) return;
-    const has = tad.atp || 0, key = [tad.id, holds, floor(has * 10), tad.open > 0, !tad.circle].join();
+    const status = tad && Works.statusFor(tad);
+    bar.classList.toggle('hidden', !holds && !status);
+    bar.firstElementChild.classList.toggle('hidden', !holds);
+    const left = tad ? bareFor(tad) : 0, isInside = !!tad && !!Base.coverOf(tad, myTadpoles);
+    typeStat.classList.toggle('covered', isInside && !left);
+    typeStat.classList.toggle('bare', isInside && left > 0);
+    const seconds = isInside && left ? `${Math.ceil(left / 1000)} s` : '';
+    if ((typeStat.dataset.left || '') !== seconds) typeStat.dataset.left = seconds;
+    if (!holds && !status) return;
+    const has = tad.atp || 0, says = status?.text || '', key = [tad.id, holds, floor(has * 10), says, status?.is].join();
     if (key === shownKey && Date.now() - shownAt < 1000) return;
     shownKey = key;
     shownAt = Date.now();
-    const why = takesAtp(tad) ? whyNot(tad) : '', text = `${has > 0 && has < 1 ? '<1' : floor(has + 1e-6)}`, says = noteFor(tad);
+    const why = takesAtp(tad) ? whyNot(tad) : '', text = `${has > 0 && has < 1 ? '<1' : floor(has + 1e-6)}`;
     bar.style.setProperty('--share', min(1, has / holds).toFixed(3));
     bar.classList.toggle('low', !!tad.hasProtector && has < 0.25 * holds && !why.startsWith('Full'));
     if (number.textContent !== `${text}/${holds}`) number.innerHTML = `${text}<small>/${holds}</small>`;
     if (note.textContent !== says) note.textContent = says;
+    note.className = status?.is || '';
     button.classList.toggle('hidden', !takesAtp(tad) || isSecondaryWindow);
     button.classList.toggle('lack', !!why);
   }

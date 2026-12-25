@@ -865,7 +865,7 @@ function drawLines() {
   const tube = (ax, ay, bx, by, alpha) => {
     const m = bendOf(ax, ay, bx, by);
     ctx.lineCap = 'round';
-    for (const [width, style] of [[8, `rgba(120, 190, 220, ${0.22 * alpha})`], [5, `rgba(12, 40, 60, ${0.35 * alpha})`], [1.6, `rgba(210, 240, 255, ${0.5 * alpha})`]]) {
+    for (const [width, style] of [[11, `rgba(150, 206, 232, ${0.34 * alpha})`], [7.6, `rgba(9, 30, 48, ${0.62 * alpha})`]]) {
       ctx.lineWidth = width;
       ctx.strokeStyle = style;
       ctx.beginPath();
@@ -876,11 +876,16 @@ function drawLines() {
   };
   const draw = (creatures) => {
     for (const [i, a] of creatures.entries()) for (const b of creatures.slice(i + 1)) {
-      if (lineBetween(a, b)) tube(a.renderX ?? a.x, a.renderY ?? a.y, b.renderX ?? b.x, b.renderY ?? b.y, 1);
+      if (!lineBetween(a, b)) continue;
+      const [ax, ay, bx, by] = [a, b].flatMap(c => [c.easedX ?? c.renderX ?? c.x, c.easedY ?? c.renderY ?? c.y]);
+      tube(ax, ay, bx, by, 1);
+      if (creatures === myTadpoles) Works.drawTube(a, b); // What flows in it (works.js)
     }
   };
   draw(myTadpoles);
   for (const p of Object.values(players)) if (p.creatures?.length > 1) draw(p.creatures);
+  const asleep = Object.values(npcs).filter(n => n.isIdlePlayer && n.lines?.length);
+  if (asleep.length > 1) draw(asleep);
   if (lining && mouseWorld) tube(lining.x, lining.y, mouseWorld.x - view.width / 2 + camera.x, mouseWorld.y - view.height / 2 + camera.y, 0.6);
 }
 

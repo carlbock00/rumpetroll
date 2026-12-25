@@ -10,6 +10,7 @@
   const FADES_IN = HOUR / 2;     // Without ATP the circle shrinks: gone after this long
   const GROWS_IN = 5;            // And whole again, once there is some
   const SOFTENS = 0.1;           // Share of a blow that gets through to those inside
+  const OUTLAW = 20000;          // Whoever strikes at another player isn't protected for so long, in ms
 
   const BY_HAND = 10;            // Plankton for one ATP. A Powerhouse needs 2
   const HAND_RANGE = 320;        // Whoever is this close gives theirs for it
@@ -39,6 +40,13 @@
   const coverOf = (c, creatures) => creatures.find(p => covers(p, c)) || null;
   // How much of a blow gets through to one of them
   const softness = (c, creatures) => (c.hasProtector ? Structures.ARMOUR : coverOf(c, creatures) ? SOFTENS : 1);
+
+  // Those of a player's creatures that wild ones leave alone: whoever is in a circle, and the Protector it is of.
+  // Their ids, or null if there is no circle. Whoever has just attacked another player isn't among them
+  function leftAlone(creatures) {
+    const open = creatures.filter(p => p.circle > 0 && p.hasProtector);
+    return open.length ? new Set(creatures.filter(c => open.includes(c) || (!c.bare && open.some(p => covers(p, c)))).map(c => c.id)) : null;
+  }
 
   // ---------- What it lives on ----------
   const isOnGuard = (c) => c.type === 'tadpole' && !!c.guards;
@@ -82,8 +90,8 @@
   const isTooClose = (p, foe) => hypot(foe.x - p.x, foe.y - p.y) < (p.circle || 0) + GUARD_RANGE;
 
   const api = {
-    SOFTENS, BY_HAND, HAND_RANGE, NIGHT, DEFENDERS, BEGINNER_HOURS, GUARDS, GUARD_BURNS, GUARD_RANGE,
-    idOf, canFight, reachOf, covers, coverOf, softness, isOnGuard, guardsOf, burnsOf, live, networkOf, fuelOf, hoursOf, homeOf, patrolAt, isTooClose
+    SOFTENS, OUTLAW, BY_HAND, HAND_RANGE, NIGHT, DEFENDERS, BEGINNER_HOURS, GUARDS, GUARD_BURNS, GUARD_RANGE,
+    idOf, canFight, reachOf, covers, coverOf, softness, leftAlone, isOnGuard, guardsOf, burnsOf, live, networkOf, fuelOf, hoursOf, homeOf, patrolAt, isTooClose
   };
   if (isServer) module.exports = api;
   else root.Base = api;

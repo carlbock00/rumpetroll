@@ -45,7 +45,8 @@ module.exports = function createNight(ctx) {
       if (guards.length) watch(p, guards, now);
     }
     for (const c of cells) {
-      c.isCovered = !!Base.coverOf(c, protectors);
+      if (c.bare && now >= c.bareUntil) c.bare = false; // It had attacked somebody just before its owner left
+      c.isCovered = !c.bare && !!Base.coverOf(c, protectors);
       if (c.isCovered || c.circle) c.coveredAt = now;
     }
     return isOver && !protectors.some(p => p.circle);
@@ -87,7 +88,7 @@ module.exports = function createNight(ctx) {
     c.lastAttack = now; // Keeps it awake
   }
   const homeGap = (c) => { const r = roused.get(c); return r ? Math.hypot(c.x - r.home.x, c.y - r.home.y) : 0; };
-  const mayFollow = (c) => homeGap(c) < LEASH;
+  const mayFollow = (c) => !c.hasProtector && homeGap(c) < LEASH; // A Protector stays, or one could lure its circle away
   const damageOf = (c, usual) => Math.max(usual, Creature.damage(c));
   function swim(c, to, now) {
     const via = Terrain.headFor(c, to, c.radius, 500, now), course = Math.atan2(via.y - c.y, via.x - c.x);

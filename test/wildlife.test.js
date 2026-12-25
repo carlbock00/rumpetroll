@@ -111,6 +111,41 @@ describe('wild animals', { concurrency: true }, () => {
     await window.close();
   });
 
+  // One of ours beside a Protector, and an animal that would go for it. circle: how wide the Protector's is
+  async function shelter(kind, body, near = () => true) {
+    const window = await server.browser().play(), id = window.me.creatures[0].id, state = { circle: 150, ...somewhere('open', isOpenWater) };
+    const stay = () => {
+      const { x, y, circle } = state;
+      window.say('report', { ids: [id, 'base'], c: [{ id, x: x + 70, y, ...body }, { id: 'base', x, y, ...CELL, hasProtector: true, atp: 9, circle }] });
+      window.say('move', { x: x + 70, y, vx: 0, vy: 0 });
+    };
+    stay();
+    const timer = setInterval(stay, 100);
+    await sleep(400);
+    window.say('spawnEvent', kind);
+    const wild = () => [...window.inSight.values()].filter(c => c.variant?.startsWith(kind) && near(c));
+    await until(() => wild().length, `a ${kind}`, 10000);
+    const strikes = () => window.heard.filter(h => ['strike', 'aim'].includes(h.event) && h.message.id.startsWith(`npc_${kind}`));
+    return { window, id, state, wild, stay, strikes, leave: async () => { clearInterval(timer); await window.close(); } };
+  }
+  for (const [kind, body] of [['swarm', TADPOLE], ['hunter', CELL], ['harpooner', CELL]]) {
+    test(`in the circle of a Protector a ${kind} leaves everybody alone, and goes for them once it is gone`, async () => {
+      const { state, strikes, leave } = await shelter(kind, body);
+      await sleep(9000);
+      assert.equal(strikes().length, 0);
+      state.circle = 0;
+      await until(() => strikes().length, 'an attack', 30000);
+      await leave();
+    });
+  }
+  test('whoever strikes from within the circle is struck back', async () => {
+    const { window, id, state, wild, stay, strikes, leave } = await shelter('swarm', TADPOLE), beside = (one) => { Object.assign(state, { x: one.x - 95, y: one.y }); stay(); };
+    for (let i = 0; i < 12; i++) { beside(wild()[0]); await sleep(200); } // However close they are
+    assert.equal(strikes().length, 0);
+    await until(() => { const one = wild()[0]; beside(one); window.say('attackNPC', { npcId: one.id, damage: 1, attackerId: id }); return strikes().length; }, 'one that strikes back', 20000);
+    await leave();
+  });
+
   test('an amoeba leaves everybody alone until it is struck, then it and its pieces go for whoever did that', async () => {
     const { window, me, all, call, strikes, leave } = await meet('amoeba', { ...CELL, strengthLevel: 3 }), prey = await call();
     const other = await meet('amoeba', CELL, { x: me.x + 40, y: me.y }), beside = () => { Object.assign(me, { x: prey.x + 85, y: prey.y }); Object.assign(other.me, { x: prey.x - 85, y: prey.y }); };

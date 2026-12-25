@@ -9,6 +9,7 @@ const { bucket } = require('./gate');
 const Motion = require('./public/motion');
 const Structures = require('./public/structures');
 const Idling = require('./public/idling');
+const Base = require('./public/base');
 
 const HOUR = 3600000;
 const HIDDEN_FOR = 3000;              // A hidden tab stands still. After this long its creatures fall asleep
@@ -176,8 +177,9 @@ module.exports = function createPeople(ctx) {
     const { name } = player, now = Date.now();
     remove(player);
     for (const n of sleepersOf(name)) delete npcs[n.id];
-    const creatures = Creature.cleanAll(player.creatures.map(Creature.forSaving));
+    const creatures = Creature.cleanAll(player.creatures.map(Creature.forSaving)), bare = player.creatures.filter(c => c.bare).map(c => c.id);
     putInSea(name, creatures, now, player.isGuest);
+    for (const n of sleepersOf(name)) if (bare.includes(n.originalCreatureId)) Object.assign(n, { bare: true, bareUntil: now + Base.OUTLAW });
     keep(name, creatures, now);
   }
   // asleep: since when, or 0 while they are played

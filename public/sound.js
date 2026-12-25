@@ -211,6 +211,10 @@ const Sound = (() => {
         tone('effects', at, 45 + between(-1, 1), { to: 31, glide: 0.16, loud: 0.13 + 0.13 * power, attack: 0.006, fade: 0.32, pan });
         puff(at, { loud: 0.14 + 0.2 * power, fade: 0.26, cut: 520, pan });
       },
+      // A bubble closes around somebody, slips off again, or bursts
+      bubble(at, { power = 1, pan = 0 }) { tone('effects', at, 58, { to: 70, glide: 0.13, loud: 0.05 * power, attack: 0.03, fade: 0.3, pan }); tone('effects', at + 0.1, 77, { loud: 0.016 * power, attack: 0.01, fade: 0.4, pan }); },
+      slip(at, { power = 1, pan = 0 }) { tone('effects', at, 67, { to: 56, glide: 0.2, loud: 0.034 * power, attack: 0.02, fade: 0.3, pan }); },
+      pop(at, { power = 1, pan = 0 }) { tone('effects', at, 60, { to: 79, glide: 0.035, loud: 0.15 * power, attack: 0.003, fade: 0.07, pan }); puff(at + 0.02, { loud: 0.2 * power, fade: 0.1, cut: 2400, pan }); },
       kill(at) { run(at, [1, 3], { loud: 0.05, apart: 0.09, fade: 0.8, from: 62 }); puff(at, { loud: 0.2, fade: 0.4, cut: 700 }); },
       lost(at) { [64, 60, 55].forEach((note, i) => tone('effects', at + i * 0.24, note, { loud: 0.085, attack: 0.03, fade: 1.5, type: 'triangle', cut: 700 })); },
       born(at) { run(at, [0, 2, 4, 3], { loud: 0.055, apart: 0.15 }); },
@@ -226,7 +230,7 @@ const Sound = (() => {
 
   // ---------- In the game ----------
   const button = document.getElementById('soundBtn');
-  const APART = { eat: 0.07, hit: 0.09, hurt: 0.12, warn: 8, kill: 0.15, take: 0.1 }; // Not more often than that, in seconds
+  const APART = { eat: 0.07, hit: 0.09, hurt: 0.12, warn: 8, kill: 0.15, take: 0.1, bubble: 0.22, slip: 0.3, pop: 0.09 }; // Not more often than that, in seconds
   let isOn = localStorage.getItem('sound') !== 'off', audio = null, sea = null, timer = 0;
   const playedAt = {};
 

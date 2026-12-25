@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { startServer, sleep, until } = require('./helpers');
 const Base = require('../public/base');
 const Structures = require('../public/structures');
+const Biomes = require('../public/biomes');
 const Terrain = require('../public/terrain');
 
 describe('the circle', () => {
@@ -32,7 +33,10 @@ describe('the circle', () => {
   test('softens blows for all in it, but not for itself or another Protector', () => {
     const p = protector({ circle: 150 }), other = protector({ id: 'q', x: 60, circle: 0 }), near = { id: 'a', type: 'cell', x: 0, y: 149 }, far = { id: 'b', type: 'cell', x: 0, y: 151 }, all = [p, other, near, far];
     assert.deepEqual(all.map(c => Base.softness(c, all)), [Structures.ARMOUR, Structures.ARMOUR, 0.1, 1]);
+    assert.deepEqual([...Base.leftAlone([p, other, near, far])].sort(), ['a', 'p']); // Wild creatures go for none of those
+    assert.deepEqual([...Base.leftAlone([p, other, { ...near, bare: true }, far])], ['p']); // It has just attacked somebody
     p.circle = 0;
+    assert.equal(Base.leftAlone([p, other, near, far]), null);
     assert.equal(Base.softness(near, all), 1);
   });
   test('says how long it will last with what there is, and what is made', () => {
@@ -45,10 +49,10 @@ describe('the circle', () => {
 });
 
 let lane = 0;
-// Another place for each, far from all others, without rock in between
+// Another place for each, far from all others: clear water without rock around
 function nextLane() {
-  const y = 200000 + 5000 * ++lane;
-  return Array.from({ length: 24 }, (_, i) => i * 30 - 230).every(x => Terrain.distanceAt(x, y) > 60) ? y : nextLane();
+  const y = 200000 + 5000 * ++lane, places = Array.from({ length: 12 * 9 }, (_, i) => [(i % 12) * 60 - 230, y + Math.floor(i / 12) * 60 - 240]);
+  return places.every(([x, y]) => Terrain.distanceAt(x, y) > 60 && Biomes.valueAt('sight', x, y) === 1) ? y : nextLane();
 }
 async function colony(server, creatures, y) {
   const browser = server.browser();
@@ -86,6 +90,34 @@ describe('in the sea', () => {
     assert.deepEqual(report.story.map(c => [c.who, c.held, c.broke, c.times]), [[raider.me.you.name, true, undefined, 1]]);
     assert.deepEqual([report.lost, report.left, Math.round(report.hours)], [0, 3, 6]);
     await window.close();
+    await raider.close();
+  });
+
+  test('whoever attacked somebody right before leaving is not protected either', async () => {
+    const y = nextLane(), { name } = await colony(server, [{ type: 'cell', x: 0, hasProtector: true, atp: 6 }, { type: 'cell', x: 80, bare: true }], y);
+    const raider = await server.browser().play();
+    raider.put(150, y);
+    const victim = await until(() => raider.sees(c => c.ownerName === name && c.bare), 'the one without a bubble');
+    await until(() => raider.sees(c => c.ownerName === name && c.circle === 150), 'the circle');
+    strike(raider, victim, 150, y);
+    const blow = await raider.next('npcDamaged', d => d.npcId === victim.id);
+    assert.deepEqual([blow.isCovered, Math.round(blow.damage)], [false, 30]);
+    await raider.close();
+  });
+
+  test('nobody can lure a Protector away, nor a creature it is part of', async () => {
+    const y = nextLane(), body = (col) => ({ body: { id: 'B', col, row: 0, turn: 0 } });
+    const { name } = await colony(server, [{ type: 'cell', x: 0, hasProtector: true, atp: 6, ...body(0) }, { type: 'cell', x: 49, hasSword: true, ...body(1) }], y);
+    const raider = await server.browser().play();
+    raider.put(-70, y);
+    const home = await until(() => raider.sees(c => c.ownerName === name && c.circle === 150), 'the circle');
+    for (let i = 0; i < 8; i++) { // Always a bit further off
+      raider.put(-75 - i * 15, y);
+      strike(raider, home, -75 - i * 15, y, 5);
+      await sleep(400);
+    }
+    assert.ok(raider.heard.some(h => h.event === 'strike'), 'it strikes back');
+    assert.ok(Math.hypot(home.x, home.y - y) < 1, `${home.x}, ${home.y - y}`);
     await raider.close();
   });
 
@@ -276,9 +308,8 @@ describe('with everything allowed', () => {
     const name = owner.me.you.name, other = await server.browser().play(), stay = setInterval(() => other.put(0, y + 260), 200);
     const guard = () => other.sees(o => o.ownerName === name && o.guards === first);
     const way = [], from = await until(guard, 'the guard'), angle = () => { const g = guard(); return g && Math.atan2(g.easedY - y, g.easedX); };
-    for (let i = 0; i < 12; i++) { await sleep(500); way.push(angle()); }
-    const turned = way.slice(1).reduce((sum, a, i) => sum + Math.atan2(Math.sin(a - way[i]), Math.cos(a - way[i])), 0);
-    assert.ok(turned > 0.5, `it went ${turned.toFixed(2)} round`);
+    const turned = () => way.slice(-11).reduce((sum, a, i) => sum + (i ? Math.atan2(Math.sin(a - way.slice(-11)[i - 1]), Math.cos(a - way.slice(-11)[i - 1])) : 0), 0);
+    await until(async () => { await sleep(500); way.push(angle()); return way.length > 10 && turned() > 0.5; }, 'the guard to go round', 25000); // First it has to get to where its round is by now
     other.say('spawnEvent', 'swarm');
     const blow = await other.next('strike', s => s.id === from.id, 25000);
     assert.ok(blow.to);

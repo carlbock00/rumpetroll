@@ -27,6 +27,7 @@ const Landmarks = require('./public/landmarks');
 const Terrain = require('./public/terrain');
 const Structures = require('./public/structures');
 const Motion = require('./public/motion');
+const Base = require('./public/base');
 
 const app = express();
 const server = http.createServer(app);
@@ -113,6 +114,7 @@ const CELL_MIN_DIST_FROM_PLAYERS = 600;
 
 // World events, special creatures, venom, colony levels (see expansion.js)
 const expansion = createExpansion({
+  leavesAlone: (...who) => leavesAlone(...who),
   openBloom: (x, y) => world.openBloom(x, y), // world is made further down
   drift: (thing) => world.drift(thing),
   paceAt: (x, y) => Biomes.valueAt('speed', x, y),
@@ -158,7 +160,7 @@ const guards = createGuards({
   npcs: () => npcs,
   spawnVariant: expansion.spawnVariant,
   damageOf: (npc) => expansion.npcDamage(npc),
-  isSheltered: (x, y, npc) => world.isSheltered(x, y, npc),
+  isSheltered: (x, y, npc) => world.isSheltered(x, y, npc), leavesAlone: (...who) => leavesAlone(...who),
   strike: combat.strike,
   paceAt: (x, y) => Biomes.valueAt('speed', x, y),
   moveSpeed: NPC_MOVE_SPEED,
@@ -225,7 +227,7 @@ const wildlife = createWildlife({
   radiusOf: (kind) => expansion.VARIANTS[kind].radius,
   levelOf: expansion.levelOf,
   isClear: (x, y) => world.isClear(x, y),
-  isSheltered: (x, y, npc) => world.isSheltered(x, y, npc),
+  isSheltered: (x, y, npc) => world.isSheltered(x, y, npc), leavesAlone: (...who) => leavesAlone(...who),
   sightOf, drift: (npc) => world.drift(npc),
   tellNear: (x, y, event, data) => sight.near(x, y, event, data),
   cellResistance: CELL_DAMAGE_RESISTANCE
@@ -379,7 +381,7 @@ function pushApart(npc) {
 }
 
 // Joined cells are one body in their sleep, too: whatever moves one of them moves them all,
-// and the more there are, the less
+// and the more there are, the less. With a Protector among them they stay where they are
 function bodiesAsleep() {
   const bodies = new Map();
   for (const id in npcs) {
@@ -392,6 +394,7 @@ function bodiesAsleep() {
 }
 function holdTogether(cells) {
   const mean = (of) => cells.reduce((sum, c) => sum + of(c), 0) / cells.length;
+  if (cells.some(c => c.npc.hasProtector)) return cells.forEach(({ npc, x, y }) => Object.assign(npc, { x, y, vx: 0, vy: 0 }));
   const dx = mean(c => c.npc.x - c.x), dy = mean(c => c.npc.y - c.y), vx = mean(c => c.npc.vx), vy = mean(c => c.npc.vy);
   for (const { npc, x, y } of cells) Object.assign(npc, { x: x + dx, y: y + dy, vx, vy });
 }
@@ -483,8 +486,10 @@ function updateNPC(npc) {
     // The player's own position is the freshest, but says nothing about which creature it is
     const family = player.creatures?.length > 1 ? player.creatures : [{ ...player.creatures?.[0], x: player.x, y: player.y, type: player.type || 'tadpole' }];
     const spared = npc.type === 'cell' && npc.variant !== 'boss' && !isIdlePlayer ? withCell(family) : null;
+    let isSpared = false;
     for (const creature of family) {
       if (creature.x === undefined || creature.y === undefined) continue;
+      if (!isIdlePlayer && leavesAlone(npc, player, creature.id, now)) { isSpared = true; continue; }
       // Even an angry cell goes for the cells, not for those who came with them
       if (creature.type === 'cell' ? !huntsCells : spared?.has(creature.id)) continue;
       const creatureDist = Math.hypot(npc.x - creature.x, npc.y - creature.y);
@@ -494,6 +499,8 @@ function updateNPC(npc) {
       }
       hasVulnerableCreature = true;
     }
+
+    if (isSpared && !closestVulnerableCreature) continue; // All of them are in the circle of their Protector
 
     // Use the closest vulnerable creature for distance checks
     const dist = closestVulnerableCreature ? closestVulnerableDist : Math.sqrt((npc.x - player.x) ** 2 + (npc.y - player.y) ** 2);
@@ -763,6 +770,10 @@ function handleNPCDeath(npc) {
   delete npcs[npc.id];
 }
 
+// Nothing wild goes for a creature in the circle of a Protector, unless that player has just struck it
+const HOLDS_GRUDGE = 6000; // ms
+const leavesAlone = (npc, player, id, now = Date.now()) => !!player.safe?.has(id) && !(npc.provokedBy === player.id && now - (npc.lastHit || 0) < HOLDS_GRUDGE);
+
 // The water in which wild creatures may notice a player's creatures
 const NOTICE = 700;
 const ON_SCREEN = 1300; // What the widest screens show around them
@@ -782,6 +793,7 @@ function stepSea(time) {
   for (const player of present) {
     people.moveOn(player, time);
     player.realm = realmOf(player);
+    player.safe = Base.leftAlone(player.creatures);
   }
   sortIntoSquares();
   const bodies = bodiesAsleep();

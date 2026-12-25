@@ -2558,6 +2558,8 @@ function render() {
     }
   });
 
+  Works.draw();
+  Bubbles.draw();
   Scenery.drawAbove();
   for (const bar of healthBars.splice(0)) drawBar(...bar);
   Combat.draw();
@@ -2579,6 +2581,7 @@ function render() {
   }
 
   drawExpansionWorld();
+  Works.drawSigns();
   drawNames();
 
   // Draw damage texts

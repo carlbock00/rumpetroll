@@ -208,7 +208,7 @@ module.exports = function createColonies(ctx) {
 
   function hurtIdle(cell, damage, owner, by) {
     struck(cell, by);
-    if (cell.isCovered && by?.variant === 'raider') by.expiresAt = Math.min(by.expiresAt, Date.now() + WORN_OUT);
+    if ((cell.isCovered || cell.circle) && by?.variant === 'raider') by.expiresAt = Math.min(by.expiresAt, Date.now() + WORN_OUT);
     damage *= night.softness(cell);
     cell.health -= damage;
     cell.lastHit = clock();
@@ -241,7 +241,7 @@ module.exports = function createColonies(ctx) {
     // while everybody else strikes back
     for (let round = 0; round < ROUNDS && threat > 0; round++) {
       for (let bites = Math.ceil(threat / 45); bites > 0; bites--) {
-        const outer = cells.filter(c => c.health > 0).sort((a, b) => Math.hypot(b.x - at.x, b.y - at.y) - Math.hypot(a.x - at.x, a.y - at.y))[0];
+        const outer = cells.filter(c => c.health > 0 && !c.isCovered).sort((a, b) => Math.hypot(b.x - at.x, b.y - at.y) - Math.hypot(a.x - at.x, a.y - at.y))[0];
         if (!outer) return;
         hurtIdle(outer, RAIDER_BITE, owner);
       }
@@ -271,9 +271,11 @@ module.exports = function createColonies(ctx) {
     npc.provoked = true;
     // Whoever just hurt it gets bitten back, if close enough; otherwise the nearest of the colony, jobs first
     const prey = now - npc.lastHit < 4000 && ctx.closestCreature(npc, 260);
+    // Whoever is in the circle of a Protector they can hardly hurt: so they go for the Protector, or for those outside
+    const safe = Base.leftAlone(colony.cells);
     let target = null, best = Infinity;
     for (const c of colony.cells) {
-      if (c.health <= 0) continue;
+      if (c.health <= 0 || (safe?.has(c.id) && !c.hasProtector)) continue;
       const d = Math.hypot(c.x - npc.x, c.y - npc.y) + (c.job ? 0 : 200);
       if (d < best) { best = d; target = c; }
     }
@@ -326,6 +328,7 @@ module.exports = function createColonies(ctx) {
         caughtUpTo = from + i * 1000;
         workAway(owner, alive, caughtUpTo, shift);
         if (i % 3600 || night.safeFor(owner, caughtUpTo)) continue;
+        for (const c of alive) c.health = c.maxHealth; // An hour is long enough for any wound
         if (alive.filter(c => c.job).length >= RAID_MIN_JOBS) resolveRaid(owner, alive);
         alive = cells.filter(c => c.health > 0);
         if (alive.length !== shift.n) shift = shiftOf(alive);

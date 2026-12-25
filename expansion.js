@@ -371,7 +371,7 @@ module.exports = function createExpansion(ctx) {
       return true;
     }
 
-    const near = nearestPlayer(npc);
+    const near = nearestPlayer(npc, npc.variant !== 'golden'); // That one flees from everybody
 
     if (npc.variant === 'golden') {
       npc.provoked = false;
@@ -448,18 +448,19 @@ module.exports = function createExpansion(ctx) {
     npc.targetChangeTime = now;
   }
 
-  function* playerBodies() {
+  // hunter: a wild creature that is after them. In the circle of a Protector it leaves them alone
+  function* playerBodies(hunter) {
     for (const p of activePlayers()) {
       if (p.testMode) continue;
       for (const c of Array.isArray(p.creatures) && p.creatures.length ? p.creatures : [p]) {
-        if (finite(c.x) && finite(c.y)) yield c;
+        if (finite(c.x) && finite(c.y) && !(hunter && ctx.leavesAlone(hunter, p, c.id))) yield c;
       }
     }
   }
 
-  function nearestPlayer(npc) {
+  function nearestPlayer(npc, isHunting) {
     let best = null;
-    for (const c of playerBodies()) {
+    for (const c of playerBodies(isHunting && npc)) {
       const dist = Math.hypot(c.x - npc.x, c.y - npc.y);
       if (!best || dist < best.dist) best = { x: c.x, y: c.y, dist };
     }

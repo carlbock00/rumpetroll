@@ -481,8 +481,8 @@ const Cells = (() => {
       ctx.restore();
       stamp(bubble(), 0, 0, r * 2.16, 0, 0.95);
     } else if (entity.job === 'power') {
-      // One huge mitochondrion; sparks leave it while there is ATP
-      const live = (entity.atp || 0) > 0, pulse = 0.5 + 0.5 * sin(t * 3.4);
+      // One huge mitochondrion; sparks leave it while it works, or has some ATP
+      const live = (entity.atp || 0) > 0 || !!entity.jobBusy, pulse = 0.5 + 0.5 * sin(t * 3.4);
       drawGlow(0, 0, R * (0.95 + 0.1 * pulse), '255, 150, 60', live ? 0.45 + 0.25 * pulse : 0.2);
       stamp(mito(), 0, 0, R * 1.3, turn - 0.4 + sin(t * 0.8) * 0.06, live ? 1 : 0.8);
       if (live) shine(() => {

@@ -547,18 +547,26 @@ body {
 }
 .atp.low .vital > svg { animation: heartbeat 0.9s ease-in-out infinite; }
 .atp-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 3px 6px; min-height: 26px; margin-top: 3px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.atp-more > span { flex: 1; margin-left: 9px; }
-@media (max-width: 800px) { .atp-more { gap: 3px; font-size: 11px; } .atp-more > span { margin-left: 2px; } .atp-more button { padding: 4px 8px; font-size: 11.5px; } }
+.atp-more > span { flex: 1 1 86px; margin-left: 3px; font-size: 11.5px; letter-spacing: -0.2px; }
+@media (max-width: 800px) { .atp-more { gap: 3px; font-size: 11px; } .atp-more > span { margin-left: 1px; font-size: 11px; } .atp-more button { padding: 4px 7px; font-size: 11.5px; } }
 .atp-more > span:empty { display: none; }
+.atp .vital.hidden { display: none; }
+.atp-more > span { white-space: normal; line-height: 15px; }
+.atp-more > span::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; vertical-align: 1px; background: rgba(150, 175, 195, 0.6); }
+.atp-more > .runs { color: #b9f3d2; } .atp-more > .runs::before { background: #5df0a4; box-shadow: 0 0 7px #5df0a4; animation: runs 1.4s ease-in-out infinite; }
+.atp-more > .waits { color: #ffe3a6; } .atp-more > .waits::before { background: #ffcf5c; }
+.atp-more > .lacks { color: #ffb4a2; } .atp-more > .lacks::before { background: #ff6b52; box-shadow: 0 0 7px #ff6b52; }
+@keyframes runs { 50% { opacity: 0.45; } }
 #guardBtn.on { color: rgb(128, 236, 222); background: rgba(128, 236, 222, 0.16); }
-.atp-more button { flex: none; padding: 4px 10px; border: 1px solid rgba(var(--tone), 0.6); border-radius: 13px; color: rgb(var(--tone)); font: 600 12px var(--font); background: rgba(var(--tone), 0.12); cursor: pointer; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.atp-more button { flex: none; padding: 4px 8px; border: 1px solid rgba(var(--tone), 0.6); border-radius: 13px; color: rgb(var(--tone)); font: 600 12px var(--font); background: rgba(var(--tone), 0.12); cursor: pointer; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .atp-more button:hover { background: rgba(var(--tone), 0.24); }
 .atp-more button:active { transform: scale(0.96); }
 .atp-more button.lack { border-color: var(--edge); color: var(--muted); background: none; }
-.atp-more small { margin-left: 3px; color: var(--muted); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.atp-more small { margin-left: 1px; color: var(--muted); font-size: 11px; font-weight: 500; white-space: nowrap; }
 .atp-more .cost-icon { width: 13px; height: 13px; vertical-align: -2px; }
 /* In the circle of a Protector */
 .creature-name.covered::after { content: '⛨'; margin-left: 7px; color: rgb(128, 236, 222); font-size: 0.85em; }
+.creature-name.bare::after { content: '⛨ ' attr(data-left); margin-left: 7px; color: rgb(255, 176, 120); font-size: 0.85em; font-variant-numeric: tabular-nums; } /* Its bubble has burst: back in so long */
 .help-link { padding: 0; border: 0; color: var(--gold); font: inherit; background: none; cursor: pointer; text-align: left; }
 .help-link:hover { text-decoration: underline; }
 
