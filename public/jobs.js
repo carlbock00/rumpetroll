@@ -16,22 +16,22 @@ function workJobs() {
   }
 }
 
-// Toxin glands shoot whatever wild thing comes for the colony
+// Toxin glands shoot whatever wild thing comes for the colony, and other players' creatures that have just hurt one of ours
 const isFoe = (n) => !n.isIdlePlayer && !n.calm && n.variant !== 'golden' && n.health > 0 && (n.provoked || !!n.variant || n.type === 'cell');
 function fireGlands() {
   if (!isPlaying()) return;
-  const now = Date.now();
+  const now = Date.now(), attackers = strangersAtUs();
   for (const gland of myTadpoles) {
     if (gland.job !== 'gland' || (gland.atp || 0) < 1 || now - (gland.shotAt || 0) < Structures.GLAND_COOLDOWN) continue;
     let foe = null, best = Structures.grown(gland, 'range');
-    for (const n of Object.values(npcs)) {
+    for (const n of [...Object.values(npcs).filter(isFoe), ...attackers]) {
       const d = Math.hypot(n.x - gland.x, n.y - gland.y);
-      if (d < best && isFoe(n) && Terrain.sees(gland, n)) { best = d; foe = n; }
+      if (d < best && Terrain.sees(gland, n)) { best = d; foe = n; }
     }
     if (!foe) continue;
     gland.shotAt = now;
     gland.atp -= 1;
-    socket.emit('glandShoot', { npcId: foe.id, gland: gland.id, x: gland.x, y: gland.y });
+    socket.emit('glandShoot', { [npcs[foe.id] ? 'npcId' : 'preyId']: foe.id, gland: gland.id, x: gland.x, y: gland.y });
   }
 }
 

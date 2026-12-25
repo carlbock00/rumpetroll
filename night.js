@@ -1,7 +1,9 @@
-// What protects a colony. New ones can't be attacked for a while. Later, Protectors put a shield
+// What protects a colony. New ones can't be attacked for a while, unless they attack another player
+// themselves. Later, Protectors put a shield
 // around the whole colony a minute after its owner has left. It takes the hits until it breaks,
 // and lives on the plankton stored when the owner left: once that is gone, it fades.
-// Without a shield, all sleepers rise against whoever hurts one of them.
+// All sleepers rise against another player who strikes at one of them, and against a wild creature
+// that gets through to one.
 const Shield = require('./public/shield');
 const Creature = require('./creature');
 const Structures = require('./public/structures');
@@ -74,12 +76,18 @@ module.exports = function createNight(ctx) {
   const { state, beginnerTime, delay } = ctx;
   state.born ||= {};
   state.shields ||= {};
-  const parts = [state.born, state.shields];
+  state.fair ||= {}; // Who has attacked another player
+  const parts = [state.born, state.shields, state.fair];
 
   // ---------- Beginners ----------
-  const colonyBegan = (owner) => { state.born[owner] = Date.now(); };
+  const colonyBegan = (owner) => { state.born[owner] = Date.now(); delete state.fair[owner]; };
   // How much longer it can't be attacked, in ms. Colonies from before this rule have no birthday
-  const safeFor = (owner, now = Date.now()) => (Object.hasOwn(state.born, owner) ? Math.max(0, state.born[owner] + beginnerTime - now) : 0);
+  const safeFor = (owner, now = Date.now()) => (Object.hasOwn(state.born, owner) && !state.fair[owner] ? Math.max(0, state.born[owner] + beginnerTime - now) : 0);
+  // Whoever attacks another player can be attacked back from then on. Returns true if that changes anything
+  function forfeit(owner) {
+    if (!safeFor(owner)) return false;
+    return state.fair[owner] = true;
+  }
 
   // ---------- Shields ----------
   const shieldOf = (owner) => (Object.hasOwn(state.shields, owner) ? state.shields[owner] : null);
@@ -105,7 +113,7 @@ module.exports = function createNight(ctx) {
     if (!s?.isUp) return false;
     hitShield(s, damage, now);
     show(s, ctx.sleepersOf(owner));
-    ctx.tellNear(cell.x, cell.y, 'shieldHit', { id: cell.id, isBroken: !s.isUp });
+    ctx.tellNear(cell.x, cell.y, 'shieldHit', { id: cell.id, isBroken: !s.isUp, left: Math.floor(s.hp / strengthOf(ctx.sleepersOf(owner)) * 100) }); // left: in percent
     return true;
   }
   const wake = (owner) => { delete state.shields[owner]; };
@@ -167,6 +175,6 @@ module.exports = function createNight(ctx) {
   function forget(owner) { for (const part of parts) delete part[owner]; }
   function rename(from, to) { for (const part of parts) if (Object.hasOwn(part, from)) { part[to] = part[from]; delete part[from]; } }
 
-  return { colonyBegan, safeFor, step, takes, shieldOf, wake, rise, stir, mayFollow, damageOf, forget, rename };
+  return { colonyBegan, safeFor, forfeit, step, takes, shieldOf, wake, rise, stir, mayFollow, damageOf, forget, rename };
 };
 Object.assign(module.exports, { newShield, stepShield, hitShield, strengthOf });

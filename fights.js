@@ -70,6 +70,11 @@ module.exports = function createFights(ctx) {
     return true;
   }
 
+  // And whoever attacks somebody else is safe no longer
+  function attacks(player, whom) {
+    if (colonies.night.forfeit(player.name)) people.tell(player.name, 'safetyOver', { whom });
+  }
+
   // Strikes of players' creatures under way: creature → { to, at }
   const begun = new Map();
   setInterval(() => { for (const [id, { at }] of begun) if (Date.now() - at > ANNOUNCED) begun.delete(id); }, 10000).unref();
@@ -112,7 +117,10 @@ module.exports = function createFights(ctx) {
         if (isSafe(npc.ownerName, socket)) return;
         if (colonies.night.shieldOf(npc.ownerName)?.isUp) {
           const force = strength(player, from.c, data.damage);
-          if (force) colonies.guarded(npc, force, player);
+          if (!force) return;
+          attacks(player, npc.ownerName);
+          colonies.guarded(npc, force, player);
+          colonies.night.rise(npc.ownerName, npc, socket.id); // They strike back from behind it
           return;
         }
       }
@@ -126,6 +134,7 @@ module.exports = function createFights(ctx) {
       npc.provoked = true;
       npc.provokedBy = socket.id;
       if (npc.isIdlePlayer) {
+        attacks(player, npc.ownerName);
         colonies.guarded(npc, 0, player); // Remembers who it was
         colonies.night.rise(npc.ownerName, npc, socket.id);
       }
@@ -147,6 +156,7 @@ module.exports = function createFights(ctx) {
       if (isSafe(target.name, socket)) return;
       const damage = strength(player, from.c, data.damage);
       if (!damage) return;
+      attacks(player, target.name);
       const strike = player.creatures.some(c => c.id === data.strike) ? data.strike : from.c.id; // Joined cells strike as one
       people.tell(target.name, 'playerAttacked', { by: from.c.id, strike, creatureId: victim.id, damage, crit: !!data.crit, x: from.x, y: from.y });
     });

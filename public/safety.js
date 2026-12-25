@@ -22,6 +22,15 @@ const Safety = (() => {
     clockBox.animate({ scale: [1, 1.16, 1], filter: ['brightness(1)', 'brightness(1.8)', 'brightness(1)'] }, { duration: 1300, easing: 'ease-out' });
   }
 
+  // We have attacked another player: now we can be attacked as well
+  function forfeit(whom) {
+    safeUntil = Date.now();
+    wasSafe = false;
+    showClock();
+    announce(`You attacked ${whom}: others can attack you now`, 'swarm');
+    clockBox.animate({ scale: [1, 1.16, 1] }, { duration: 700, easing: 'ease-out' });
+  }
+
   const shieldHours = () => (myTadpoles.some(t => t.hasProtector) ? Shield.hoursFor(Shield.holds(myTadpoles)) : 0);
   const inWords = (hours) => (hours >= LONGEST ? `${LONGEST}+ h` : hours >= 1 ? `${Math.floor(hours)} h` : `${Math.max(1, Math.round(hours * 60))} min`);
 
@@ -64,6 +73,15 @@ const Safety = (() => {
 
   // ---------- Shields in the sea ----------
   const hits = new Map(); // sleeper → { at, isBroken }
+  let toldAt = 0;
+  // left: what it still holds, in percent
+  function takeShieldHit({ id, isBroken, left }) {
+    const now = Date.now(), c = npcs[id];
+    hits.set(id, { at: now, isBroken });
+    if (!c || (now - toldAt < 450 && !isBroken)) return;
+    toldAt = now;
+    spawnDamageText(c.easedX ?? c.x, (c.easedY ?? c.y) - (c.radius || 9) - 14, 0, isBroken ? 'Shield broken' : `Shield ${left}%`);
+  }
   function draw() {
     const now = Date.now();
     for (const [id, hit] of hits) if (now - hit.at > 700) hits.delete(id);
@@ -94,7 +112,8 @@ const Safety = (() => {
     });
     document.documentElement.addEventListener('mouseleave', (e) => { if (e.clientY <= 0) warn(); });
     Farewell.listen();
-    socket.on('shieldHit', ({ id, isBroken }) => hits.set(id, { at: Date.now(), isBroken }));
+    socket.on('shieldHit', takeShieldHit);
+    socket.on('safetyOver', ({ whom }) => forfeit(whom));
     setInterval(showMoon, 500);
     setInterval(showClock, 200);
   }

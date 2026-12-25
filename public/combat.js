@@ -207,7 +207,7 @@ const Combat = (() => {
     if (s && !s.isOver) advance(Object.assign(s, { at: min(s.at, Date.now() - s.impact) }));
     const seen = fighters.get(data.strike)?.seen, isHit = seen && Date.now() - seen.at < 900 ? seen.isHit : !isSlipping(target);
     if (!isHit) return socket.emit('missed', { id: data.strike });
-    raiseAlarm(takeHit(target, data, data.damage, { crit: data.crit }), strangers[data.by]);
+    raiseAlarm(takeHit(target, data, data.damage, { crit: data.crit }), strangers[data.by] || npcs[data.by]);
   }
 
   // ---------- Open after a miss ----------

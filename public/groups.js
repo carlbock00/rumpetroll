@@ -240,6 +240,11 @@ function raiseAlarm(victim, foe) {
   alarms.get(key).set(foe.id, Date.now());
 }
 const alarmKey = (head) => head.group || head.id; // Outlives the head
+// Other players' creatures that have just hurt one of ours
+function strangersAtUs(now = Date.now()) {
+  const ids = [...alarms.values()].flatMap(hits => [...hits].filter(([, at]) => now - at < ALARM_TIME).map(([id]) => id));
+  return [...new Set(ids)].map(id => strangers[id]).filter(isAlive);
+}
 
 // Wild creatures that belong together: a swarm, a band of raiders, the guards of one place
 const packOf = (foe) => foe.pool || (['swarm', 'raider'].includes(foe.variant) ? foe.variant : null);

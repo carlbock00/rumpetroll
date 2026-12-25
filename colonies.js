@@ -152,20 +152,24 @@ module.exports = function createColonies(ctx) {
       if (ctx.npcs()[foe.id] && foe.health > 0) ctx.damageNPC(foe, Structures.grown(gland, 'poison') || 15, sid || null);
     }, 250);
   }
-  // Glands of idle colonies shoot by themselves
+  // At a creature of another player. What the hit does to it is up to that player's browser
+  function shootAt(gland, owner, prey) {
+    shotAt.set(gland.id, Date.now());
+    io.emit('glandShot', { x: gland.x, y: gland.y, tx: prey.x, ty: prey.y });
+    setTimeout(() => ctx.tell(owner.name, 'playerAttacked', { by: gland.id, creatureId: prey.id, damage: Structures.grown(gland, 'poison') || 15, x: gland.x, y: gland.y }), 250);
+  }
+  const nearestTo = (gland, foes) => foes.map(foe => ({ foe, d: Math.hypot(foe.x - gland.x, foe.y - gland.y) }))
+    .filter(({ d }) => d < Structures.grown(gland, 'range')).sort((a, b) => a.d - b.d).find(({ foe }) => Terrain.sees(gland, foe))?.foe;
+  // Glands of idle colonies shoot by themselves: at wild foes, and at the player who attacks them
   setInterval(() => {
-    const now = Date.now(), foes = Object.values(ctx.npcs()).filter(isFoe);
-    if (!foes.length) return;
-    for (const gland of idleCells()) {
-      if (gland.job !== 'gland' || (gland.atp || 0) < 1 || now - (shotAt.get(gland.id) || 0) < Structures.GLAND_COOLDOWN) continue;
-      let foe = null, best = Structures.grown(gland, 'range');
-      for (const n of foes) {
-        const d = Math.hypot(n.x - gland.x, n.y - gland.y);
-        if (d < best && Terrain.sees(gland, n)) { best = d; foe = n; }
-      }
-      if (!foe) continue;
+    const now = Date.now(), glands = idleCells().filter(c => c.job === 'gland' && (c.atp || 0) >= 1 && now - (shotAt.get(c.id) || 0) >= Structures.GLAND_COOLDOWN);
+    if (!glands.length) return;
+    const foes = Object.values(ctx.npcs()).filter(isFoe);
+    for (const gland of glands) {
+      const attacker = gland.provoked && gland.provokedBy && ctx.playerOf(gland.provokedBy), foe = nearestTo(gland, foes), prey = !foe && attacker && !attacker.isDead && nearestTo(gland, creaturesOf(attacker));
+      if (!foe && !prey) continue;
       gland.atp -= 1;
-      shoot(gland, foe, null);
+      foe ? shoot(gland, foe, null) : shootAt(gland, attacker, prey);
     }
   }, 200);
 
@@ -348,15 +352,18 @@ module.exports = function createColonies(ctx) {
 
   // ---------- What players do ----------
   function register(socket) {
-    // A toxin gland in the browser fired: check it could, then hurt
+    // A toxin gland in the browser fired: check it could, then hurt. At something wild (npcId), or a creature of another player (preyId)
     socket.on('glandShoot', (data) => {
-      const p = ctx.playerOf(socket.id), foe = data && ctx.npcs()[data.npcId];
-      if (!p || !foe || !isFoeOrWild(foe) || typeof data.gland !== 'string') return;
+      const p = ctx.playerOf(socket.id), owner = p && typeof data?.preyId === 'string' && Object.values(ctx.players()).find(o => o !== p && !o.isDead && !o.isInactive && creaturesOf(o).some(c => c.id === data.preyId));
+      const foe = owner ? creaturesOf(owner).find(c => c.id === data.preyId) : data && typeof data.npcId === 'string' && ctx.npcs()[data.npcId];
+      if (!p || !foe || !(owner ? !night.safeFor(owner.name) : isFoeOrWild(foe)) || typeof data.gland !== 'string') return;
       const gland = creaturesOf(p).find(c => c.id === data.gland && c.job === 'gland');
       if (!gland || !(Math.hypot(gland.x - data.x, gland.y - data.y) < 300)) return;
       if (!(Math.hypot(foe.x - data.x, foe.y - data.y) < Structures.grown(gland, 'range') + 80) || !Terrain.sees(gland, foe)) return;
       if (Date.now() - (shotAt.get(gland.id) || 0) < Structures.GLAND_COOLDOWN * 0.8) return;
-      shoot({ ...gland, x: data.x, y: data.y }, foe, p.id);
+      if (!owner) return shoot({ ...gland, x: data.x, y: data.y }, foe, p.id);
+      night.forfeit(p.name);
+      shootAt({ ...gland, x: data.x, y: data.y }, owner, foe);
     });
   }
   const isFoeOrWild = (n) => !n.isIdlePlayer && !n.calm && n.variant !== 'golden' && n.health > 0;

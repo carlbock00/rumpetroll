@@ -3,6 +3,7 @@ const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { startServer, sleep, until } = require('./helpers');
 const { newShield, stepShield, hitShield, strengthOf } = require('../night');
+const Terrain = require('../public/terrain');
 
 const HOUR = 3600, DELAY = 60000;
 const protector = (more) => ({ id: 'p', type: 'cell', hasProtector: true, health: 120, food: 50, ...more });
@@ -65,7 +66,11 @@ describe('the shield', () => {
 });
 
 let lane = 0;
-const nextLane = () => 200000 + 5000 * ++lane;
+// Another place for each, far from all others, without rock in between
+function nextLane() {
+  const y = 200000 + 5000 * ++lane;
+  return Array.from({ length: 24 }, (_, i) => i * 30 - 230).every(x => Terrain.distanceAt(x, y) > 60) ? y : nextLane();
+}
 async function colony(server, creatures, y) {
   const browser = server.browser();
   await browser.ask('session');
@@ -111,6 +116,35 @@ describe('in the sea', () => {
     assert.equal(raider.heard.filter(h => h.event === 'strike').length, 0);
     strike(raider, victim, 60, y, 5);
     await until(() => new Set(raider.heard.filter(h => h.event === 'strike' && h.message.to === me).map(h => h.message.id)).size >= 3, 'all three to strike', 15000);
+    await raider.close();
+  });
+
+  test('they strike back at a player from behind their shield as well, and see it wear off', async () => {
+    const y = nextLane(), { name } = await colony(server, [{ type: 'cell', x: 0, hasProtector: true, food: 30 }, { type: 'cell', x: 70, hasSword: true }], y);
+    const raider = await server.browser().play(), me = raider.me.creatures[0].id;
+    raider.put(150, y);
+    const victim = await until(() => raider.sees(c => c.ownerName === name && c.hasSword && c.shield === 1), 'the shield');
+    strike(raider, victim, 150, y, 14);
+    assert.ok((await raider.next('shieldHit')).left < 100);
+    const blow = await raider.next('strike', (s) => s.to === me, 9000);
+    assert.ok(blow.damage > 0);
+    assert.equal(raider.sees(c => c.id === victim.id).health, victim.health);
+    await raider.close();
+  });
+
+  test('a toxin gland shoots at the player who attacks, and at nobody else', async () => {
+    const y = nextLane(), { name } = await colony(server, [{ type: 'cell', job: 'gland', atp: 6, x: 0 }, { type: 'tadpole', x: 120, health: 60 }], y);
+    const raider = await server.browser().play(), passer = await server.browser().play();
+    passer.put(-150, y);
+    raider.put(190, y);
+    const victim = await until(() => raider.sees(c => c.ownerName === name && c.type === 'tadpole'), 'the tadpole');
+    await sleep(500);
+    assert.equal(raider.heard.filter(h => h.event === 'playerAttacked').length, 0);
+    strike(raider, victim, 190, y, 5);
+    const hit = await raider.next('playerAttacked');
+    assert.deepEqual([hit.creatureId, hit.damage], [raider.me.creatures[0].id, 15]);
+    assert.equal(passer.heard.filter(h => h.event === 'playerAttacked').length, 0);
+    await passer.close();
     await raider.close();
   });
 
@@ -197,5 +231,32 @@ describe('beginners', () => {
     const window = await browser.play();
     assert.ok(window.me.safeFor > 0 && window.me.safeFor < 3598500, `${window.me.safeFor}`);
     await window.close();
+  });
+});
+
+describe('new here, and attacking', () => {
+  let server;
+  before(async () => { server = await startServer({ env: { BEGINNER_MINUTES: '0.1' } }); }); // 6 seconds
+  after(() => server.stop());
+
+  test('whoever strikes at another player can be attacked from then on', async () => {
+    const y = nextLane(), { name } = await colony(server, [{ type: 'cell', x: 0, food: 3 }], y), old = await server.browser().play();
+    old.put(400, y);
+    await sleep(6200);
+    const fresh = await server.browser().play(), mine = fresh.me.creatures[0].id;
+    fresh.put(60, y);
+    old.put(130, y);
+    const attackFresh = () => old.say('attackPlayer', { targetId: fresh.me.id, creatureId: mine, damage: 5, attackerId: old.me.creatures[0].id, x: 130, y });
+    await until(() => old.sees(c => c.id === mine), 'the newcomer');
+    attackFresh();
+    assert.match((await old.next('colonyNews')).text, /is new here/);
+    assert.equal(fresh.heard.filter(h => h.event === 'playerAttacked').length, 0);
+
+    strike(fresh, await sleeper(fresh, name), 60, y, 5);
+    assert.equal((await fresh.next('safetyOver')).whom, name);
+    attackFresh();
+    assert.equal((await fresh.next('playerAttacked')).creatureId, mine);
+    await fresh.close();
+    await old.close();
   });
 });
