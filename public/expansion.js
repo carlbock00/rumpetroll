@@ -22,7 +22,7 @@ const COLONY_TREE = {
   // Joining and sharing
   adhesion: { at: [1, 1], needs: 'nucleus', icon: '🧲', name: 'Cell Adhesion', hint: 'Some touches never let go', effect: 'Cells can join edge to edge into one body', dna: 1 },
   endosymbiosis: { at: [1, 2], needs: 'adhesion', icon: '🦠', name: 'Endosymbiosis', hint: 'Strangers move in and become family', effect: 'Tadpoles and bacteria can join bodies too', dna: 2 },
-  nanotubes: { at: [2, 1], needs: 'nucleus', icon: '🪢', name: 'Nanotubes', hint: 'Give without letting go', effect: 'Plankton and ATP flow through tubes between creatures', dna: 2 },
+  nanotubes: { at: [2, 1], needs: 'nucleus', icon: '🪢', name: 'Nanotubes', hint: 'Give without letting go', effect: 'Tubes bring plankton from bacteria to Powerhouses and Vacuoles', dna: 2 },
   sharedStores: { at: [2, 3], needs: 'endosymbiosis', icon: '🤲', name: 'Shared Stores', hint: 'One mouth, many bellies', effect: 'Plankton you can\'t hold goes to your hungriest creature', dna: 2 },
   schooling: { at: [2, 4], needs: 'sharedStores', icon: '🐟', name: 'Schooling', hint: 'Wounds close faster in good company', effect: '+50% healing near another of yours', ranks: 3, gene: 'school' },
   // Jobs for cells

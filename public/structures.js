@@ -1,8 +1,8 @@
 // Jobs: what a cell can become instead of a fighter. A storage cell or a wall is
 // still a cell that moves (slowly), joins others and stays when its owner leaves.
-// Cells joined into one body, or linked by nanotubes, share what they make. Whatever swims about
-// pays with plankton. What belongs to a base lives on ATP, and grows on it, too. What
-// Protectors do with it is in base.js.
+// Nanotubes bring plankton to where it is needed; being joined alone doesn't. Whatever swims about
+// pays with plankton. What belongs to a base lives on ATP, and grows on it, too: all in the base share
+// one stock of it. Which ones that are, and what Protectors do with it, is in base.js.
 // Loaded by the browser as a script and by the server through require().
 (function (root) {
   // cost: in items (plankton is one), tech: colony research it needs.
