@@ -8,7 +8,7 @@ const Phone = (() => {
   const foot = byId('foot'), actions = byId('actions');
   // From top to bottom, and where each of them is at home
   const guests = [
-    [byId('chatDisplay'), foot], [document.querySelector('.bottom-stack'), foot], [byId('creatureList'), foot], [byId('goalPanel'), foot], [actions, foot], [document.querySelector('.overlay-top'), foot],
+    [byId('alerts'), foot], [byId('chatDisplay'), foot], [document.querySelector('.bottom-stack'), foot], [byId('creatureList'), foot], [byId('goalPanel'), foot], [actions, foot], [document.querySelector('.overlay-top'), foot],
     [byId('openTreeBtn'), actions], [byId('upgradeBtn'), actions], [byId('evolveBtn'), actions], [byId('goalBtn'), actions]
   ].map(([guest, host]) => {
     const home = document.createComment(guest.id || guest.className);

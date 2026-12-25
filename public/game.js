@@ -2214,6 +2214,7 @@ function handleDeath(tad) {
   selectedTadpoles.delete(tad.id);
   socket.emit('creatureDied', { creatureId: tad.id });
   Away.lost(tad);
+  Alerts.lost(tad);
   Sound.play(myTadpoles.length ? 'lost' : 'gone');
   if (myTadpoles.length) {
     syncCreaturesToServer();
@@ -2600,6 +2601,7 @@ function render() {
   updateHibernationMenu();
 
   SeaMap.draw();
+  Alerts.update();
 }
 
 function drawVignette() {

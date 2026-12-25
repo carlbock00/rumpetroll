@@ -1421,6 +1421,21 @@ body:not(.may-cheat) .only-cheats { display: none; }
 .map-tip .where { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 @media (max-width: 600px), (max-height: 500px) { .map-window { inset: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); } }
 
+/* Creatures that are attacked out of view, see alerts.js. The same red as on the maps and at the edge */
+.alerts { position: fixed; top: 72px; left: 50%; z-index: 3400; display: flex; flex-direction: column; align-items: center; gap: 6px; transform: translateX(-50%); pointer-events: none; }
+.alert { position: relative; display: flex; align-items: center; gap: 12px; overflow: hidden; padding: 8px 20px 10px 13px; font: inherit; font-size: 14px; line-height: 18px; text-align: left; white-space: nowrap; color: #fff; background: #4a1820; border: 1px solid rgba(255, 98, 92, 0.75); border-radius: 21px; box-shadow: 0 0 26px rgba(255, 70, 70, 0.35); cursor: pointer; pointer-events: auto; animation: alert-in 0.25s ease-out; }
+.alert:hover { background: #64202a; }
+.alert b { font-weight: 700; }
+.alert small { font-size: 14px; color: #ffc9c4; }
+.alert-way { flex: none; width: 17px; height: 15px; background: #ff625c; clip-path: polygon(100% 50%, 0 0, 26% 50%, 0 100%); }
+.alert-health { position: absolute; inset: auto 0 0; height: 3px; background: rgba(0, 0, 0, 0.35); }
+.alert-health u { display: block; height: 100%; background: #ff625c; transition: width 0.25s; }
+.alert.died { background: #22262e; border-color: rgba(200, 210, 220, 0.3); box-shadow: none; cursor: default; }
+.alert.died :is(.alert-way, .alert-health) { visibility: hidden; }
+.alert.died .alert-way { display: none; }
+@keyframes alert-in { from { opacity: 0; transform: translateY(-14px); } }
+@media (prefers-reduced-motion: reduce) { .alert { animation: none; } }
+
 /* The biome you are in and what it changes, beside the minimap */
 .biome-mark {
   position: fixed;
@@ -2074,6 +2089,8 @@ body:has(.ranks:not(.hidden)) :is(.colony-hud, .biome-mark) { visibility: hidden
 .small .discovery.shown { margin: 0; }
 .small .xp-gain { top: calc(100% + 5px); left: auto; right: 0; margin: 0; }
 .small .award { top: calc(var(--under, 200px) + 46px); }
+.small .alerts { position: static; transform: none; }
+.small .alert { max-width: 100%; }
 .small .notice { top: calc(var(--under, 200px) + 52px); bottom: auto; width: max-content; max-width: calc(100vw - 30px); text-align: center; }
 
 /* A tip points down at its button there */

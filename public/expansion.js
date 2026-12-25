@@ -702,7 +702,7 @@ function drawCreatureArrows() {
   const distance = (t) => Math.hypot(t.x - camera.x, t.y - camera.y);
   const arrows = [];
   myTadpoles.forEach((tad, i) => {
-    if (outOfView(tad)) arrows.push({ x: tad.x, y: tad.y, names: [`#${i + 1}`], color: '111, 211, 160' });
+    if (outOfView(tad)) arrows.push({ x: tad.x, y: tad.y, names: [`#${i + 1}`], isOurs: true, isCalling: Alerts.isCalling(tad), color: '111, 211, 160' });
   });
   for (const player of Object.values(players)) {
     // One arrow per player, to the closest of their creatures; none while any is in view
@@ -729,16 +729,18 @@ function drawCreatureArrows() {
     for (let i = 0; i < 40 && covered(...at()); i++) scale *= 0.96; // In from behind a panel
     const [x, y] = at();
     // Arrows that would overlap share one label
-    const same = placed.find(p => p.color === a.color && Math.abs(p.x - x) < 110 && Math.abs(p.y - y) < 20);
-    if (same) same.names.push(...a.names);
+    const same = placed.find(p => p.isOurs === a.isOurs && Math.abs(p.x - x) < 110 && Math.abs(p.y - y) < 20);
+    if (same) { same.names.push(...a.names); same.isCalling ||= a.isCalling; }
     else placed.push({ ...a, x, y, dx, dy, far: distance(a) });
   }
 
-  for (const { x, y, dx, dy, names, color, far } of placed) {
+  for (const { x, y, dx, dy, names, far, isCalling, color: usual } of placed) {
+    const color = isCalling ? '255, 98, 92' : usual;
     ctx.save();
     ctx.translate(x, y);
     ctx.save();
     ctx.rotate(Math.atan2(dy, dx));
+    if (isCalling) { const beat = 1.3 + 0.35 * Math.sin(performance.now() / 130); drawGlow(0, 0, 24 * beat, color, 0.7); ctx.scale(beat, beat); }
     ctx.beginPath();
     ctx.moveTo(12, 0);
     ctx.lineTo(-7, 8);

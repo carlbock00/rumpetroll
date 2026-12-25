@@ -106,6 +106,7 @@ A browser is only told about what its creatures could see, and only what it can'
 | `phone.js` | Where things are on a small screen: what one looks at at the top, what one taps at the bottom |
 | `growth.js`, `growth.css` | The upgrades page: a creature as the root of a tree of all that it can grow into |
 | `map.js` | The small map and the large one it opens into: pushing them about, and what they say about the things on them |
+| `alerts.js` | The call of a creature that is attacked out of view |
 | `lasso.js` | The box one drags around several creatures to select them |
 | `badges.js` | The next goal, the page with all badges, the moment one is earned. What there is to earn is in `goals.js`, `medal.css` is how they look |
 | `farewell.js`, `portraits.js` | The page for creatures that died while their player was away; living pictures of creatures, for it and the ranks |

@@ -238,6 +238,7 @@ function raiseAlarm(victim, foe) {
   const key = alarmKey(headOf(victim));
   if (!alarms.has(key)) alarms.set(key, new Map());
   alarms.get(key).set(foe.id, Date.now());
+  Alerts.raise(victim, foe);
 }
 const alarmKey = (head) => head.group || head.id; // Outlives the head
 // Other players' creatures that have just hurt one of ours

@@ -197,6 +197,14 @@ const SeaMap = (() => {
     for (const tad of myTadpoles) {
       const px = across(f, tad.x), py = down(f, tad.y), r = (tad.type === 'tadpole' ? 3 : 4) * size;
       if (!isOn(f, px, py)) continue;
+      if (Alerts.isCalling(tad)) { // Attacked right now
+        const beat = (performance.now() % 1000) / 1000;
+        g.strokeStyle = `rgba(255, 98, 92, ${1 - beat})`;
+        g.lineWidth = 2 * size;
+        g.beginPath();
+        g.arc(px, py, r + 10 * size * beat, 0, TAU);
+        g.stroke();
+      }
       if (isLarge) dot(g, px, py, r + 4, 'rgba(143, 240, 207, 0.22)');
       dot(g, px, py, r, tad.type === 'tadpole' ? 'rgb(120, 214, 255)' : 'rgb(143, 240, 207)', tad.type === 'cell' ? 8 : 0);
       mark(f, CREATURE, px, py, r, () => ({ title: `Your ${bodyOf(tad) ? `creature of ${bodyOf(tad).mates.length} cells` : kindOf(tad).name}`, about: 'You are here' }));
