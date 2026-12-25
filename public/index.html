@@ -117,9 +117,9 @@
     <!-- New here: other players can't attack until this has run down (safety.js) -->
     <button id="safeClock" class="safe-clock hidden" tabindex="-1" aria-controls="safeNote" aria-expanded="false">
       <i class="ring"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6 4.6 5.4v5.8c0 4.7 3.1 8.4 7.4 10.2 4.3-1.8 7.4-5.5 7.4-10.2V5.4z"/></svg></i>
-      <span><b id="safeTime"></b><small id="safeText"></small></span>
+      <span><b id="safeTime"></b><small id="safeText"></small><small id="safeFoes" class="foes"></small></span>
     </button>
-    <div id="safeNote" class="night-panel hidden">Until the clock has run down, no other player can attack your colony, whether you are here or not. If you attack one of them, it ends at once. Wild creatures can always attack.</div>
+    <div id="safeNote" class="night-panel hidden">Until then no player can attack you, except those you attack.<p id="safeFoesNote"></p></div>
     <div id="discovery" class="discovery" role="status"></div>
     <div class="colony-row"><span>Colony level <strong id="colonyLevel">1</strong></span><span id="moon" title="So long your Protector has ATP while you are away"></span></div>
     <div class="colony-bar">
@@ -203,6 +203,10 @@
   </section>
 
   <div id="upgradeMenu" class="upgrade-menu hidden">
+    <div class="upgrade-frame">
+    <!-- At the window's edge: from a creature's upgrades to its evolution, and back -->
+    <button id="toUpgradesBtn" class="page-step to-upgrades" tabindex="-1" title="Upgrades (U)"><i aria-hidden="true"></i><span>Upgrades</span></button>
+    <button id="toEvolutionBtn" class="page-step to-evolution" tabindex="-1" title="Evolution (V)"><span>Evolution</span><i aria-hidden="true"></i></button>
     <div class="upgrade-container">
       <button class="upgrade-close-btn" id="upgradeCloseBtn">×</button>
 
@@ -272,6 +276,7 @@
         </div>
       </div>
 
+    </div>
     </div>
   </div>
 

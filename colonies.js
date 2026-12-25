@@ -35,7 +35,7 @@ module.exports = function createColonies(ctx) {
   }
   setInterval(save, 15000);
   const night = createNight({
-    state, beginnerTime: ctx.beginnerTime, npcs: ctx.npcs, sleepersOf: ctx.sleepersOf, tellNear: ctx.tellNear,
+    state, beginnerTime: ctx.beginnerTime, npcs: ctx.npcs, sleepersOf: ctx.sleepersOf, tellNear: ctx.tellNear, tell: ctx.tell,
     strike: ctx.strike, moveSpeed: ctx.moveSpeed,
     nextRaider(c) { // Whoever is left of the raid
       const near = [...raids].filter(([, owner]) => owner === c.ownerName).map(([id]) => ctx.npcs()[id]).filter(n => n?.health > 0 && Math.hypot(n.x - c.x, n.y - c.y) < 700);
@@ -345,13 +345,13 @@ module.exports = function createColonies(ctx) {
     socket.on('glandShoot', (data) => {
       const p = ctx.playerOf(socket.id), owner = p && typeof data?.preyId === 'string' && Object.values(ctx.players()).find(o => o !== p && !o.isDead && !o.isInactive && creaturesOf(o).some(c => c.id === data.preyId));
       const foe = owner ? creaturesOf(owner).find(c => c.id === data.preyId) : data && typeof data.npcId === 'string' && ctx.npcs()[data.npcId];
-      if (!p || !foe || !(owner ? !night.safeFor(owner.name) : isFoeOrWild(foe)) || typeof data.gland !== 'string') return;
+      if (!p || !foe || !(owner ? !night.safeFrom(owner.name, p.name) : isFoeOrWild(foe)) || typeof data.gland !== 'string') return;
       const gland = creaturesOf(p).find(c => c.id === data.gland && c.job === 'gland');
       if (!gland || !(Math.hypot(gland.x - data.x, gland.y - data.y) < 300)) return;
       if (!(Math.hypot(foe.x - data.x, foe.y - data.y) < Structures.grown(gland, 'range') + 80) || !Terrain.sees(gland, foe)) return;
       if (Date.now() - (shotAt.get(gland.id) || 0) < Structures.GLAND_COOLDOWN * 0.8) return;
       if (!owner) return shoot({ ...gland, x: data.x, y: data.y }, foe, p.id);
-      night.forfeit(p.name);
+      night.provoke(p.name, owner.name);
       shootAt({ ...gland, x: data.x, y: data.y }, owner, foe);
     });
   }

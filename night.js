@@ -1,4 +1,4 @@
-// What protects a colony. New ones can't be attacked for a while, unless they attack another player
+// What protects a colony. New ones can't be attacked for a while, but by those they have attacked
 // themselves. Later, whoever sleeps in the circle of a Protector gets only a tenth of every blow,
 // as long as that has ATP (public/base.js). Its guards swim round it, and go for what comes too close.
 // All sleepers rise against another player who strikes at one of them, and against a wild creature
@@ -18,19 +18,24 @@ const GUARD_SPEED = 3;         // And of guards on their round
 module.exports = function createNight(ctx) {
   const { state, beginnerTime } = ctx;
   state.born ||= {};
-  state.fair ||= {}; // Who has attacked another player
+  state.foes ||= {}; // Whom a new one has attacked: owner → their names
+  delete state.fair; // Once that was the end of its safety, for everybody
   delete state.shields; // There used to be one around each colony
-  const parts = [state.born, state.fair];
+  const parts = [state.born, state.foes];
 
   // ---------- Beginners ----------
-  const colonyBegan = (owner) => { state.born[owner] = Date.now(); delete state.fair[owner]; };
+  const colonyBegan = (owner) => { state.born[owner] = Date.now(); delete state.foes[owner]; };
   // How much longer it can't be attacked, in ms. Colonies from before this rule have no birthday
-  const safeFor = (owner, now = Date.now()) => (Object.hasOwn(state.born, owner) && !state.fair[owner] ? Math.max(0, state.born[owner] + beginnerTime - now) : 0);
-  // Whoever attacks another player can be attacked back from then on. Returns true if that changes anything
-  function forfeit(owner) {
-    if (!safeFor(owner)) return false;
-    return state.fair[owner] = true;
+  const safeFor = (owner, now = Date.now()) => (Object.hasOwn(state.born, owner) ? Math.max(0, state.born[owner] + beginnerTime - now) : 0);
+  // Whoever attacks another player can be attacked back, by that one and nobody else
+  const foesOf = (owner) => (Object.hasOwn(state.foes, owner) && safeFor(owner) ? state.foes[owner] : []);
+  const safeFrom = (owner, by) => (foesOf(owner).includes(by) ? 0 : safeFor(owner)); // How much longer from this player
+  function provoke(owner, whom) {
+    if (!safeFor(owner) || foesOf(owner).includes(whom)) return;
+    state.foes[owner] = [...foesOf(owner), whom];
+    ctx.tell(owner, 'foes', { foes: state.foes[owner], whom });
   }
+  for (const owner of Object.keys(state.foes)) if (!safeFor(owner)) delete state.foes[owner]; // That is over
 
   // ---------- The circle ----------
   // Its Protectors live on for so many seconds. Returns true if the last circle was gone by that
@@ -130,7 +135,10 @@ module.exports = function createNight(ctx) {
 
   // ---------- Names ----------
   function forget(owner) { for (const part of parts) delete part[owner]; }
-  function rename(from, to) { for (const part of parts) if (Object.hasOwn(part, from)) { part[to] = part[from]; delete part[from]; } }
+  function rename(from, to) {
+    for (const part of parts) if (Object.hasOwn(part, from)) { part[to] = part[from]; delete part[from]; }
+    for (const [owner, foes] of Object.entries(state.foes)) state.foes[owner] = foes.map(name => (name === from ? to : name));
+  }
 
-  return { colonyBegan, safeFor, forfeit, step, softness, rise, stir, mayFollow, damageOf, forget, rename };
+  return { colonyBegan, safeFor, safeFrom, foesOf, provoke, step, softness, rise, stir, mayFollow, damageOf, forget, rename };
 };

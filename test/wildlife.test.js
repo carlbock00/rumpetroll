@@ -122,27 +122,35 @@ describe('wild animals', { concurrency: true }, () => {
     stay();
     const timer = setInterval(stay, 100);
     await sleep(400);
-    window.say('spawnEvent', kind);
     const wild = () => [...window.inSight.values()].filter(c => c.variant?.startsWith(kind) && near(c));
-    await until(() => wild().length, `a ${kind}`, 10000);
+    // Those that found nothing to hunt swim off: then another one comes
+    const one = async () => {
+      if (!wild().length) { window.say('spawnEvent', kind); await until(() => wild().length, `a ${kind}`, 10000); }
+      return wild()[0];
+    };
+    await one();
     const strikes = () => window.heard.filter(h => ['strike', 'aim'].includes(h.event) && h.message.id.startsWith(`npc_${kind}`));
-    return { window, id, state, wild, stay, strikes, leave: async () => { clearInterval(timer); await window.close(); } };
+    return { window, id, state, one, stay, strikes, leave: async () => { clearInterval(timer); await window.close(); } };
   }
   for (const [kind, body] of [['swarm', TADPOLE], ['hunter', CELL], ['harpooner', CELL]]) {
     test(`in the circle of a Protector a ${kind} leaves everybody alone, and goes for them once it is gone`, async () => {
-      const { state, strikes, leave } = await shelter(kind, body);
+      const { window, state, strikes, leave } = await shelter(kind, body);
       await sleep(9000);
       assert.equal(strikes().length, 0);
       state.circle = 0;
-      await until(() => strikes().length, 'an attack', 30000);
+      let calledAt = 0;
+      await until(() => {
+        if (Date.now() - calledAt > 7000) { calledAt = Date.now(); window.say('spawnEvent', kind); } // By now they may be far away
+        return strikes().length;
+      }, 'an attack', 30000);
       await leave();
     });
   }
   test('whoever strikes from within the circle is struck back', async () => {
-    const { window, id, state, wild, stay, strikes, leave } = await shelter('swarm', TADPOLE), beside = (one) => { Object.assign(state, { x: one.x - 95, y: one.y }); stay(); };
-    for (let i = 0; i < 12; i++) { beside(wild()[0]); await sleep(200); } // However close they are
+    const { window, id, state, one, stay, strikes, leave } = await shelter('swarm', TADPOLE), goBeside = async () => { const { id: npcId, x, y } = await one(); Object.assign(state, { x: x - 95, y }); stay(); return npcId; };
+    for (let i = 0; i < 12; i++) { await goBeside(); await sleep(200); } // However close they are
     assert.equal(strikes().length, 0);
-    await until(() => { const one = wild()[0]; beside(one); window.say('attackNPC', { npcId: one.id, damage: 1, attackerId: id }); return strikes().length; }, 'one that strikes back', 20000);
+    await until(async () => { window.say('attackNPC', { npcId: await goBeside(), damage: 1, attackerId: id }); return strikes().length; }, 'one that strikes back', 20000);
     await leave();
   });
 

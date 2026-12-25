@@ -9,6 +9,7 @@ const selectionMenu = document.getElementById('selectionMenu');
 const deathScreen = document.getElementById('deathScreen');
 const upgradeBtn = document.getElementById('upgradeBtn');
 const evolveBtn = document.getElementById('evolveBtn');
+const toUpgradesBtn = document.getElementById('toUpgradesBtn'), toEvolutionBtn = document.getElementById('toEvolutionBtn'); // At the edge of the window itself
 const supportBtn = document.getElementById('supportBtn');
 const hibernateBtn = document.getElementById('hibernateBtn');
 const farmBtn = document.getElementById('farmBtn');
@@ -1189,7 +1190,8 @@ document.addEventListener('keyup', (e) => {
 upgradeBtn.addEventListener('click', () => {
   openUpgradeMenu();
 });
-evolveBtn.addEventListener('click', () => showMenuPage('evolution'));
+for (const button of [evolveBtn, toEvolutionBtn]) button.addEventListener('click', () => showMenuPage('evolution'));
+toUpgradesBtn.addEventListener('click', openUpgradeMenu);
 
 supportBtn.addEventListener('click', clickGroupButton);
 
@@ -1329,7 +1331,7 @@ function updateUpgradeMenu() {
 // The upgrades page, and the button that leads there
 function updateUpgrades() {
   Growth.render(selectedCreature());
-  upgradeBtn.classList.toggle('ready', !!document.querySelector('#creatureUpgrades .ready'));
+  for (const button of [upgradeBtn, toUpgradesBtn]) button.classList.toggle('ready', !!document.querySelector('#creatureUpgrades .ready'));
 }
 
 // The evolution page, and the button that leads there
@@ -1337,6 +1339,7 @@ function updateEvolution() {
   const selectedTad = selectedCreature();
   const evolves = !!selectedTad && selectedTad.type !== 'bacteria';
   evolveBtn.classList.toggle('hidden', !evolves);
+  toEvolutionBtn.classList.toggle('away', !evolves);
   document.querySelector('.evolution-options').classList.toggle('hidden', !evolves);
   const empty = document.getElementById('evolutionEmpty');
   empty.classList.toggle('hidden', evolves);
@@ -1383,7 +1386,7 @@ function updateEvolution() {
   }
 
   const possible = document.querySelector('.evolution-option.ready:not(.hidden)');
-  evolveBtn.classList.toggle('ready', !!possible && !selectedTad.isHibernating);
+  for (const button of [evolveBtn, toEvolutionBtn]) button.classList.toggle('ready', !!possible && !selectedTad.isHibernating);
 }
 
 function updateSelectionCount() {

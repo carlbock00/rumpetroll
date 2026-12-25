@@ -919,7 +919,7 @@ function renderColonyTree() {
 const techNeed = (id) => ({ text: COLONY_TREE[id].name, met: hasTech(id), tech: id, about: 'Research it in the colony tree' });
 const planktonNeed = (tad, n) => ({
   text: `Plankton ${Math.min(heldOf(tad, 'plankton'), n)}/${n}`, met: hasItems(tad, { plankton: n }),
-  ...(storageOf(tad) < n ? { hint: `holds ${storageOf(tad)}`, about: 'Upgrade its Storage first (U)' } : getFoodCapacity(tad) < n && { hint: `room for ${getFoodCapacity(tad)}`, about: 'Its items take up the room: drop some, or upgrade its Storage' })
+  ...(storageOf(tad) < n ? { hint: `holds ${storageOf(tad)}`, about: 'Upgrade its Storage first', page: 'upgrades' } : getFoodCapacity(tad) < n && { hint: `room for ${getFoodCapacity(tad)}`, about: 'Its items take up the room: drop some, or upgrade its Storage' })
 });
 const nucleotideNeed = (count) => ({ text: `Nucleotide ${Math.min(count, 1)}/1`, met: count >= 1 || freeItems, hint: 'from cells', about: 'Cells drop it when you kill them' });
 
@@ -933,16 +933,17 @@ function showEvolutionNeeds(option, needs) {
   if (list.dataset.key === key) return; // Rebuilding would swallow a click in progress
   list.dataset.key = key;
   list.replaceChildren(...needs.map(need => {
-    const row = document.createElement(need.tech && !need.met ? 'button' : 'div');
+    const leadsOn = need.tech ? () => showTreeNode(need.tech) : need.page && (() => showMenuPage(need.page)); // To where one gets it
+    const row = document.createElement(leadsOn && !need.met ? 'button' : 'div');
     row.className = need.met ? 'need met' : 'need';
     row.textContent = `${need.met ? '✓' : '✗'} ${need.text}`;
     if (need.met) return row;
     if (need.hint) row.textContent += ` (${need.hint})`;
     if (need.about) row.title = need.about;
-    if (need.tech) {
+    if (leadsOn) {
       row.classList.add('need-link');
       row.textContent += ' →';
-      row.addEventListener('click', () => showTreeNode(need.tech));
+      row.addEventListener('click', leadsOn);
     }
     return row;
   }), ...(needs.length && ready ? [Object.assign(document.createElement('div'), { className: 'need go', textContent: 'Click to start' })] : []));

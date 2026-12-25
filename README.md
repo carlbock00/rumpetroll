@@ -31,7 +31,7 @@ All of them are environment variables, and all are optional.
 | `DATA_DIR` | Where accounts and colonies are kept (default: `/data` if there is one, else this folder) |
 | `SESSION_SECRET` | Signs the login cookies. Made up and kept in the data folder if missing |
 | `CHEATS` | `on` or `off` for everybody (default: only on your own computer) |
-| `BEGINNER_MINUTES` | No player can attack a new colony for so long, whether its owner is there or not (default: 60) |
+| `BEGINNER_MINUTES` | No player can attack a new colony for so long, whether its owner is there or not, but for those it has attacked itself (default: 60) |
 | `PORT` | Default: 3000 |
 
 ## Going live on Render

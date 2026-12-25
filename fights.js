@@ -59,20 +59,15 @@ module.exports = function createFights(ctx) {
     return null;
   }
 
-  // New colonies can't be attacked. Whoever tries is told so, now and then
+  // New colonies can't be attacked, but by those they have attacked themselves. Whoever tries is told so, now and then
   function isSafe(owner, socket) {
-    const left = colonies.night.safeFor(owner);
+    const left = colonies.night.safeFrom(owner, players[socket.id].name);
     if (!left) return false;
     if (Date.now() - (socket.data.toldSafeAt || 0) > 6000) {
       socket.data.toldSafeAt = Date.now();
       socket.emit('colonyNews', { text: `${owner} is new here: safe for ${Math.ceil(left / 60000)} more min`, kind: 'base' });
     }
     return true;
-  }
-
-  // And whoever attacks somebody else is safe no longer
-  function attacks(player, whom) {
-    if (colonies.night.forfeit(player.name)) people.tell(player.name, 'safetyOver', { whom });
   }
 
   // Strikes of players' creatures under way: creature → { to, at }
@@ -126,7 +121,7 @@ module.exports = function createFights(ctx) {
       npc.provoked = true;
       npc.provokedBy = socket.id;
       if (npc.isIdlePlayer) {
-        attacks(player, npc.ownerName);
+        colonies.night.provoke(player.name, npc.ownerName);
         colonies.struck(npc, player);
         colonies.night.rise(npc.ownerName, npc, socket.id);
       }
@@ -148,7 +143,7 @@ module.exports = function createFights(ctx) {
       if (isSafe(target.name, socket)) return;
       const damage = strength(player, from.c, data.damage);
       if (!damage) return;
-      attacks(player, target.name);
+      colonies.night.provoke(player.name, target.name);
       const strike = player.creatures.some(c => c.id === data.strike) ? data.strike : from.c.id; // Joined cells strike as one
       people.tell(target.name, 'playerAttacked', { by: from.c.id, strike, creatureId: victim.id, damage, crit: !!data.crit, x: from.x, y: from.y });
     });

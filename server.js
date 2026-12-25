@@ -1128,7 +1128,7 @@ const people = createPeople({
   },
   colonyBegan: colonies.night.colonyBegan,
   firstMeal,
-  safeFor: colonies.night.safeFor, // Its research, level and discoveries die with it
+  safeFor: colonies.night.safeFor, foesOf: colonies.night.foesOf, // Its research, level and discoveries die with it
   forgotten(name) { expansion.forget(name); colonies.forget(name); badges.forget(name); },
   badgesOf: (name) => badges.recordOf(name),
   counted: (name, what, n) => badges.count(name, what, n),

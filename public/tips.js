@@ -17,6 +17,7 @@ const Tips = (() => {
   const isLit = (button) => button.classList.contains('ready');
   const isOpen = (page) => openMenuPage() === page;
   const hasResearched = () => Object.values(COLONY_TREE).some(isResearched);
+  const hasCell = () => myTadpoles.some(t => t.type === 'cell' || t.isTransforming);
   const hasEaten = () => myTadpoles.some(t => t.food > 0) || colony.level > 1;
 
   // What comes up later in the game goes first. With a button the tip unfolds below it, otherwise it floats in the sea.
@@ -55,10 +56,25 @@ const Tips = (() => {
       id: 'sleep', text: 'Make your colony safe to sleep', button: byId('goalBtn'),
       isDue: () => myTadpoles.some(t => t.type === 'cell'), isDone: () => Badges.isOpen() || Badges.isReady()
     },
+    // How one becomes a cell: first what it takes, then what is still missing, and in the end the moment itself
+    {
+      id: 'cell', text: 'Now you can become a cell!', button: byId('evolveBtn'), pause: 800,
+      isDue: () => selectedCreature()?.type === 'tadpole' && isLit(byId('evolveBtn')), isDone: hasCell
+    },
     {
       id: 'evolution', text: 'See how to become a cell', button: byId('evolveBtn'),
-      isDue: () => selectedCreature()?.type === 'tadpole' && hasResearched(),
-      isDone: () => isOpen('evolution')
+      isDue: () => selectedCreature()?.type === 'tadpole' && (hasResearched() || colony.level > 1 || selectedCreature().food >= 4),
+      isDone: () => isOpen('evolution') || hasCell()
+    },
+    {
+      id: 'room', get text() { return `A cell takes ${MITOSIS_COST} plankton: grow your storage`; }, button: byId('upgradeBtn'),
+      isDue: () => { const t = selectedCreature(); return seen.includes('evolution') && t?.type === 'tadpole' && isLit(byId('upgradeBtn')) && storageOf(t) < MITOSIS_COST && storedIn(t) >= storageOf(t) * 0.6; },
+      isDone: () => hasCell() || myTadpoles.every(t => storageOf(t) >= MITOSIS_COST)
+    },
+    {
+      id: 'nucleotide', text: 'Wild cells drop nucleotides', at: () => myTadpoles[0],
+      isDue: () => seen.includes('evolution') && hasTech('nucleus') && canPickUp('nucleotide') && !myTadpoles.some(t => heldOf(t, 'nucleotide')),
+      isDone: () => hasCell() || myTadpoles.some(t => heldOf(t, 'nucleotide')) || (shown?.id === 'nucleotide' && performance.now() - shownAt > WARNING)
     },
     { id: 'colony', text: 'Spend your DNA here', button: byId('openTreeBtn'), isDue: () => isLit(byId('openTreeBtn')), isDone: () => isOpen('colony') },
     { id: 'upgrades', text: 'Spend your plankton here', button: byId('upgradeBtn'), isDue: () => isLit(byId('upgradeBtn')), isDone: () => isOpen('upgrades') },
@@ -77,12 +93,13 @@ const Tips = (() => {
   let { seen = [], owner = null, version = 1 } = JSON.parse(localStorage.getItem('tips')) || {};
   const NEW = ['feed', 'home', 'tube', 'power']; // About bases, which work differently from before: everybody gets to see these
   if (seen.length >= [5, 7, 8][version - 1] && !(version < 2 && seen.includes('sleep'))) seen = ALL.filter(id => !NEW.includes(id)); // Was done with them before there were tips about sleeping, about the box, or about wild cells
+  if (version === 5 && seen.length >= 14) seen = ALL; // Or before there were more on how to become a cell
   let known = null; // The colony as of the last frame
   let shown = null, shownAt = 0, coming = null, comingSince = 0, restUntil = 0;
 
   function save(ids) {
     seen = ids;
-    localStorage.setItem('tips', JSON.stringify({ seen, owner, version: 5 }));
+    localStorage.setItem('tips', JSON.stringify({ seen, owner, version: 6 }));
   }
 
   // The plankton to start with: near, in open water, and no hunter around it

@@ -84,7 +84,7 @@ socket.on('you', (you) => {
   takeIdentity(you);
 });
 
-socket.on('init', ({ id, you, version, creatures, isNew, isSecondary, resumed, died, safeFor, badges }) => {
+socket.on('init', ({ id, you, version, creatures, isNew, isSecondary, resumed, died, safeFor, foes, badges }) => {
   if (gameVersion && version !== gameVersion) return location.reload();
   gameVersion = version;
   clearTimeout(lostTimer);
@@ -102,7 +102,7 @@ socket.on('init', ({ id, you, version, creatures, isNew, isSecondary, resumed, d
   const isAnew = isSwitching && isNew && !died; // The last colony is gone, here is the next one
   isSwitching = false;
   isSecondaryWindow = !!isSecondary;
-  Safety.setSafeFor(safeFor, isAnew);
+  Safety.setSafeFor(safeFor, isAnew, foes);
   Badges.hear(badges);
   if (!isSecondary) playedOn = socket.id;
   tellAll();

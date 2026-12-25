@@ -1,5 +1,6 @@
 /* The upgrades page: a tree of what one creature can grow into (growth.js) */
 .creature-upgrades { width: min(1080px, 100%); max-width: 100%; }
+@media (min-width: 900px) { .creature-upgrades { width: min(920px, 94vw - 56px); } } /* So that the last steps have room as well */
 .growth { position: relative; display: grid; grid-template-columns: 148px minmax(0, 1fr); column-gap: 58px; align-items: center; padding: 6px 0 14px; }
 .growth > svg { position: absolute; top: 0; left: 0; pointer-events: none; overflow: visible; }
 .growth path { fill: none; stroke-linecap: round; stroke-linejoin: round; }

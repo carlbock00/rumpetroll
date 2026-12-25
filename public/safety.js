@@ -10,25 +10,27 @@ const Safety = (() => {
 
   const HURRY = 5 * 60000, SAY_FOR = 15000; // The clock changes its colour this long before the end, and says so this long after it, in ms
 
-  let safeUntil = 0; // No other player can attack the colony before
+  let safeUntil = 0; // No other player can attack the colony before,
+  let foes = [];     // but for those it has attacked: their names
   let hasWarned = false;
   // isAnew: the last colony has died. The next one has its own hour, and is told so
-  function setSafeFor(ms, isAnew) {
+  function setSafeFor(ms, isAnew, theirs = []) {
     safeUntil = Date.now() + (ms || 0);
+    foes = theirs;
     if (!isAnew || !ms) return;
     showClock();
     announce(`Your new colony is safe from other players for ${Base.BEGINNER_HOURS === 1 ? 'an hour' : `${Base.BEGINNER_HOURS} hours`}`, 'base');
     clockBox.animate({ scale: [1, 1.16, 1], filter: ['brightness(1)', 'brightness(1.8)', 'brightness(1)'] }, { duration: 1300, easing: 'ease-out' });
   }
 
-  // We have attacked another player: now we can be attacked as well
-  function forfeit(whom) {
-    safeUntil = Date.now();
-    wasSafe = false;
+  // We have attacked another player: that one can attack us back now, and nobody else
+  function provoked(whom, all) {
+    foes = all;
     showClock();
-    announce(`You attacked ${whom}: others can attack you now`, 'swarm');
+    announce(`${whom} can attack you back now`, 'swarm');
     clockBox.animate({ scale: [1, 1.16, 1] }, { duration: 700, easing: 'ease-out' });
   }
+  const inList = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
   const inWords = (hours) => (hours >= LONGEST ? `${LONGEST}+ h` : hours >= 1 ? `${Math.floor(hours)} h` : `${Math.max(1, Math.round(hours * 60))} min`);
 
@@ -47,11 +49,13 @@ const Safety = (() => {
     wasSafe = !isOver;
     const isShown = left > 0 || (left > -SAY_FOR && safeUntil > 0 && !isDead && !isSecondaryWindow);
     const seconds = Math.ceil(Math.max(0, left) / 1000), time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-    if (shownTime === (shownTime = `${isShown} ${time}`)) return;
+    if (shownTime === (shownTime = `${isShown} ${time} ${foes}`)) return;
     clockBox.classList.toggle('hidden', !isShown);
     if (!isShown) return clockNote.classList.add('hidden');
     byId('safeTime').textContent = time;
     byId('safeText').textContent = isOver ? 'others can attack' : 'safe from players';
+    byId('safeFoes').textContent = isOver || !foes.length ? '' : `except ${foes.length > 1 ? `${foes.length} players` : foes[0]}`;
+    byId('safeFoesNote').textContent = foes.length ? `${inList(foes)} can.` : '';
     clockBox.style.setProperty('--left', Math.min(1, left / (Base.BEGINNER_HOURS * 3600000)));
     clockBox.classList.toggle('hurry', left < HURRY);
     clockBox.classList.toggle('over', isOver);
@@ -79,7 +83,7 @@ const Safety = (() => {
     });
     document.documentElement.addEventListener('mouseleave', (e) => { if (e.clientY <= 0) warn(); });
     Farewell.listen();
-    socket.on('safetyOver', ({ whom }) => forfeit(whom));
+    socket.on('foes', ({ whom, foes: all }) => provoked(whom, all));
     setInterval(showMoon, 500);
     setInterval(showClock, 200);
   }

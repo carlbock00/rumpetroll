@@ -108,7 +108,7 @@ test('raiders leave those in a circle alone and hardly hurt their Protector, whi
         assert.ok(bites().every(b => b.npcId === home && b.damage < 8), `${bites().map(b => `${b.npcId} ${b.damage}`)}`); // They go for nobody in its circle. A fifth of 10, or a lucky blow
       });
       assert.deepEqual([report.story[0].held, report.lost, report.left], [true, 0, 7]);
-      assert.ok(moved[0] < 1 && Math.max(...moved) < 150, `moved ${moved.map(Math.round)}`); // The Protector stays. The others went for the raiders, and are on their way back
+      assert.ok(moved[0] < 1 && Math.max(...moved.slice(0, 5)) < 150, `moved ${moved.map(Math.round)}`); // The Protector stays. The others went for the raiders, and are on their way back; tadpoles go further
     }),
     t.test('without one they are fought off', async () => {
       const { report } = await raided(false, ({ raiders }) => until(() => !raiders().length, 'the raiders to lose', 100000));

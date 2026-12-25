@@ -248,28 +248,56 @@ describe('beginners', () => {
 
 describe('new here, and attacking', () => {
   let server;
-  before(async () => { server = await startServer({ env: { BEGINNER_MINUTES: '0.1' } }); }); // 6 seconds
+  before(async () => { server = await startServer({ env: { BEGINNER_MINUTES: '0.2' } }); }); // 12 seconds
   after(() => server.stop());
 
-  test('whoever strikes at another player can be attacked from then on', async () => {
-    const y = nextLane(), { name } = await colony(server, [{ type: 'cell', x: 0, food: 3 }], y), old = await server.browser().play();
+  test('whoever strikes at another player can be attacked back by that one, and by nobody else', async () => {
+    const y = nextLane(), { browser, name } = await colony(server, [{ type: 'cell', x: 0, food: 3 }], y), old = await server.browser().play();
     old.put(400, y);
-    await sleep(6200);
-    const fresh = await server.browser().play(), mine = fresh.me.creatures[0].id;
-    fresh.put(60, y);
+    await sleep(12200);
+    const newcomer = server.browser();
+    await newcomer.ask('session');
+    let fresh = await newcomer.play();
+    const mine = fresh.me.creatures[0].id;
+    fresh.put(60, y, { food: 3 }); // Whoever has got nothing yet begins anew every time
     old.put(130, y);
-    const attackFresh = () => old.say('attackPlayer', { targetId: fresh.me.id, creatureId: mine, damage: 5, attackerId: old.me.creatures[0].id, x: 130, y });
+    const attackFresh = (who, x) => who.say('attackPlayer', { targetId: fresh.me.id, creatureId: mine, damage: 5, attackerId: who.me.creatures[0].id, x, y });
+    const wasHit = () => fresh.heard.filter(h => h.event === 'playerAttacked').length;
     await until(() => old.sees(c => c.id === mine), 'the newcomer');
-    attackFresh();
+    attackFresh(old, 130);
     assert.match((await old.next('colonyNews')).text, /is new here/);
-    assert.equal(fresh.heard.filter(h => h.event === 'playerAttacked').length, 0);
 
     strike(fresh, await sleeper(fresh, name), 60, y, 5);
-    assert.equal((await fresh.next('safetyOver')).whom, name);
-    attackFresh();
+    assert.deepEqual(await fresh.next('foes'), { foes: [name], whom: name });
+    for (let i = 0; i < 3; i++) { attackFresh(old, 130); await sleep(100); } // Not the one who only looked on
+    assert.equal(wasHit(), 0);
+    const victim = await browser.play();
+    victim.put(0, y);
+    await until(() => victim.sees(c => c.id === mine), 'whoever that was');
+    attackFresh(victim, 0);
     assert.equal((await fresh.next('playerAttacked')).creatureId, mine);
-    await fresh.close();
-    await old.close();
+
+    await fresh.close(); // It is the same with a new page
+    fresh = await newcomer.play();
+    assert.deepEqual([fresh.me.foes, fresh.me.safeFor > 0], [[name], true]);
+    await Promise.all([fresh, old, victim].map(w => w.close()));
+  });
+
+  test('that is over with the hour, or with the colony, and knows whom by a new name', () => {
+    const told = [], state = {}, night = require('../night')({ state, beginnerTime: 3600000, npcs: () => ({}), sleepersOf: () => [], tell: (...what) => told.push(what) });
+    night.colonyBegan('new');
+    night.provoke('new', 'Guest 1');
+    night.provoke('new', 'Guest 1');
+    night.provoke('old', 'Guest 1');
+    assert.deepEqual(told, [['new', 'foes', { foes: ['Guest 1'], whom: 'Guest 1' }]]);
+    night.rename('Guest 1', 'Ann');
+    night.rename('new', 'Bob');
+    assert.deepEqual([night.safeFrom('Bob', 'Ann'), night.safeFrom('Bob', 'Guest 1') > 0, night.safeFrom('Bob', 'constructor') > 0, night.safeFrom('constructor', 'Ann')], [0, true, true, 0]);
+    night.colonyBegan('Bob');
+    assert.ok(night.safeFrom('Bob', 'Ann') > 0);
+    night.provoke('Bob', 'Ann');
+    state.born.Bob -= 3600001;
+    assert.deepEqual([night.foesOf('Bob'), night.safeFor('Bob')], [[], 0]);
   });
 });
 
