@@ -114,6 +114,7 @@ function initItems() {
     Landmarks.removeObject(id);
   });
   const load = () => socket.emit('getItems', (state) => {
+    asking.clear(); // Whatever we were waiting for isn't coming any more
     looseItems = Object.fromEntries(state.loose.map(i => [i.id, { ...i, goneAt: Date.now() + i.left }]));
     for (const id of [...Landmarks.temporary.keys()]) Landmarks.removeObject(id);
     state.temporary.forEach(addTemporary);
@@ -133,8 +134,8 @@ function initItems() {
     delete looseItems[id];
   });
   // Someone took part of a stack
-  socket.on('itemLeft', ({ id, n }) => {
-    if (looseItems[id]) Object.assign(looseItems[id], { n, asked: false });
+  socket.on('itemLeft', ({ id, n, left }) => {
+    if (looseItems[id]) Object.assign(looseItems[id], { n, goneAt: Date.now() + left });
     if (looseItems[id]?.pass) looseItems[id].pass.n = n;
   });
   socket.on('itemDrift', (moved) => {
@@ -208,7 +209,7 @@ function updateItems(now) {
     for (const tad of myTadpoles) {
       const dist = Math.hypot(tad.x - item.x, tad.y - item.y);
       if (dist < PULL_RANGE + 40) near = true;
-      if (dist < best && !tad.isHibernating && (!sent || sent === tad) && roomFor(tad, item.kind)) { best = dist; taker = tad; }
+      if (dist < best && !tad.isHibernating && (sent ? sent === tad : item.thrownBy !== tad.id) && !(inStacks(item.kind) && asking.has(tad)) && roomFor(tad, item.kind)) { best = dist; taker = tad; }
     }
     // What you threw away stays put until you click it or have moved off
     if (item.owner === socket.id) {
@@ -262,9 +263,13 @@ function fetchItemAt(x, y) {
   return true;
 }
 
+const asking = new Set(); // Whoever waits for the server to say how much of a pile it gets
 function takeItem(tad, item) {
   const { x, y } = tad;
+  if (inStacks(item.kind)) asking.add(tad);
   socket.emit('takeItem', item.id, roomFor(tad, item.kind), (kind, n) => {
+    asking.delete(tad);
+    if (looseItems[item.id]) setTimeout(() => { if (looseItems[item.id]) looseItems[item.id].asked = false; }, kind ? 0 : 1000); // The rest is there for others
     if (!kind) return; // Someone else was faster
     // It may have died or filled up while waiting: put back what no longer fits
     const fits = myTadpoles.includes(tad) ? Math.min(n, roomFor(tad, kind)) : 0;
@@ -293,7 +298,7 @@ function throwItem(tad, kind, most = 1, to = null) {
   const at = Date.now(), { x, y } = spotBeside(tad, to);
   const pass = to && { to, kind, n, at, goal: goalOf(unitOf(to)), item: null };
   if (pass) passes.push(pass);
-  tosses.push({ kind, x: tad.x, y: tad.y, at, pass });
+  tosses.push({ kind, x: tad.x, y: tad.y, at, pass, by: tad.id });
   socket.emit('dropItems', { x, y, items: { [kind]: n }, thrown: true });
   if (n < all) return throwItem(tad, kind, all - n, to); // The rest is a stack of its own
   syncCreaturesToServer();
@@ -322,6 +327,7 @@ function settleToss(item) {
   if (!toss) return;
   tosses.splice(tosses.indexOf(toss), 1);
   item.flight = { x: toss.x - item.x, y: toss.y - item.y }; // Drawn sinking from there
+  item.thrownBy = toss.by; // That one only takes it back if you tell it to
   if (!toss.pass) return;
   item.owner = null;
   if (!passes.includes(toss.pass)) return; // The one it was for is gone
@@ -838,7 +844,8 @@ function drawItemShape(g, kind, x, y, r) {
 
 // Dropped plankton drifts as a little cloud, the more the bigger
 function drawPlanktonCloud(item, x, y, t, born) {
-  for (let i = 0; i < Math.min(18, item.n); i++) {
+  const dots = item.n > 18 ? Math.round(18 + 3 * Math.sqrt(item.n - 18)) : item.n; // One sees whether there is much of it
+  for (let i = 0; i < dots; i++) {
     const a = i * 2.4 + t * 0.25 + Math.sin(t * 0.9 + i * 1.7) * 0.2, d = item.n > 1 ? 5 * Math.sqrt(i + 0.5) * born : 0;
     drawPlankton({ id: i }, x + Math.cos(a) * d, y + Math.sin(a) * d, 2.3 + (i * 7 % 4) * 0.45);
   }

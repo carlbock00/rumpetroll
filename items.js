@@ -7,6 +7,8 @@ const Terrain = require('./public/terrain');
 const { bucket } = require('./gate');
 
 const LOOSE_TTL = 60000;       // Loose items dissolve after this long
+const PILE_TTL = 15 * 60000;   // A pile of plankton lasts longer the bigger it is, up to this long. One small tadpole has to
+const EACH_LASTS = 10000;      // come many times for what a Vacuole spills
 const COVERED_FOR = 3600000, COVERED_LOOT = 0.1; // Who slept in a Protector's circle within the last hour spills only so much
 const MAX_LOOSE = 1500;        // Oldest go first beyond this
 const MAX_DROP = 30;           // Most items one creature can spill, or throw at once
@@ -27,11 +29,13 @@ module.exports = function createItems(ctx) {
   const objects = new Map();    // object id → { hp, hitAt, regrowAt } (only damaged or broken ones)
   let nextId = 1;
 
+  const lasts = (kind, n) => (Landmarks.ITEMS[kind].stacks ? Math.min(PILE_TTL, LOOSE_TTL + (n - 1) * EACH_LASTS) : LOOSE_TTL);
+
   function drop(kind, x, y, owner = null, n = 1) {
     const angle = Math.random() * Math.PI * 2;
     const dist = 8 + Math.random() * 38;
     const id = `item_${nextId++}`;
-    loose[id] = { id, kind, n, ...Terrain.clearSpot(x + Math.cos(angle) * dist, y + Math.sin(angle) * dist, 11), owner, expires: Date.now() + LOOSE_TTL };
+    loose[id] = { id, kind, n, ...Terrain.clearSpot(x + Math.cos(angle) * dist, y + Math.sin(angle) * dist, 11), owner, expires: Date.now() + lasts(kind, n) };
     const ids = Object.keys(loose);
     if (ids.length > MAX_LOOSE) remove(ids[0]);
     io.emit('itemSpawned', forBrowser(loose[id]));
@@ -152,7 +156,8 @@ module.exports = function createItems(ctx) {
       const n = item && !item.sealed && isWithin(ctx.players()[socket.id], item.x, item.y, HAND_RANGE) ? Math.min(item.n, Math.max(0, Math.floor(Number(room) || 0))) : 0;
       if (n && n < item.n) {
         item.n -= n;
-        io.emit('itemLeft', { id, n: item.n });
+        item.expires = Math.max(item.expires, Date.now() + lasts(item.kind, item.n)); // There is time to come back for the rest
+        io.emit('itemLeft', { id, n: item.n, left: item.expires - Date.now() });
       } else if (n) remove(id);
       if (typeof reply === 'function') reply(n ? item.kind : null, n);
     });

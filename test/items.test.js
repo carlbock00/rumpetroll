@@ -26,6 +26,18 @@ test('a stack that is thrown is one thing, and can be taken in parts', async () 
   await window.close();
 });
 
+test('a big pile of plankton lasts long, and what is left of it even longer', async () => {
+  const { window, drop } = await arrive(), [big, small] = [(await drop({ plankton: 120 }))[0], (await drop({ plankton: 1 }))[0]], minutes = (item) => Math.round(item.left / 60000);
+  assert.deepEqual([minutes(big), minutes(small)], [15, 1]);
+  await sleep(600);
+  const take = (room) => new Promise(done => { window.replies.set(window.asked, (...answer) => done(answer)); window.ws.send(`42${window.asked++}${JSON.stringify(['takeItem', big.id, room])}`); });
+  assert.deepEqual(await take(8), ['plankton', 8]); // A tadpole with little room
+  const left = await window.next('itemLeft');
+  assert.deepEqual([left.n, minutes(left)], [112, 15]);
+  assert.ok(left.left > big.left - 200, `${left.left}`); // It starts anew
+  await window.close();
+});
+
 test('nobody can throw more than a creature could spill, except plankton', async () => {
   const { window, drop } = await arrive();
   assert.deepEqual((await drop({ silica: 500, enzyme: 500, plankton: 200 }, true)).map(i => [i.kind, i.n]).sort(), [['plankton', 200], ['silica', 30]]);
