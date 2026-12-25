@@ -45,20 +45,20 @@ test('a creature that is struck hears by how much, and only its owner decides', 
 });
 
 test('a strike is seen coming, and whoever misses is open for a moment', async () => {
-  const { a, b } = await pair(), [mine, yours] = [a, b].map(w => w.me.creatures[0].id);
+  const { a, b } = await pair(), [mine, yours] = [a, b].map(w => w.me.creatures[0].id), ours = (m) => m.id === mine || m.id === yours; // Wild ones may be fighting next to them
   b.say('missed', { id: mine }); // Nobody has struck yet
-  await assert.rejects(a.next('opened', undefined, 400));
+  await assert.rejects(a.next('opened', ours, 400));
   a.say('strike', { id: mine, to: yours });
-  assert.deepEqual(await b.next('strike'), { id: mine, to: yours });
+  assert.deepEqual(await b.next('strike', ours), { id: mine, to: yours });
   b.say('dodge', { id: yours, angle: 1 });
-  assert.deepEqual(await a.next('dodge'), { id: yours, angle: 1 });
+  assert.deepEqual(await a.next('dodge', ours), { id: yours, angle: 1 });
   b.say('missed', { id: mine });
-  assert.equal((await a.next('opened')).id, mine);
+  assert.equal((await a.next('opened', ours)).id, mine);
   b.say('missed', { id: mine }); // Once for every strike
-  await assert.rejects(a.next('opened', undefined, 400));
+  await assert.rejects(a.next('opened', ours, 400));
   a.say('strike', { id: yours, to: mine }); // Not in the name of somebody else's creature
   for (const to of ['__proto__', 'nobody', mine, 5]) a.say('strike', { id: mine, to }); // Nor at what isn't there
-  await assert.rejects(b.next('strike', undefined, 400));
+  await assert.rejects(b.next('strike', ours, 400));
   await closeAll(a, b);
 });
 
@@ -183,4 +183,12 @@ test('nobody can flood the sea with items', async () => {
   const came = b.heard.filter(h => h.event === 'itemSpawned').length;
   assert.ok(came > 20 && came <= 205, `${came}`);
   await closeAll(a, b);
+});
+
+test('a new colony finds something to eat within reach, which fades if nobody wants it', async () => {
+  const window = await server.browser().play(), { x, y } = window.me.creatures[0];
+  const meals = () => window.heard.filter(h => h.event === 'sight').flatMap(h => h.message.f || []).filter(f => f.ttl && Math.hypot(f.x - x, f.y - y) < 130);
+  await until(() => meals().length >= 3, 'three plankton', 8000);
+  for (const f of meals()) assert.ok(f.type === 'plankton' && f.ttl <= 180000);
+  await window.close();
 });

@@ -974,6 +974,16 @@ function planktonIn(patch) {
   };
 }
 
+// Something to eat within reach for a colony that begins, so that the first steps have something to
+// point at (public/tips.js). Beside and below it, where even a small phone shows it. It fades if nobody wants it
+function firstMeal({ x, y }) {
+  for (const angle of [0.35, 1.6, 2.8]) {
+    const a = angle + (Math.random() - 0.5) * 0.3, far = 98 + Math.random() * 16, id = `food_${foodIdCounter++}`;
+    food[id] = { id, ...Terrain.clearSpot(x + Math.cos(a) * far, y + Math.sin(a) * far, 10), radius: 4, type: 'plankton', spawnTime: Date.now(), ttl: 180000 };
+    crowd.emit('foodSpawned', food[id]);
+  }
+}
+
 function newPatch(x, y) {
   // Uneven on purpose: some patches are rich, some nearly empty
   const wanted = PATCH_PLANKTON * Biomes.valueAt('food', x, y) * (0.4 + Math.random() * 1.2);
@@ -1104,6 +1114,7 @@ const people = createPeople({
     return colonies.colonyLost(name, had);
   },
   colonyBegan: colonies.night.colonyBegan,
+  firstMeal,
   safeFor: colonies.night.safeFor, // Its research, level and discoveries die with it
   forgotten(name) { expansion.forget(name); colonies.forget(name); badges.forget(name); },
   badgesOf: (name) => badges.recordOf(name),

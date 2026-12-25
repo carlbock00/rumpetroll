@@ -1,20 +1,35 @@
 // First steps: a few words at the spot to click, one at a time, and only once there is
-// something to do there. Whoever finds the spot alone never sees its tip, and "Skip tips"
-// ends them for good. For a new colony only. Loaded before game.js, sharing its scope.
+// something to do there. Right at the start: how to swim, what to eat, and what to swim away
+// from. Whoever finds the spot alone never sees its tip, and "Skip tips" ends them for good.
+// For a new colony only. Loaded before game.js, sharing its scope.
 const Tips = (() => {
   const byId = (id) => document.getElementById(id);
   const box = byId('tip'), label = byId('tipText');
   const PAUSE = 3000; // Time to find it alone, before the tip comes up
   const REST = 8000;  // After a tip that has done its work
-  const { hypot } = Math;
+  const WARNING = 8500; // So long one is told about wild cells
+  const { hypot, atan2, cos, sin, PI } = Math;
+  const press = matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
+  const way = box.appendChild(Object.assign(document.createElement('i'), { className: 'tip-way' })); // Dots that lead to where the tip points
+  const picture = Portraits.createStage('tip-picture', () => shown?.id === 'flee');
+  box.firstElementChild.prepend(picture.canvas);
 
   const isLit = (button) => button.classList.contains('ready');
   const isOpen = (page) => openMenuPage() === page;
   const hasResearched = () => Object.values(COLONY_TREE).some(isResearched);
   const hasEaten = () => myTadpoles.some(t => t.food > 0) || colony.level > 1;
 
-  // What comes up later in the game goes first. With a button the tip unfolds below it, otherwise it floats in the sea
+  // What comes up later in the game goes first. With a button the tip unfolds below it, otherwise it floats in the sea.
+  // more: in smaller letters. pause, rest: instead of those above. isUrgent: also in the middle of a fight
   const TIPS = [
+    {
+      id: 'danger', text: 'It attacks you. Swim away!', at: () => menace, isUrgent: true, pause: 0,
+      isDue: () => !!findMenace(), isDone: () => isExperienced() || (shown?.id === 'danger' && (performance.now() - shownAt > WARNING || (performance.now() - shownAt > 2500 && !findMenace())))
+    },
+    {
+      id: 'flee', text: 'Wild cells attack. Swim away!', at: () => myTadpoles[0], pause: 1000,
+      isDue: () => seen.includes('eat') && seen.includes('swim'), isDone: () => isExperienced() || seen.includes('danger') || (shown?.id === 'flee' && performance.now() - shownAt > WARNING)
+    },
     {
       id: 'protector', text: 'Make this cell a Protector', button: byId('upgradeBtn'),
       isDue: () => { const c = selectedCreature(); return seen.includes('sleep') && !!c && canBecomeProtector(c); },
@@ -32,22 +47,24 @@ const Tips = (() => {
     { id: 'colony', text: 'Spend your DNA here', button: byId('openTreeBtn'), isDue: () => isLit(byId('openTreeBtn')), isDone: () => isOpen('colony') },
     { id: 'upgrades', text: 'Spend your plankton here', button: byId('upgradeBtn'), isDue: () => isLit(byId('upgradeBtn')), isDone: () => isOpen('upgrades') },
     { id: 'box', text: 'Drag a box around several to select them', at: () => myTadpoles[0], isDue: () => unitsOf(myTadpoles).length > 1, isDone: () => Lasso.wasUsed },
-    { id: 'eat', text: 'Click to eat', at: () => snack, isDue: () => !!findSnack(), isDone: hasEaten },
-    { id: 'swim', text: 'Click to swim', at: () => myTadpoles[0], isDue: () => true, isDone: () => hypot(myTadpoles[0].vx, myTadpoles[0].vy) > 0.5 || hasEaten() }
+    { id: 'eat', text: `${press} plankton to eat it`, at: () => snack, pause: 600, rest: 1500, isDue: () => seen.includes('swim') && !moveTarget?.isFoodTarget && !!findSnack(), isDone: hasEaten },
+    { id: 'swim', text: `${press} where you want to swim`, more: press === 'Click' && 'or use the arrow keys', at: () => goal, pause: 1500, rest: 1500, isDue: () => !!findGoal(), isDone: () => myTadpoles.some(hasOrders) || hasEaten() }
   ];
+  const isExperienced = () => colony.level > 2 || !myTadpoles.some(isPrey);
+  const isPrey = (t) => t.type !== 'cell'; // Wild cells leave other cells alone
   const armour = allAbilities().find(a => a.id === 'protector');
   const canBecomeProtector = (c) => c.type === 'cell' && !missingStep(c, armour) && !closedBy(c, armour) && hasItems(c, armour.cost);
   const ALL = TIPS.map(tip => tip.id);
 
   // What this browser is done with, and whose colony that was
   let { seen = [], owner = null, version = 1 } = JSON.parse(localStorage.getItem('tips')) || {};
-  if (seen.length >= [5, 8][version - 1] && !(version < 2 && seen.includes('sleep'))) seen = ALL; // Was done with them before there were tips about sleeping, or about the box
+  if (seen.length >= [5, 7, 8][version - 1] && !(version < 2 && seen.includes('sleep'))) seen = ALL; // Was done with them before there were tips about sleeping, about the box, or about wild cells
   let known = null; // The colony as of the last frame
-  let shown = null, coming = null, comingSince = 0, restUntil = 0;
+  let shown = null, shownAt = 0, coming = null, comingSince = 0, restUntil = 0;
 
   function save(ids) {
     seen = ids;
-    localStorage.setItem('tips', JSON.stringify({ seen, owner, version: 3 }));
+    localStorage.setItem('tips', JSON.stringify({ seen, owner, version: 4 }));
   }
 
   // The plankton to start with: near, in open water, and no hunter around it
@@ -57,13 +74,30 @@ const Tips = (() => {
     const { left, right, top, bottom } = Phone.clearing(); // Of the minimap and the buttons, with room for the text
     return x > left && x < view.width - right && y > top && y < view.height - bottom;
   };
+  const isUncovered = ([x, y]) => document.elementFromPoint(x, y + 30) === canvas;
+  // Somewhere close by to swim to, in open water, and rather below or above it: the words need room
+  let goal = null;
+  function findGoal() {
+    if (goal && isInView(goal)) return goal;
+    const me = myTadpoles[0], far = Phone.isSmall ? 100 : 130;
+    return goal = [0.95, 2.2, -0.95, -2.2, 0.4, 2.75, 1.6].map(a => ({ x: me.x + cos(a) * far, y: me.y + sin(a) * far }))
+      .find(p => isInView(p) && Terrain.freeLine(me.x, me.y, p.x, p.y, 14) && isUncovered(onScreen(p)) && !Object.values(food).some(f => hypot(f.x - p.x, f.y - p.y) < 45)) || null;
+  }
+  // A wild cell that has noticed one of ours, or is about to
+  const NOTICED = 390, SHAKEN_OFF = 460;
+  let menace = null;
+  function findMenace() {
+    const prey = myTadpoles.filter(isPrey), near = (n) => Math.min(...prey.map(t => distanceBetween(n, t)));
+    const isAfterUs = (n, within) => n && npcs[n.id] === n && near(n) < within;
+    if (isAfterUs(menace, SHAKEN_OFF)) return menace;
+    return menace = Object.values(npcs).filter(n => n.type === 'cell' && !n.calm && !n.isIdlePlayer && !(n.health <= 0) && isAfterUs(n, NOTICED) && prey.some(t => Terrain.sees(n, t))).sort((a, b) => near(a) - near(b))[0] || null;
+  }
   let snack = null;
   function findSnack() {
     snack = snack && food[snack.id];
     if (snack && isInView(snack)) return snack;
     const me = myTadpoles[0], away = (f, from = me) => hypot(f.x - from.x, f.y - from.y);
     const hunters = Object.values(npcs).filter(npc => npc.type === 'cell' && !npc.calm);
-    const isUncovered = ([x, y]) => document.elementFromPoint(x, y + 30) === canvas;
     return snack = Object.values(food)
       .filter(f => isInView(f) && away(f) > 45 && !hunters.some(h => away(f, h) < 300) && isUncovered(onScreen(f)))
       .sort((a, b) => away(a) - away(b))[0] || null;
@@ -74,8 +108,10 @@ const Tips = (() => {
     box.classList.remove('shown');
     shown = tip;
     if (!tip) return;
-    const { id, text, button } = tip;
+    const { id, text, more, button } = tip;
+    shownAt = performance.now();
     label.textContent = text;
+    if (more) label.append(Object.assign(document.createElement('small'), { textContent: more }));
     box.dataset.tip = id;
     box.classList.toggle('afloat', !button);
     box.style.transform = '';
@@ -88,6 +124,24 @@ const Tips = (() => {
     box.getBoundingClientRect(); // So that it unfolds from here
     box.classList.add('shown');
     button?.classList.add('hinted');
+    if (id !== 'flee') return;
+    picture.fit(); // What it looks like, when it is angry
+    picture.clear();
+    picture.add({ name: 'wild', creatures: [{ type: 'cell', radius: 40, isWild: true, isSprinting: true }] }, { x: 40, y: 40, wide: 58, high: 58, aim: PI * 0.85, ratio: 1 });
+  }
+  // Follows what the tip is about, with dots from our creature to there, or away from there
+  function follow() {
+    const at = shown.at();
+    if (!at) return;
+    const [x, y] = onScreen(at), [mx, my] = onScreen(myTadpoles[0]), away = shown.id === 'danger';
+    // It comes from outside the picture: the words are beside ours then, and the ring peeks in where it is
+    const isOutside = away && !(x > 30 && x < view.width - 30 && y > 60 && y < view.height - 30), [ax, ay] = isOutside ? [mx, my] : [x, y];
+    box.style.transform = `translate(${ax}px, ${ay}px)`;
+    box.classList.toggle('low', !isOutside && y > view.height - 150); // No room for words below it
+    box.classList.toggle('outside', isOutside);
+    if (away) for (const [name, value] of [['--ring', menace.radius * 2 + 26], ['--x', Math.max(0, Math.min(view.width, x)) - ax], ['--y', Math.max(0, Math.min(view.height, y)) - ay]]) box.style.setProperty(name, `${isOutside || name === '--ring' ? value : 0}px`);
+    const a = away ? atan2(my - y, mx - x) : atan2(y - my, x - mx), long = away ? 95 : hypot(x - mx, y - my) - 42;
+    way.style.cssText = `width: ${Math.max(0, long)}px; transform: translate(${mx - ax + cos(a) * 24}px, ${my - ay + sin(a) * 24}px) rotate(${a}rad)`;
   }
 
   // Every frame
@@ -108,21 +162,21 @@ const Tips = (() => {
     }
 
     const now = performance.now();
-    for (const { id, isDone } of TIPS) {
+    for (const { id, isDone, rest = REST } of TIPS) {
       if (seen.includes(id) || !isDone()) continue;
       save([...seen, id]);
-      if (shown?.id === id) restUntil = now + REST;
+      if (shown?.id === id) restUntil = now + rest;
     }
-    const isCalm = !isDead && !Farewell.isOpen() && !openMenuPage() && !myTadpoles.some(t => Date.now() - t.lastHit < 4000);
-    const next = (isCalm && TIPS.find(tip => !seen.includes(tip.id) && tip.isDue())) || null;
+    const isFree = !isDead && !Farewell.isOpen() && !openMenuPage(), isCalm = isFree && !myTadpoles.some(t => Date.now() - t.lastHit < 4000);
+    const next = TIPS.find(tip => (tip.isUrgent ? isFree : isCalm) && !seen.includes(tip.id) && tip.isDue()) || null;
     const key = next && (next.id === 'eat' ? snack.id : next.id);
     if (key !== coming) {
       coming = key;
       comingSince = now;
       if (shown) show(null);
     }
-    if (next && !shown && now > restUntil && now - comingSince > PAUSE) show(next);
-    if (shown?.at) box.style.transform = `translate(${onScreen(shown.at()).map(v => `${v}px`).join()})`;
+    if (next && !shown && (next.isUrgent || now > restUntil) && now - comingSince >= (next.pause ?? PAUSE)) show(next);
+    if (shown?.at) follow();
   }
 
   function skip() {

@@ -100,7 +100,10 @@ module.exports = function createPeople(ctx) {
       color: '', score: 0, vx: 0, vy: 0, isIdle: false, isInactive: false, isDead: !!died,
       creatures, arrivedAt: Date.now(), lastSeen: Date.now(), tally: {}
     };
-    if (isNew) ctx.colonyBegan(me.name);
+    if (isNew) {
+      ctx.colonyBegan(me.name);
+      ctx.firstMeal(creatures[0]);
+    }
     lead(player);
     greet(socket, player, { isNew, died: died || false });
     if (!died) ctx.arrived?.(player);

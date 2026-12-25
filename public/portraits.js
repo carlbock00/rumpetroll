@@ -129,7 +129,7 @@ const Portraits = (() => {
         Cells.drawSkins(all);
         for (const c of all) {
           c.type === 'tadpole' ? updateTail(c, t, true) : updateCellTail(c, t, true);
-          drawEntity(c, true, false); // As its owner sees it
+          drawEntity(c, !c.isWild, !!c.isWild); // As its owner sees it
         }
         ctx.restore();
       }
