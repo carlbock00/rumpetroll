@@ -23,7 +23,7 @@ const VARIANTS = {
   amoebaHalf: { type: 'cell', color: '#7fb0a2', radius: 34, health: 85, damage: 17, xp: 5, plankton: 1, life: Infinity },
   amoebaQuarter: { type: 'cell', color: '#7fb0a2', radius: 22, health: 36, damage: 10, xp: 3, plankton: 2, life: Infinity },
   harpooner: { type: 'cell', color: '#c86a9a', radius: 18, health: 58, damage: 14, xp: 14, plankton: 2, life: Infinity },
-  snare: { type: 'cell', color: '#d8a05a', radius: 20, health: 90, damage: 4.5, xp: 12, plankton: 3, life: Infinity },
+  snare: { type: 'cell', color: '#d8a05a', radius: 22, health: 130, damage: 6, xp: 18, plankton: 4, life: Infinity },
   burster: { type: 'tadpole', color: '#e0b040', radius: 15, health: 26, damage: 30, xp: 8, plankton: 1, life: Infinity },
   grazer: { type: 'cell', color: '#9c8f78', radius: 18, health: 260, damage: 0, xp: 8, plankton: 5, life: Infinity, calm: true },
   glimmer: { type: 'tadpole', color: '#8fe8ff', radius: 5.5, health: 8, damage: 0, xp: 1, plankton: 1, life: Infinity, calm: true },
@@ -58,6 +58,7 @@ const SLAM_DELAY = 1200;
 const SLAM_COOLDOWN = 6000;
 const SLAM_DAMAGE = 35;
 const MAX_LEVEL = 200;
+const HELD_FOR = 1300, HELD_AGAIN = 3500, HOLDS_UP_TO = 45; // Sticky arms: how long they hold an enemy, how soon again, and how large it may be
 
 const xpNeeded = (level) => Math.round(6 + 4 * level + 0.3 * level * level); // As in public/expansion.js
 const MOST_STREAK = 3;     // Kills in a row count up to three times
@@ -321,6 +322,16 @@ module.exports = function createExpansion(ctx) {
   // Returns true when the normal NPC behaviour should be skipped.
   function updateVariant(npc, now) {
     const m = meta.get(npc.id);
+    if (npc.held) { // By somebody's sticky arms
+      if (now > m.heldUntil) npc.held = false;
+      else {
+        npc.vx *= 0.7;
+        npc.vy *= 0.7;
+        npc.x += npc.vx;
+        npc.y += npc.vy;
+        return true;
+      }
+    }
 
     // Biofilm: hostile creatures near a biofilm bacteria are slowed
     if (!npc.isIdlePlayer) {
@@ -518,6 +529,12 @@ module.exports = function createExpansion(ctx) {
     if (data.venom && npc.health > 0) {
       m.venom = { damage: 4, until: Date.now() + VENOM_DURATION, sid, attackerId: data.attackerId };
       npc.venomed = true;
+    }
+    // Not what is far larger, and nobody can be held all the time
+    const now = Date.now();
+    if (data.grip && npc.health > 0 && !npc.isIdlePlayer && npc.radius < HOLDS_UP_TO && now > (m.heldUntil || 0) + HELD_AGAIN) {
+      m.heldUntil = now + HELD_FOR;
+      npc.held = true;
     }
   }
 

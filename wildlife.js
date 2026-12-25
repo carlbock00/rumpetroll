@@ -43,7 +43,7 @@ const CRAWL = { amoeba: { sees: 300, loses: 460, speed: 52 }, amoebaHalf: { sees
 const SPLITS = { amoeba: 'amoebaHalf', amoebaHalf: 'amoebaQuarter' };
 const SHOOT = { sees: 470, loses: 700, near: 230, far: 340, speed: 52, draw: 620, every: [2700, 3500], lead: [0.2, 1] };
 const DART = { speed: 200, reach: 560 };
-const SNARE = { reach: 76, tense: 380, hold: 5200, rest: 3600, far: 170 };
+const SNARE = { reach: 76, tense: 380, hold: 9000, rest: 3600, far: 170 };
 // It stops to swell up. A tadpole is slow to get going, but if it leaves within a second, it gets away
 const BURST = { sees: 430, loses: 640, speed: 98, near: 94, fuse: 1800, radius: 100, wild: 46, chain: 700 };
 const GRAZE = { speed: 24, flee: 122, panic: 5500, spread: 95, bite: 5000, full: 52000 };

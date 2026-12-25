@@ -98,10 +98,12 @@ A browser is only told about what its creatures could see, and only what it can'
 | `game.js` | The game loop, input and menus |
 | `groups.js`, `bodies.js`, `jobs.js` | Groups, joined cells, special cells |
 | `combat.js` | Strikes, dodges, wounds |
+| `tadpoles.js` | How wild tadpoles look, and the sticky arms one can take from a grabber |
 | `wildlife.js`, `species.js` | How those creatures look, and what their darts, grips and bursts do; what they are called, and the first time one is discovered |
 | `safety.js`, `tips.js` | The clock of new colonies, how long a shield lasts and how it looks; the first steps |
 | `sound.js` | The music and all sounds, made by the browser as it goes. `M` turns them off |
 | `phone.js` | Where things are on a small screen: what one looks at at the top, what one taps at the bottom |
+| `lasso.js` | The box one drags around several creatures to select them |
 | `badges.js` | The next goal, the page with all badges, the moment one is earned. What there is to earn is in `goals.js`, `medal.css` is how they look |
 | `farewell.js`, `portraits.js` | The page for creatures that died while their player was away; living pictures of creatures, for it and the ranks |
 | `expansion.js`, `items.js`, `hold.js`, `world.js` | Tree, upgrades, items, what the selected creature holds, landmarks |

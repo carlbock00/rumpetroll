@@ -15,7 +15,7 @@ const HIT_RANGE = 220;         // Furthest a creature can hit from (reach plus l
 const HAND_RANGE = 420;        // Furthest from its creatures a player can take or drop things
 const HEAL_AFTER = 45000;      // A damaged object left alone is whole again
 const WILD_LOOT = {            // On average. Of an amoeba only the last pieces leave something
-  hunter: { enzyme: 0.3, lipid: 0.15 }, harpooner: { silica: 0.3, enzyme: 0.15 }, snare: { enzyme: 0.2, lipid: 0.2 }, burster: { sulfur: 0.25 },
+  hunter: { enzyme: 0.3, lipid: 0.15 }, harpooner: { silica: 0.3, enzyme: 0.15 }, snare: { tendril: 1, enzyme: 0.3 }, burster: { sulfur: 0.25 },
   amoeba: {}, amoebaHalf: {}, amoebaQuarter: { lipid: 0.12, enzyme: 0.06 },
   grazer: { lime: 0.35, lipid: 0.2 }, bell: { lipid: 0.4 }, glimmer: {}, cleaner: {}
 };

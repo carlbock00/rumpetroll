@@ -31,6 +31,7 @@ const Tips = (() => {
     },
     { id: 'colony', text: 'Spend your DNA here', button: byId('openTreeBtn'), isDue: () => isLit(byId('openTreeBtn')), isDone: () => isOpen('colony') },
     { id: 'upgrades', text: 'Spend your plankton here', button: byId('upgradeBtn'), isDue: () => isLit(byId('upgradeBtn')), isDone: () => isOpen('upgrades') },
+    { id: 'box', text: 'Drag a box around several to select them', at: () => myTadpoles[0], isDue: () => unitsOf(myTadpoles).length > 1, isDone: () => Lasso.wasUsed },
     { id: 'eat', text: 'Click to eat', at: () => snack, isDue: () => !!findSnack(), isDone: hasEaten },
     { id: 'swim', text: 'Click to swim', at: () => myTadpoles[0], isDue: () => true, isDone: () => hypot(myTadpoles[0].vx, myTadpoles[0].vy) > 0.5 || hasEaten() }
   ];
@@ -40,13 +41,13 @@ const Tips = (() => {
 
   // What this browser is done with, and whose colony that was
   let { seen = [], owner = null, version = 1 } = JSON.parse(localStorage.getItem('tips')) || {};
-  if (seen.length >= 5 && !seen.includes('sleep') && version < 2) seen = ALL; // Was done with them before there were tips about sleeping
+  if (seen.length >= [5, 8][version - 1] && !(version < 2 && seen.includes('sleep'))) seen = ALL; // Was done with them before there were tips about sleeping, or about the box
   let known = null; // The colony as of the last frame
   let shown = null, coming = null, comingSince = 0, restUntil = 0;
 
   function save(ids) {
     seen = ids;
-    localStorage.setItem('tips', JSON.stringify({ seen, owner, version: 2 }));
+    localStorage.setItem('tips', JSON.stringify({ seen, owner, version: 3 }));
   }
 
   // The plankton to start with: near, in open water, and no hunter around it

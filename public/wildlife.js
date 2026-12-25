@@ -4,7 +4,9 @@
 const Wildlife = (() => {
   const { PI, sin, cos, min, max, abs, exp, hypot, atan2, random } = Math, TAU = PI * 2;
   const { SUN, clamp, lerp, rise, rgba, lifeOf, loop, jelly, rim, nucleus, stamp, sheen, plasma, bubble, shine, sparks } = Cells.tools;
-  const STING = 4.5, STING_EVERY = 650;  // What a snare does to whom it holds
+  // What a snare does to whom it holds. It closes tighter and tighter: whoever doesn't tear loose is
+  // dead after five or six seconds, unless it has a lot of health. Cells it can't squeeze like that
+  const STING = 6, TIGHTER = 2, STING_EVERY = 650;
   const STRUGGLE = 1400;                 // Whoever has no orders tears itself loose after so long
   const BURST_REACH = 100;               // As on the server
   const NEAR_BURST = 0.85;               // Within this share of its reach a burst hurts in full, beyond it half
@@ -126,7 +128,7 @@ const Wildlife = (() => {
   const holderOf = (tad) => Object.values(npcs).find(n => n.grip === tad.id && !(n.lostAt && Date.now() - n.lostAt < 600)) || null;
   function hold(npc, now) {
     const tad = myTadpoles.find(t => t.id === npc.grip);
-    if (npc.heldId !== npc.grip) Object.assign(npc, { heldId: npc.grip, heldAt: now, stungAt: now - STING_EVERY + 250 });
+    if (npc.heldId !== npc.grip) Object.assign(npc, { heldId: npc.grip, heldAt: now, stungAt: now - STING_EVERY + 250, stings: 0 });
     if (!tad || isSecondaryWindow || testMode || holderOf(tad) !== npc) return;
     const lead = anchorOf(tad), dx = npc.x - tad.x, dy = npc.y - tad.y, dist = hypot(dx, dy) || 1, weight = matesOf(tad).length;
     const pull = clamp(dist - npc.radius - tad.radius * 0.8 - 8, -6, 40) * 0.09 / weight;
@@ -138,7 +140,7 @@ const Wildlife = (() => {
     if (!selectedTadpoles.has(tad.id) && now - npc.heldAt > STRUGGLE) return Combat.slip(lead, atan2(-dy, -dx));
     if (now - npc.stungAt < STING_EVERY) return;
     npc.stungAt = now;
-    takeHit(tad, npc, STING * softness(tad));
+    takeHit(tad, npc, tad.type === 'cell' ? STING * softness(tad) : STING + TIGHTER * npc.stings++);
   }
   // It gets away. Told to the server like any dodge
   function tearLoose(tad) {
@@ -349,7 +351,7 @@ const Wildlife = (() => {
       drawTaperedTail(points, root, npc.radius * 0.4, '#86a04c', 0.86);
       for (let k = 2; k < points.length; k += 2) stamp(bubble(), points[k].x, points[k].y, 5.4 - k * 0.2, 0, 0.8);
       const tip = points[points.length - 1], shimmer = 0.6 + 0.4 * sin(t * 2.2 + i * 1.3);
-      drawGlow(tip.x, tip.y, 10 + 5 * npc.tension, npc.closed > 0.5 || npc.tension > 0.3 ? '255, 122, 84' : '255, 214, 120', 0.55 * shimmer + 0.35 * npc.tension);
+      drawGlow(tip.x, tip.y, 10 + 5 * npc.tension, npc.closed > 0.5 || npc.tension > 0.3 ? '255, 122, 84' : '255, 214, 120', 0.55 * shimmer + 0.35 * npc.tension + npc.closed * min(0.5, (npc.stings || 0) * 0.07));
       ctx.fillStyle = rgba(tint.core, 0.85);
       ctx.beginPath(); ctx.arc(tip.x, tip.y, 2.5, 0, TAU); ctx.fill();
       stamp(bubble(), tip.x, tip.y, 9.5, 0, 0.95);
@@ -615,7 +617,7 @@ const Wildlife = (() => {
     ctx.fillStyle = 'rgba(6, 20, 40, 0.82)'; ctx.fill();
     ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(214, 240, 255, 0.85)'; ctx.stroke();
     ctx.font = '600 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#eaf8ff'; ctx.fillText('SPACE', x, up + 0.5);
+    ctx.fillStyle = '#eaf8ff'; ctx.fillText(Phone.isSmall ? 'DODGE' : 'SPACE', x, up + 0.5); // On a phone there is a button that says so
     ctx.restore();
   }
 

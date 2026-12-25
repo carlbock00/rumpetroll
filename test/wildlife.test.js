@@ -130,6 +130,36 @@ describe('wild animals', { concurrency: true }, () => {
     await leave();
   });
 
+  test('a snare that is beaten leaves one of its arms', async () => {
+    const { window, me, call, leave } = await meet('snare', { ...TADPOLE, healthLevel: 5, strengthLevel: 5, health: 270 }, somewhere('gardens', hasRock)), snare = await call();
+    Object.assign(me, { x: snare.x + Math.cos(snare.angle) * 60, y: snare.y + Math.sin(snare.angle) * 60 });
+    await sleep(400);
+    const died = window.next('npcDied', m => m.id === snare.id, 20000), arm = window.next('itemSpawned', m => m.kind === 'tendril', 20000);
+    const blows = setInterval(() => window.say('attackNPC', { npcId: snare.id, damage: 60, attackerId: me.id }), 350);
+    await died;
+    const { x, y } = await arm;
+    clearInterval(blows);
+    assert.ok(Math.hypot(x - snare.x, y - snare.y) < 120);
+    await leave();
+  });
+
+  test('sticky arms hold on to what they strike, but not again and again', async () => {
+    const { window, me, call, leave } = await meet('grazer', { ...TADPOLE, perks: ['grip'] }), one = await call(), hit = () => window.say('attackNPC', { npcId: one.id, damage: 3, attackerId: me.id });
+    const near = setInterval(() => Object.assign(me, { x: one.x + 40, y: one.y }), 50); // It flees from whoever hurts it
+    await sleep(400);
+    hit();
+    await until(() => one.held, 'it to be held', 5000);
+    const at = { x: one.x, y: one.y };
+    await sleep(700);
+    assert.ok(Math.hypot(one.x - at.x, one.y - at.y) < 25, 'it can\'t get away');
+    await until(() => !one.held, 'it to be free again', 5000);
+    hit();
+    await sleep(900);
+    assert.ok(!one.held, 'nobody can be held all the time');
+    clearInterval(near);
+    await leave();
+  });
+
   test('a burster lights up next to its prey and bursts', async () => {
     const { window, me, all, call, times, leave } = await meet('burster', TADPOLE), one = await call();
     Object.assign(me, { x: one.x + 120, y: one.y });

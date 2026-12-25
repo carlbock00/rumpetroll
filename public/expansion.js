@@ -54,6 +54,7 @@ const CREATURE_ABILITIES = {
     { id: 'jet', perk: 'jet', icon: '💨', name: 'Jet Burst', effect: 'SPACE to dash', cost: { plankton: 5 } },
     { id: 'ram', perk: 'ram', needs: 'jet', icon: '💥', name: 'Ramming Head', effect: 'Dashing deals damage', cost: { plankton: 10, lime: 1 } },
     { id: 'venom', perk: 'venom', icon: '💉', name: 'Nematocyst', effect: 'Hits poison for 4s', cost: { plankton: 10, sulfur: 1 } },
+    { id: 'grip', perk: 'grip', icon: '🐙', name: 'Grabbing Arms', effect: 'Your strikes hold an enemy fast for a moment', cost: { plankton: 10, tendril: 1 } },
     { id: 'magnet', perk: 'magnet', icon: '🧲', name: 'Receptors', effect: 'Pulls in nearby plankton', cost: { plankton: 8, pyrite: 1 } }
   ],
   cell: [

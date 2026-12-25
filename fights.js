@@ -133,7 +133,7 @@ module.exports = function createFights(ctx) {
       npc.vx += Math.cos(angle) * combat.pushOf(npc);
       npc.vy += Math.sin(angle) * combat.pushOf(npc);
       sight.near(npc.x, npc.y, 'npcDamaged', { npcId: npc.id, health: npc.health, damage, crit: !!data.crit, angle, by: player.id, x: npc.x, y: npc.y });
-      expansion.onAttack(npc, socket.id, { venom: !!data.venom && !!from.c.perks?.includes('venom'), attackerId: from.c.id });
+      expansion.onAttack(npc, socket.id, { venom: !!data.venom && !!from.c.perks?.includes('venom'), grip: !!from.c.perks?.includes('grip'), attackerId: from.c.id });
       if (npc.health <= 0) expansion.kill(npc, from.c.id);
     });
 

@@ -2715,6 +2715,7 @@ function drawTadpole(entity, isMe, isNPC, isSelected) {
     if (act?.kind === 'turn') return Cells.drawTurning(entity, act.p, isMe, isSelected);
   }
   if (entity.bornFrom) Cells.newborn(entity, x, y);
+  if (isNPC && !entity.isIdlePlayer) return Tadpoles.draw(entity, x, y);
 
   // Calculate upgrade visual effects
   const healthLvl = entity.healthLevel || 0;
@@ -2762,6 +2763,7 @@ function drawTadpole(entity, isMe, isNPC, isSelected) {
 
   // Apply upgrade size to effective radius
   const effectiveRadius = entity.radius * upgradeSizeBonus;
+  if (hasPerk(entity, 'grip')) Tadpoles.arms(entity, x, y);
 
   // Draw body, stretched or squashed by what a fight does to it
   const pose = entity.pose || Combat.CALM;

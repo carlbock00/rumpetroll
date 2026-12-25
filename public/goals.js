@@ -32,7 +32,7 @@
     places: { icon: '🗿', name: 'Sightseer', group: 'Exploring', of: 'places', want: [2, 5, 9], about: (n) => `Find ${n} kinds of great structures` },
     strands: { icon: '🧬', name: 'Ancient genes', group: 'Exploring', of: 'strands', want: [1, 5, 20], about: (n) => (n > 1 ? `Take in ${n} glowing strands of genes` : 'Take in a glowing strand of genes at the heart of a structure') },
     species: { icon: '🔬', name: 'Naturalist', group: 'Exploring', of: 'species', want: [5, 10, 18], about: (n) => (n === 18 ? 'Discover every kind of wild creature' : `Discover ${n} kinds of wild creatures`) },
-    items: { icon: '💎', name: 'Collector', group: 'Exploring', of: 'items', want: [3, 6, 9], about: (n) => (n === 9 ? 'Have held every kind of item' : `Have held ${n} kinds of items`) },
+    items: { icon: '💎', name: 'Collector', group: 'Exploring', of: 'items', want: [3, 6, 10], about: (n) => (n === 10 ? 'Have held every kind of item' : `Have held ${n} kinds of items`) },
 
     kills: { icon: '⚔️', name: 'Hunter', group: 'Hunting', of: 'kills', want: [10, 100, 1000], about: (n) => `Kill ${n.toLocaleString('en')} creatures` },
     golden: { icon: '✨', name: 'Quick catch', group: 'Hunting', of: 'golden', want: [1, 5, 20], about: (n) => (n > 1 ? `Catch ${n} golden tadpoles` : 'Catch a golden tadpole') },

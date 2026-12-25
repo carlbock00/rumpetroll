@@ -753,6 +753,24 @@ function drawItemShape(g, kind, x, y, r) {
       points.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p)));
       g.stroke();
     }
+  } else if (kind === 'tendril') {
+    // Curled up, with a sticky drop at its tip and suckers along the inside
+    const curl = Array.from({ length: 19 }, (_, i) => { const k = i / 18, a = 2.5 - k * 6.4, far = r * (1 - 0.66 * k); return [x - r * 0.04 + Math.cos(a) * far, y + r * 0.06 + Math.sin(a) * far, k]; });
+    g.lineCap = 'round';
+    for (const [wide, color] of [[0.46, '#33481a'], [0.32, '#a3c257'], [0.1, '#e6f3a8']]) {
+      for (let i = 1; i < curl.length; i++) {
+        g.strokeStyle = color;
+        g.lineWidth = r * wide * (1.12 - curl[i][2] * 0.75);
+        g.beginPath(); g.moveTo(curl[i - 1][0], curl[i - 1][1]); g.lineTo(curl[i][0], curl[i][1]); g.stroke();
+      }
+    }
+    const [tx, ty] = curl.at(-1);
+    const drop = g.createRadialGradient(tx - r * 0.08, ty - r * 0.1, 0, tx, ty, r * 0.3);
+    drop.addColorStop(0, '#fff0dc');
+    drop.addColorStop(0.45, '#ff9a62');
+    drop.addColorStop(1, '#d8502e');
+    g.fillStyle = drop;
+    g.beginPath(); g.arc(tx, ty, r * 0.27, 0, Math.PI * 2); g.fill();
   } else if (kind === 'flavin') {
     // Three fused rings, glowing gold, with a short tail
     const hexagon = (cx, size) => Array.from({ length: 6 }, (_, i) => {

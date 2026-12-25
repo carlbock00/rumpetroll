@@ -47,6 +47,7 @@
     enzyme: { name: 'Enzyme', about: "A protein that speeds up reactions, taken from other creatures.", from: 'creatures you kill, and meteorites', color: '240, 120, 175' },
     nucleotide: { name: 'Nucleotide', about: 'A building block of DNA and RNA. A creature can only hold one.', from: 'cells you kill', uses: ['Mitosis', 'Hibernation', 'Splitting'], max: 1, color: '90, 190, 255' },
     ribozyme: { name: 'Ribozyme', about: 'RNA that can copy itself: the first spark of life.', from: 'the middle of a primordial soup pool, and its phage nest, once the guards are dead', uses: ['Giving birth to bacteria'], color: '190, 130, 255' },
+    tendril: { name: 'Tendril', about: 'A sticky arm that still wriggles. Grown in, it holds on to whatever its new owner strikes.', from: 'grabbers, which wait on the rocks', color: '168, 200, 96' },
     flavin: { name: 'Flavin', about: 'A golden molecule that carries energy around a cell. The secret of quick swimmers.', from: 'golden tadpoles, if you are fast enough to catch one', color: '255, 205, 60' }
   };
 

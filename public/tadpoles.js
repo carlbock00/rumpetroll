@@ -1,0 +1,188 @@
+// How wild tadpoles look: larvae with a fat head, golden eyes, a fin above and below the tail, and
+// a skin one can see through. They wear the colours of the water they live in. When they are angry
+// they flush, and spread their fins. Also here: the sticky arms some creatures have, once they
+// have taken them from a grabber. Loaded before game.js, sharing its scope.
+const Tadpoles = (() => {
+  const { PI, sin, cos, min, max, hypot, atan2, sqrt, abs } = Math, TAU = PI * 2;
+  const SUN = -PI * 0.62; // Where the light comes from
+
+  // back, skin, belly, fin
+  const COLORS = {
+    open: [[42, 72, 88], [96, 146, 156], [214, 238, 226], [138, 206, 214]],
+    shallows: [[52, 84, 44], [138, 170, 92], [240, 246, 206], [186, 222, 142]],
+    rift: [[74, 34, 30], [184, 98, 70], [255, 222, 190], [255, 168, 120]],
+    ice: [[52, 84, 124], [142, 182, 220], [240, 250, 255], [196, 226, 255]],
+    abyss: [[38, 26, 74], [108, 84, 170], [214, 206, 255], [160, 138, 240]],
+    lostcity: [[28, 78, 78], [98, 168, 158], [224, 250, 238], [150, 226, 208]],
+    gardens: [[78, 32, 82], [180, 104, 172], [255, 224, 244], [238, 160, 224]],
+    iron: [[70, 52, 24], [166, 130, 66], [246, 232, 190], [214, 180, 104]],
+    anemones: [[96, 46, 52], [214, 138, 118], [255, 236, 220], [255, 188, 164]],
+    // Those that come for a reason
+    golden: [[166, 104, 10], [255, 206, 66], [255, 250, 214], [255, 226, 120]],
+    swarm: [[92, 14, 42], [214, 66, 106], [255, 206, 218], [255, 122, 158]],
+    raider: [[92, 44, 14], [222, 128, 62], [255, 228, 196], [255, 172, 104]],
+    phage: [[56, 82, 26], [168, 210, 96], [240, 255, 210], [204, 240, 140]]
+  };
+  const ANGRY = [[104, 18, 20], [226, 74, 58], [255, 214, 196], [255, 118, 92]];
+  const EYE = [255, 204, 84], ANGRY_EYE = [255, 84, 52];
+
+  const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+  // Two strong colours make a dull one halfway between them. Not here
+  const vivid = (c, k) => { const grey = (c[0] + c[1] + c[2]) / 3; return c.map(v => max(0, min(255, grey + (v - grey) * k))); };
+  const rgba = (c, a) => `rgba(${c[0] | 0}, ${c[1] | 0}, ${c[2] | 0}, ${a})`;
+  const seedOf = (id) => [...String(id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7);
+
+  // What belongs to one of them for good: its colours, a little different from the others', and its spots
+  const lives = new WeakMap();
+  function lifeOf(npc) {
+    let life = lives.get(npc);
+    if (life) return life;
+    const seed = seedOf(npc.id), dice = (k) => abs(sin(seed * 12.9898 + k * 78.233) * 43758.5453) % 1;
+    const own = COLORS[npc.variant] || COLORS[Biomes.idAt(npc.x, npc.y)] || COLORS.open, light = (dice(1) - 0.5) * 0.34, warm = (dice(2) - 0.5) * 26;
+    const colors = own.map((c, i) => mix(c, light > 0 ? [255, 255, 255] : [10, 24, 40], abs(light) * (i === 2 ? 0.4 : 1)).map((v, k) => max(0, min(255, v + [warm, 0, -warm][k]))));
+    const spots = Array.from({ length: 5 + (dice(3) * 4 | 0) }, (_, i) => ({ u: 0.72 - 1.5 * dice(10 + i), v: (dice(30 + i) - 0.5) * 1.15, r: 0.07 + 0.11 * dice(50 + i) }));
+    lives.set(npc, life = { colors, spots, seed, plump: 0.94 + 0.16 * dice(4), rage: 0, striped: npc.variant === 'raider' || dice(5) > 0.72 });
+    return life;
+  }
+
+  // From above: a blunt snout, wide cheeks, and a rump that runs into the tail
+  function outline(R, plump) {
+    const w = R * plump;
+    ctx.beginPath();
+    ctx.moveTo(R * 1.24, 0);
+    ctx.bezierCurveTo(R * 1.24, -w * 0.6, R * 0.74, -w * 1.02, R * 0.1, -w);
+    ctx.bezierCurveTo(-R * 0.55, -w * 0.96, -R * 0.95, -w * 0.5, -R * 1.45, -w * 0.2);
+    ctx.lineTo(-R * 1.45, w * 0.2);
+    ctx.bezierCurveTo(-R * 0.95, w * 0.5, -R * 0.55, w * 0.96, R * 0.1, w);
+    ctx.bezierCurveTo(R * 0.74, w * 1.02, R * 1.24, w * 0.6, R * 1.24, 0);
+    ctx.closePath();
+  }
+
+  // The tail: muscle in the middle, and a fin on each side of it, clear as glass, with fine rays
+  function tail(npc, x, y, R, [back, skin, , fin], rage, t) {
+    if (!npc.tail || npc.tail.length < 3) return;
+    const line = [{ x, y }, ...npc.tail], last = line.length - 1;
+    const sides = line.map((p, i) => {
+      const a = line[max(0, i - 1)], b = line[min(last, i + 1)], long = hypot(b.x - a.x, b.y - a.y) || 1;
+      return { x: -(b.y - a.y) / long, y: (b.x - a.x) / long };
+    });
+    const shape = (half) => {
+      const one = line.map((p, i) => [p.x + sides[i].x * half(i / last, 1), p.y + sides[i].y * half(i / last, 1)]), two = line.map((p, i) => [p.x - sides[i].x * half(i / last, -1), p.y - sides[i].y * half(i / last, -1)]).reverse(), all = [...one, ...two];
+      ctx.beginPath();
+      ctx.moveTo(...all[0]);
+      for (let i = 1; i < all.length - 1; i++) ctx.quadraticCurveTo(...all[i], (all[i][0] + all[i + 1][0]) / 2, (all[i][1] + all[i + 1][1]) / 2);
+      ctx.closePath();
+    };
+    const tip = line[last], along = ctx.createLinearGradient(x, y, tip.x + 0.01, tip.y), spread = 1 + 0.35 * rage;
+    const wide = (u, side) => R * spread * (0.3 + 0.78 * sin(PI * min(1, 0.1 + u * 0.92)) ** 0.75) * (1 - 0.55 * u) + 0.5 * sin(t * 7 - u * 9 + side) * u;
+    along.addColorStop(0, rgba(fin, 0.1));
+    along.addColorStop(0.3, rgba(fin, 0.5));
+    along.addColorStop(1, rgba(fin, 0.26));
+    shape(wide);
+    ctx.fillStyle = along;
+    ctx.fill();
+    ctx.lineWidth = max(0.6, R * 0.07);
+    ctx.strokeStyle = rgba(mix(fin, [255, 255, 255], 0.45), 0.55);
+    ctx.stroke();
+    ctx.beginPath(); // Rays
+    for (let i = 2; i <= last; i++) for (const side of [1, -1]) {
+      const p = line[i], from = line[i - 1], w = wide(i / last, side) * 0.86 * side;
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(p.x + sides[i].x * w, p.y + sides[i].y * w);
+    }
+    ctx.lineWidth = max(0.4, R * 0.045);
+    ctx.strokeStyle = rgba(fin, 0.4);
+    ctx.stroke();
+    shape((u) => R * 0.44 * (1 - u) ** 0.85 + 0.25);
+    const flesh = ctx.createLinearGradient(x, y, tip.x + 0.01, tip.y);
+    flesh.addColorStop(0, rgba(skin, 0.98));
+    flesh.addColorStop(1, rgba(back, 0.72));
+    ctx.fillStyle = flesh;
+    ctx.fill();
+  }
+
+  function draw(npc, x, y) {
+    const life = lifeOf(npc), R = npc.radius * 1.08, t = performance.now() / 1000 + life.seed, angle = npc.angle || 0, pose = npc.pose || Combat.CALM;
+    life.rage += ((npc.provoked && npc.variant !== 'golden' ? 1 : 0) - life.rage) * 0.06;
+    const own = npc.variant ? 0.35 : 0.85, colors = life.colors.map((c, i) => inWater(vivid(mix(c, ANGRY[i], life.rage * own), 1.12 + 1.5 * sin(PI * life.rage) * own))), [back, skin, belly, fin] = colors, eye = mix(EYE, ANGRY_EYE, life.rage);
+    if (npc.variant === 'golden') drawGlow(x, y, R * 4.4, '255, 214, 90', 0.4 + 0.12 * sin(t * 3));
+    else if (life.rage > 0.05) drawGlow(x, y, R * 2.9, '255, 90, 60', 0.26 * life.rage);
+    tail(npc, x, y, R, colors, life.rage, t);
+    if (pose.heat > 0.02) drawGlow(x, y, R * 2.6, '255, 58, 58', 0.6 * pose.heat);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(pose.axis);
+    ctx.scale(pose.long, pose.wide);
+    ctx.rotate(angle + pose.turn - pose.axis);
+    const breath = 1 + 0.025 * sin(t * 2.4), up = SUN - angle, lx = cos(up) * R * 0.5, ly = sin(up) * R * 0.5;
+
+    outline(R * breath, life.plump);
+    const body = ctx.createRadialGradient(lx, ly, R * 0.05, -R * 0.05, 0, R * 1.42);
+    body.addColorStop(0, rgba(mix(skin, belly, 0.72), 0.97));
+    body.addColorStop(0.42, rgba(skin, 0.94));
+    body.addColorStop(1, rgba(back, 0.93));
+    ctx.fillStyle = body;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    // Seen through its belly: the coiled gut, and a heart that beats
+    ctx.beginPath();
+    for (let a = 0; a < 11; a += 0.5) ctx.lineTo(-R * 0.28 + cos(a) * a * R * 0.043, sin(a) * a * R * 0.043);
+    ctx.lineWidth = R * 0.085;
+    ctx.strokeStyle = rgba(mix(back, [20, 10, 10], 0.3), 0.27);
+    ctx.stroke();
+    drawGlow(R * 0.3, 0, R * (0.3 + 0.06 * sin(t * 6)), '255, 96, 88', 0.55);
+    // A darker back with spots, or stripes
+    ctx.fillStyle = rgba(back, 0.62);
+    if (life.striped) for (const u of [0.42, 0, -0.42, -0.84]) { ctx.beginPath(); ctx.ellipse(R * u, 0, R * 0.09, R * 0.86, 0, 0, TAU); ctx.fill(); }
+    else for (const s of life.spots) { ctx.beginPath(); ctx.arc(R * s.u, R * s.v, R * s.r, 0, TAU); ctx.fill(); }
+    ctx.restore();
+    outline(R * breath, life.plump);
+    ctx.lineWidth = max(0.7, R * 0.085);
+    ctx.strokeStyle = rgba(mix(skin, [255, 255, 255], 0.55), 0.7);
+    ctx.stroke();
+
+    // Eyes that stand out at the sides, and look where it swims
+    for (const side of [1, -1]) {
+      const ex = R * 0.62, ey = side * R * 0.66 * life.plump;
+      ctx.fillStyle = rgba(back, 0.95);
+      ctx.beginPath(); ctx.arc(ex, ey, R * 0.34, 0, TAU); ctx.fill();
+      ctx.fillStyle = rgba(eye, 1);
+      ctx.beginPath(); ctx.arc(ex + R * 0.03, ey, R * 0.265, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(8, 8, 16, 0.96)';
+      ctx.beginPath(); ctx.ellipse(ex + R * 0.08, ey, R * (0.15 - 0.05 * life.rage), R * 0.15, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.beginPath(); ctx.arc(ex + cos(up) * R * 0.11, ey + sin(up) * R * 0.11, R * 0.065, 0, TAU); ctx.fill();
+    }
+    drawGlow(lx * 0.9, ly * 0.9, R * 0.42, '255, 255, 255', 0.5); // Wet
+    ctx.restore();
+    if (npc.held) arms(npc, x, y, 5, 1);
+    Combat.drawWounds(npc, x, y, R);
+  }
+
+  // ---------- Sticky arms ----------
+  // Those a creature has grown from a grabber's: short ones beside its mouth. grip: 1 around something held fast
+  function arms(c, x, y, count = 4, grip = 0) {
+    const R = c.radius || 9, t = performance.now() / 1000 + seedOf(c.id), angle = c.angle || 0;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < count; i++) {
+      const share = count > 1 ? i / (count - 1) * 2 - 1 : 0, from = grip ? i / count * TAU + t * 0.2 : angle + share * 0.95, points = [];
+      for (let k = 0; k <= 7; k++) {
+        const u = k / 7;
+        if (grip) { const a = from + u * 2.1, far = R * (1.35 - 0.3 * u) + 1.5 * sin(t * 5 + i + k); points.push([x + cos(a) * far, y + sin(a) * far]); }
+        else { const a = from + share * 0.5 * u + 0.35 * u * sin(t * 2.6 + i * 1.8 - u * 2), far = R * (0.8 + 1.15 * u); points.push([x + cos(a) * far, y + sin(a) * far]); }
+      }
+      for (const [wide, color] of [[0.3, 'rgba(46, 66, 24, 0.9)'], [0.19, 'rgba(158, 190, 86, 0.98)']]) for (let k = 1; k <= 7; k++) {
+        ctx.beginPath(); ctx.moveTo(...points[k - 1]); ctx.lineTo(...points[k]);
+        ctx.lineWidth = max(0.8, min(R, 16) * wide * (1.15 - k / 9)); ctx.strokeStyle = color; ctx.stroke();
+      }
+      const [tx, ty] = points[7], drop = max(1.4, min(R, 16) * 0.17);
+      drawGlow(tx, ty, drop * 3.4, '255, 150, 90', 0.5 + 0.2 * sin(t * 4 + i));
+      ctx.fillStyle = 'rgba(255, 128, 84, 0.98)';
+      ctx.beginPath(); ctx.arc(tx, ty, drop, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+  return { draw, arms };
+})();
