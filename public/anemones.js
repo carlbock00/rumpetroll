@@ -1,6 +1,7 @@
-// The anemone forest: tentacles as far as you can see, smooth and round like fingers. Each
-// anemone holds a thick bunch of them, close together, and all of them lean the same way. Waves
-// run through the whole forest, so neighbours sway as one. They give way to whoever swims through
+// The anemone forest: tentacles as far as you can see, soft and round. Each anemone holds a thick
+// bunch of them, close together. They grow outwards from its disc, then bend the way the water
+// goes, and no two wind quite alike. Waves run through the whole forest, so neighbours sway as
+// one, and up through every tentacle. They give way to whoever swims through
 // and swing back behind them, and the tips of the tall ones reach over the swimmers. Where each
 // one stands is worked out from the place alone, so everyone sees the same forest. Drawn into the sea with the parts of minerals.js; scenery.js says who swims by.
 // Loaded before game.js.
@@ -10,7 +11,11 @@ const Anemones = (() => {
   const ROW = 98, PLOT = ROW * 4;     // From one anemone to the next, and the squares the forest is planted in
   const CLOSE = 9.4;                   // From one tentacle of an anemone to the next
   const FLOATS = 16, DISC_FLOATS = 8;  // Per tentacle and per anemone, as the graphics card gets them
-  const STEPS = 7, CORNERS = 2 * STEPS + 8; // Pieces and corners of a tentacle
+  const STEPS = 9, CORNERS = 2 * STEPS + 8; // Pieces and corners of a tentacle
+  const SPLAY = 1.05;                  // How far outwards they grow first, as a share of how far from the middle of the disc they stand
+  const ARCH = 1.40;                   // How much sooner they get high than far: 1 is a slanting line, 2 would be hooks
+  const seenAt = (z) => EYE / (EYE - z), RISE = seenAt(115 - DEPTH) - seenAt(22 - DEPTH); // How much larger a tip is seen than its foot, which moves it away from the middle...
+  const BENT = 40 * 1700 / 1.25;       // ...and how far the water bends it, by the slope of `flowAt`
   const FIRM = 26, CALMING = 3.6;      // How hard they swing back, and how soon they come to rest
   const clamp = (v, a = 0, b = 1) => min(b, max(a, v)), mix = (a, b, k) => a + (b - a) * k;
   const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a)); return k * k * (3 - 2 * k); };
@@ -20,7 +25,7 @@ const Anemones = (() => {
   const SKINS = [
     [[0.36, 0.12, 0.36], [0.90, 0.68, 0.64], [0.78, 0.50, 0.96], [0.62, 0.26, 1.00]], // Rose with violet tips
     [[0.20, 0.10, 0.40], [0.40, 0.54, 0.88], [0.62, 0.94, 0.98], [0.20, 0.80, 1.00]], // Blue
-    [[0.44, 0.08, 0.30], [0.96, 0.54, 0.30], [1.00, 0.80, 0.58], [1.00, 0.62, 0.20]], // Peach, on a purple foot: the common one
+    [[0.40, 0.07, 0.36], [0.90, 0.42, 0.40], [1.00, 0.82, 0.70], [1.00, 0.56, 0.24]], // Coral with peach tips, on a purple foot: the common one
     [[0.30, 0.10, 0.28], [0.54, 0.68, 0.42], [0.98, 0.64, 0.84], [0.90, 0.40, 0.80]]  // Sage with pink tips
   ];
   const listOf = (part) => `vec3[${SKINS.length}](${SKINS.map(s => `vec3(${s[part].map(v => v.toFixed(3)).join()})`).join()})`;
@@ -30,28 +35,33 @@ const Anemones = (() => {
   // are far fewer of them than pixels. (`veil` asks for its pixel only to hide banding)
   const VERTEX = Sea.SHARED.replace(/gl_FragCoord/g, 'vec4(0.)').replace('precision highp float;', 'precision highp float;\nprecision mediump int;') + COLOURS + `
 layout(location = 0) in vec4 aRoot;    // Where it grows, how high above the floor, a number of its own
-layout(location = 1) in vec4 aForm;    // How far away its tip is from there, how high it reaches, half its width
+layout(location = 1) in vec4 aForm;    // How far the water bends its tip away from there, how high it reaches, half its width
 layout(location = 2) in vec4 aBend;    // How far it is pushed aside, how much it shines, its colours
-layout(location = 3) in vec4 aPlace;   // Where in its bunch it grows, from the middle; half as wide, and as high, as that is
-uniform vec4 uFace;                    // The share of them that is drawn
+layout(location = 3) in vec4 aPlace;   // Where in its bunch it grows, from the middle; half as wide as that is; how far upstream it stands (see flowAt)
+uniform vec4 uFace;                    // The share of them that is drawn, how far upstream the middle of the picture is
 out vec4 vSkin;                        // Across from -1 to 1, along from 0 to 1 (its tip: both from the middle), how deep, half its width in pixels
 out vec4 vWay;                         // Which way it runs on the screen, how steeply it rises, how long it is
 out vec4 vLight;                       // Daylight, nets of light, open water around it, fog
 out vec3 vTone, vWater, vVeil, vOver, vLamps;
-flat out vec4 vWho;                    // Is this its tip, how much it shines, a number of its own, is there rock around
+flat out vec4 vWho;                    // 1 for its tip, else from where on it is drawn; how much it shines, a number of its own, is there rock around
 flat out vec4 vGlow;                   // Its light, and how far along this is
 const float DEPTH = ${DEPTH.toFixed(1)}, EYE = DEPTH / LEAN;
 const int LAST = ${2 * STEPS + 1};
+const float BENT = ${BENT.toFixed(1)}, RISE = ${RISE.toFixed(4)};
 
-// Its line from foot to tip. The same as in \`along\` below. A long swell and shorter waves run through
-// the forest: they press the tentacles down the way they lean, let them rise, and swing them a little aside
+// Its line from foot to tip. The same as in \`along\` below. It winds: those side by side much alike, each a
+// little in its own way. A long swell and shorter waves run through the forest: they press the tentacles
+// down the way they lean, let them rise, and swing them a little aside
+float windy = 1.; // Less for those that point at the eye: of these one sees little more than the tip
 vec3 spine(float s) {
-  float id = aRoot.w, sway = s * s;
+  float id = aRoot.w, sway = s * s, turn = aRoot.x * .021 + aRoot.y * .017 + id * 2.6;
   vec2 ahead = aForm.xy / (length(aForm.xy) + .01), over = vec2(-ahead.y, ahead.x);
   float on = sin(uTime * .80 - aRoot.x * .0046 - aRoot.y * .0034) * 28. + sin(uTime * 1.45 - aRoot.x * .0125 - aRoot.y * .0090) * 9. + sin(uTime * 1.9 + id * 6.28) * 1.6;
   float aside = sin(uTime * .47 - aRoot.x * .0031 + aRoot.y * .0042) * 19. + sin(uTime * 1.3 + id * 40. - s * 2.) * 2.;
-  vec2 at = aRoot.xy + aForm.xy * pow(s, 1.4) + over * sin(s * 3.4 + id * 40.) * s * 3.5 + (aBend.xy + ahead * on + over * aside) * sway;
-  return vec3(at, aRoot.z - DEPTH + aForm.z * (1. - .0022 * length(aBend.xy) - .0045 * on) * (1. - pow(1. - s, 1.7)));
+  float winds = ((sin(s * 3.3 + turn) - sin(turn)) * 7.5 + sin(s * 5.4 - uTime * 1.2 + turn * 1.6) * 3.2) * s * windy;
+  vec2 wards = (aPlace.xy + ahead * max(0., -dot(aPlace.xy, ahead)) * .75) * ${SPLAY.toFixed(2)}; // Hardly any against the water
+  vec2 at = aRoot.xy + wards * s * (2. - s) + aForm.xy * pow(s, 1.7) + over * winds + (aBend.xy + ahead * on + over * aside) * sway;
+  return vec3(at, aRoot.z - DEPTH + aForm.z * (1. - .0022 * length(aBend.xy) - .0045 * on) * (1. - pow(1. - s, ${ARCH.toFixed(2)})));
 }
 vec2 onScreen(vec3 p) { return (p.xy - uCam) * EYE / (EYE - p.z); }
 
@@ -60,17 +70,18 @@ void main() {
   int i = min(gl_VertexID, LAST), c = clamp(gl_VertexID - LAST - 3, 0, 3), sort = int(aBend.w);
   bool isTip = gl_VertexID > LAST + 1;
   // Not those left out, nor any outside the picture: most of the work is still to come
-  vec2 foot = onScreen(vec3(aRoot.xy, aRoot.z - DEPTH)), end = onScreen(vec3(aRoot.xy + aForm.xy + aBend.xy, aRoot.z - DEPTH + aForm.z)), border = uView * .5 + 46.;
+  vec2 foot = onScreen(vec3(aRoot.xy, aRoot.z - DEPTH)), end = onScreen(vec3(aRoot.xy + aPlace.xy * ${SPLAY.toFixed(2)} + aForm.xy + aBend.xy, aRoot.z - DEPTH + aForm.z)), border = uView * .5 + 56.;
   if (fract(float(gl_InstanceID) * .6180339) > uFace.x || any(greaterThan(min(foot, end), border)) || any(lessThan(max(foot, end), -border))) {
     gl_Position = vec4(2., 2., 0., 1.);
     return;
   }
+  windy = mix(.2, 1., smoothstep(8., 56., length(end - foot)));
   // Those that stand on the side it leans away from, or that one looks from, hide its lower part. How far is it to the edge there?
   vec2 from = normalize(foot - end + .001);
   float beside = dot(aPlace.xy, from), room = sqrt(max(0., beside * beside + aPlace.z * aPlace.z - dot(aPlace.xy, aPlace.xy))) - beside;
-  float s = isTip ? 1. : mix(.5 * smoothstep(14., 34., room), 1., float(i >> 1) / ${STEPS}.);
+  float first = .34 * smoothstep(16., 36., room), s = isTip ? 1. : mix(first, 1., float(i >> 1) / ${STEPS}.);
   vec3 p = spine(s), before = spine(max(0., s - .05)), after = spine(min(1., s + .05)), axis = normalize(after - before);
-  float q = EYE / (EYE - p.z), wide = aForm.w * (1. - .20 * s) * q, px = wide * uPixels, rim = 1. + .8 / px;
+  float q = EYE / (EYE - p.z), wide = aForm.w * (1.14 - .50 * s + .20 * smoothstep(.70, 1., s)) * q, px = wide * uPixels, rim = 1. + .8 / px;
   vec2 here = onScreen(p), way = onScreen(after) - onScreen(before);
   way = length(way) > .01 ? normalize(way) : vec2(1., 0.);
   float deep = clamp(-p.z / DEPTH, 0., 1.);
@@ -90,13 +101,15 @@ void main() {
   vLamps = lights(p.xy, 1.6);
   float own = fract(aBend.w);
   vTone = mix(FOOT[sort], SKIN[sort], smoothstep(.06, .62, s)) * (.90 + .18 * own);
-  vTone = mix(vTone, TIP[sort], smoothstep(.55, 1., s) * (.80 + .20 * own));
+  vTone = mix(vTone, TIP[sort], smoothstep(.45, .92, s) * (.80 + .20 * own)) * (.78 + .34 * smoothstep(.2, 1., s));
   vGlow = vec4(GLOW[sort], s);
-  vWho = vec4(isTip ? 1. : 0., aBend.z, aRoot.w, stone < 88. || field(top).r < 88. ? 1. : 0.);
+  vWho = vec4(isTip ? 1. : first, aBend.z, aRoot.w, stone < 88. || field(top).r < 88. ? 1. : 0.);
   gl_Position = vec4((here + (isTip ? corner : vec2(-way.y, way.x) * corner.x) * wide * rim) / uView * vec2(2., -2.), 0., 1.);
-  // Which of two is in front: the one that is closer to its tip there. That is the one that leans over the
-  // other, and all along, so they never cut into each other. Between two side by side their number decides
-  gl_Position.z = -(aRoot.z - DEPTH + aPlace.w * s + (fract(aRoot.w * 7.3) - .5) * 9.) / 240.;
+  // Which of two is in front: the one that leans over the other on the picture. The water bends them downstream, and
+  // to the eye above they lean away from the middle, the more the further from it. That goes for all of a tentacle, so
+  // however they wind they never cut into each other. The same as in \`frontAt\` below
+  vec2 aside = aRoot.xy - uCam;
+  gl_Position.z = clamp((dot(aside, aside) * ${(0.5).toFixed(1)} * RISE - (aPlace.w - uFace.y) * BENT) / 4e5, -1., 1.);
 }`;
   const TENTACLE = `
 in vec4 vSkin, vWay, vLight;
@@ -104,7 +117,7 @@ in vec3 vTone, vWater, vVeil, vOver, vLamps;
 flat in vec4 vWho, vGlow;
 void main() {
   float deep = vSkin.z, open = vLight.z, along = vWho.x > .5 ? vGlow.w : vSkin.y, edge = vWho.x > .5 ? length(vSkin.xy) : abs(vSkin.x);
-  float cover = clamp((1. - edge) * vSkin.w + .5, 0., 1.) * smoothstep(.0, .12, along); // Out of the dark at its foot
+  float cover = clamp((1. - edge) * vSkin.w + .5, 0., 1.) * (vWho.x > .5 ? 1. : smoothstep(vWho.x, vWho.x + .16, along)); // Out of the dark at its foot
   if (cover < .04) discard;
   if (vWho.w > .5) {
     here = vec2(gl_FragCoord.x, -gl_FragCoord.y) / uPixels + vec2(-.5, .5) * uView;
@@ -198,8 +211,22 @@ void main() {
   // Fewer where the computer can't keep up: each of a plot has a number, and those above the share are left out
   const shareDrawn = () => (Sea.quality >= 1 ? 1 : Sea.quality >= 0.8 ? 0.75 : 0.5);
 
+  // Which way the water bends them: down a gentle slope that winds a little. So it is clear everywhere who stands further
+  // upstream, and leans over the other
+  const slope = (x, y) => Terrain.noise(x / 1700, y / 1700, 75) * 0.75 - (x * 1.06 + y * 0.66) / 1700;
+  function flowAt(x, y) {
+    const dx = slope(x - 60, y) - slope(x + 60, y), dy = slope(x, y - 60) - slope(x, y + 60), len = hypot(dx, dy) || 1;
+    return { x: dx / len, y: dy / len };
+  }
+
   // How far along a tentacle gets as high as the swimmers, from 0 to 1. Short ones never do: 1
-  const levelAt = (high, tall) => (tall > DEPTH - high ? 1 - (1 - (DEPTH - high) / tall) ** (1 / 1.7) : 1);
+  const levelAt = (high, tall) => (tall > DEPTH - high ? 1 - (1 - (DEPTH - high) / tall) ** (1 / ARCH) : 1);
+
+  // How far outwards one grows, with hardly any of that against the water
+  function wards(d, o) {
+    const px = d[o + 12], py = d[o + 13], fx = d[o + 4], fy = d[o + 5], back = max(0, -(px * fx + py * fy) / (fx * fx + fy * fy + 0.01)) * 0.75;
+    return [(px + fx * back) * SPLAY, (py + fy * back) * SPLAY];
+  }
 
   // ---------- Where they grow ----------
   // Trails wind through the forest, and here and there it opens up: from 0 in the open to 1 in the thick of it
@@ -208,7 +235,7 @@ void main() {
 
   // { x, y: its middle, tufts: its anemones, data: its tentacles, pace: how fast each one swings, over: how far it lies across a swimmer }
   function plant(px, py) {
-    const mx = (px + 0.5) * PLOT, my = (py + 0.5) * PLOT, plot = { x: mx, y: my, tufts: [], isMoving: false, isNew: true };
+    const mx = (px + 0.5) * PLOT, my = (py + 0.5) * PLOT, plot = { x: mx, y: my, up: slope(mx, my), tufts: [], isMoving: false, isNew: true };
     const sides = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([i, j]) => Biomes.mixAt(mx + i * PLOT / 2, my + j * PLOT / 2).anemones || 0);
     if (max(...sides) < 0.3) return plot;
     // What needs room for itself
@@ -233,31 +260,31 @@ void main() {
       const drift = Terrain.noise(x / 820, y / 820, 74), sort = r(5) < 0.06 ? 3 : drift < 0.30 ? 1 : drift < 0.52 ? 0 : 2;
       const high = mix(16, 32, big), turn = r(6) * TAU, pull = Landmarks.currentAt(x, y);
       // The whole neighbourhood leans one way, and along with a current. Each anemone does so a little in its own way
-      const lean = Terrain.noise(x / 1900, y / 1900, 75) * 9 + (r(8) - 0.5) * 0.55, strong = mix(40, 66, Terrain.noise(x / 700, y / 700, 76)) * mix(0.8, 1.1, big);
+      const flow = flowAt(x, y), lean = atan2(flow.y, flow.x) + (r(8) - 0.5) * 0.5, strong = mix(26, 50, Terrain.noise(x / 700, y / 700, 76)) * mix(0.8, 1.1, big);
+      const stout = mix(0.88, 1.24, r(9)); // Some have few thick ones, others many thin ones
       const lx = cos(lean) * strong + pull.x * 40, ly = sin(lean) * strong + pull.y * 40;
       const isClose = Terrain.distanceAt(x, y) < 220;
       const tuft = { x, y, R, high, sort, isClose, id: r(7), mine: [], reach: 0, top: -DEPTH, isMoving: false };
       // As the seeds of a sunflower stand, and together a cushion: the higher the closer to the middle
-      const count = Math.round((R / CLOSE) ** 2 * 3.6);
+      const count = Math.round((R / CLOSE / stout) ** 2 * 3.5);
       for (let n = 0; n < count; n++) {
         const roll = (m) => cellRandom(i * 256 + n, j, 5620 + m);
         const a = turn + n * 2.39996 + (roll(1) - 0.5) * 0.12, out = sqrt((n + 0.5) / count);
-        const spread = R * out * (0.10 + 0.26 * out), tall = mix(94, 132, big) * (1 - 0.30 * out * out) * mix(0.95, 1.05, roll(4)), own = mix(0.93, 1.07, roll(5));
-        let tx = cos(a) * spread + lx * own, ty = sin(a) * spread + ly * own;
-        const fx = x + cos(a) * R * out, fy = y + sin(a) * R * out;
+        const tall = mix(88, 124, big) * (1 - 0.46 * out * out) * mix(0.82, 1.08, roll(4)), own = mix(0.70, 1.15, roll(5));
+        const fx = x + cos(a) * R * out, fy = y + sin(a) * R * out, [sx, sy] = wards([0, 0, 0, 0, lx, ly, 0, 0, 0, 0, 0, 0, fx - x, fy - y], 0);
+        let tx = lx * own, ty = ly * own;
         // Not through rock: it reaches less far there, or isn't there at all
-        const isFree = (k) => Terrain.distanceAt(fx + tx * k, fy + ty * k) > 10;
+        const isFree = (k) => Terrain.distanceAt(fx + sx * k * (2 - k) + tx * k, fy + sy * k * (2 - k) + ty * k) > 14;
         for (let n = 0; n < 3 && isClose && !(isFree(1) && isFree(0.6)); n++) { tx *= 0.55; ty *= 0.55; }
         if (isClose && !isFree(1)) continue;
-        tentacles.push({ tuft, all: [fx, fy, high - 3 * out, roll(6), tx, ty, tall, mix(5.3, 6.3, big) * mix(0.92, 1.08, roll(7)), 0, 0, 0, sort + 0.02 + roll(8) * 0.95, fx - x, fy - y, R, mix(94, 132, big)] });
-        tuft.reach = max(tuft.reach, R * out + hypot(tx, ty));
+        tentacles.push({ tuft, all: [fx, fy, high - 3 * out, roll(6), tx, ty, tall, mix(5.2, 6.2, big) * stout * mix(0.86, 1.12, roll(7)), 0, 0, 0, sort + 0.02 + roll(8) * 0.95, fx - x, fy - y, R, slope(fx, fy) + (roll(6) - 0.5) * 0.004] });
+        tuft.reach = max(tuft.reach, R * out * (1 + SPLAY) + hypot(tx, ty) + 14);
         tuft.top = max(tuft.top, high + tall - DEPTH);
       }
       plot.tufts.push(tuft);
     }
     // Those first that others lean over: the edge of each blends with what is there already
-    const [wx, wy] = tentacles.reduce(([sx, sy], { all }) => [sx + all[4], sy + all[5]], [0, 0]), onward = ({ all }) => all[0] * wx + all[1] * wy;
-    tentacles.sort((a, b) => onward(b) - onward(a)).forEach(({ tuft }, i) => tuft.mine.push(i));
+    tentacles.sort((a, b) => a.all[15] - b.all[15]).forEach(({ tuft }, i) => tuft.mine.push(i));
     plot.data = new Float32Array(tentacles.flatMap(t => t.all));
     plot.pace = new Float32Array(tentacles.length * 2);
     plot.level = Float32Array.from(tentacles, t => levelAt(t.all[2], t.all[6]));
@@ -280,8 +307,8 @@ void main() {
       for (const i of tuft.mine) {
         const o = i * FLOATS, tall = clamp((data[o + 2] + data[o + 6] - 20) / 80); // Short ones hardly notice
         let ox = data[o + 8], oy = data[o + 9], vx = pace[i * 2], vy = pace[i * 2 + 1], lit = data[o + 10] - passed * 0.7;
-        const bow = level[i] ** 1.4, sway = level[i] ** 2; // Where it meets them
-        const mx = data[o] + data[o + 4] * bow + ox * sway, my = data[o + 1] + data[o + 5] * bow + oy * sway;
+        const out = level[i] * (2 - level[i]), [wx, wy] = wards(data, o), bow = level[i] ** 1.7, sway = level[i] ** 2; // Where it meets them
+        const mx = data[o] + wx * out + data[o + 4] * bow + ox * sway, my = data[o + 1] + wy * out + data[o + 5] * bow + oy * sway;
         let ax = -ox * FIRM - vx * CALMING, ay = -oy * FIRM - vy * CALMING;
         for (const s of here) {
           const dx = mx - s.x, dy = my - s.y, far = hypot(dx, dy) || 1, wake = clamp(1 - far / (s.r + 62)) * tall;
@@ -350,6 +377,7 @@ void main() {
     const at = Minerals.use('tentacles'), share = shareDrawn();
     gl.uniform4f(at.uHow, 0, 0, 0, 0);
     gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL); // Each is as deep all along, so its tip lies over the rest of it
     gl.clear(gl.DEPTH_BUFFER_BIT);
     for (const plot of shown) {
       buffersOf(plot);
@@ -358,11 +386,12 @@ void main() {
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, plot.data);
       plot.isNew = false;
     }
-    gl.uniform4f(at.uFace, share, 0, 0, 0);
+    gl.uniform4f(at.uFace, share, slope(camera.x, camera.y), 0, 0);
     for (const { tentacles } of shown) {
       gl.bindVertexArray(tentacles.shape);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, CORNERS, tentacles.count);
     }
+    gl.depthFunc(gl.LESS);
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(null);
   }
@@ -396,19 +425,26 @@ void main() {
       forget(plot);
       plots.delete(key);
     }
+    const frontAt = ({ x, y, up }) => up * BENT - ((x - camera.x) ** 2 + (y - camera.y) ** 2) / 2 * RISE;
+    shown.sort((a, b) => frontAt(a) - frontAt(b)); // Those first that others lean over
     return shown.length ? [{ far: -1, floor: drawDiscs, body: drawTentacles }] : []; // In front of all that stands on the floor
   }
 
   // ---------- Over the swimmers ----------
   const pressed = (d, o, t) => sin(t * 0.80 - d[o] * 0.0046 - d[o + 1] * 0.0034) * 28 + sin(t * 1.45 - d[o] * 0.0125 - d[o + 1] * 0.0090) * 9 + sin(t * 1.9 + d[o + 3] * 6.28) * 1.6;
+  // How much it winds, as in the shader
+  function windy(d, o) {
+    const q = seenAt(d[o + 2] - DEPTH), p = seenAt(d[o + 2] - DEPTH + d[o + 6]), x = d[o] - camera.x, y = d[o + 1] - camera.y;
+    return mix(0.2, 1, smooth(8, 56, hypot((x + d[o + 12] * SPLAY + d[o + 4] + d[o + 8]) * p - x * q, (y + d[o + 13] * SPLAY + d[o + 5] + d[o + 9]) * p - y * q)));
+  }
   // A point of a tentacle, as in `spine` above, in screen pixels from the middle of the view: [x, y, half its width, how high]
   function along(d, o, s, t) {
-    const rx = d[o], ry = d[o + 1], id = d[o + 3], fx = d[o + 4], fy = d[o + 5], len = hypot(fx, fy) + 0.01, ax = fx / len, ay = fy / len, sway = s * s, bow = s ** 1.4, curl = sin(s * 3.4 + id * 40) * s * 3.5;
-    const on = pressed(d, o, t), aside = sin(t * 0.47 - rx * 0.0031 + ry * 0.0042) * 19 + sin(t * 1.3 + id * 40 - s * 2) * 2;
-    const x = rx + fx * bow - ay * curl + (d[o + 8] + ax * on - ay * aside) * sway;
-    const y = ry + fy * bow + ax * curl + (d[o + 9] + ay * on + ax * aside) * sway;
-    const z = d[o + 2] - DEPTH + d[o + 6] * (1 - 0.0022 * hypot(d[o + 8], d[o + 9]) - 0.0045 * on) * (1 - (1 - s) ** 1.7), q = EYE / (EYE - z);
-    return [(x - camera.x) * q, (y - camera.y) * q, d[o + 7] * (1 - 0.20 * s) * q, z];
+    const rx = d[o], ry = d[o + 1], id = d[o + 3], fx = d[o + 4], fy = d[o + 5], len = hypot(fx, fy) + 0.01, ax = fx / len, ay = fy / len, sway = s * s, out = s * (2 - s), [wx, wy] = wards(d, o), bow = s ** 1.7, turn = rx * 0.021 + ry * 0.017 + id * 2.6;
+    const on = pressed(d, o, t), aside = (sin(t * 0.47 - rx * 0.0031 + ry * 0.0042) * 19 + sin(t * 1.3 + id * 40 - s * 2) * 2) * sway + ((sin(s * 3.3 + turn) - sin(turn)) * 7.5 + sin(s * 5.4 - t * 1.2 + turn * 1.6) * 3.2) * s * windy(d, o);
+    const x = rx + wx * out + fx * bow + (d[o + 8] + ax * on) * sway - ay * aside;
+    const y = ry + wy * out + fy * bow + (d[o + 9] + ay * on) * sway + ax * aside;
+    const z = d[o + 2] - DEPTH + d[o + 6] * (1 - 0.0022 * hypot(d[o + 8], d[o + 9]) - 0.0045 * on) * (1 - (1 - s) ** ARCH), q = EYE / (EYE - z);
+    return [(x - camera.x) * q, (y - camera.y) * q, d[o + 7] * (1.14 - 0.50 * s + 0.20 * smooth(0.70, 1, s)) * q, z];
   }
 
   // What reaches higher than the swimmers is in the sea already, under them. That part of the
@@ -437,13 +473,13 @@ void main() {
         }
         over[i] += ((who ? 1 : 0) - over[i]) * ease;
         if (over[i] < 0.03 || from >= 0.995) continue;
-        const to = from + (1 - from) * over[i], left = [], right = [], line = Array.from({ length: 7 }, (_, k) => along(data, o, mix(from, to, k / 6), t));
+        const to = from + (1 - from) * over[i], left = [], right = [], line = Array.from({ length: 9 }, (_, k) => along(data, o, mix(from, to, k / 8), t));
         line.forEach(([x, y, wide], k) => {
-          const a = line[max(0, k - 1)], b = line[min(6, k + 1)], len = hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / len * wide, ny = (b[0] - a[0]) / len * wide;
+          const a = line[max(0, k - 1)], b = line[min(8, k + 1)], len = hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / len * wide, ny = (b[0] - a[0]) / len * wide;
           left.push([x + nx, y + ny]);
           right.unshift([x - nx, y - ny]);
         });
-        const [ex, ey, wide] = line[6], way = atan2(ey - line[5][1], ex - line[5][0]);
+        const [ex, ey, wide] = line[8], way = atan2(ey - line[7][1], ex - line[7][0]);
         left.forEach(([x, y], k) => (k ? path.lineTo(midX + x, midY + y) : path.moveTo(midX + x, midY + y)));
         path.arc(midX + ex, midY + ey, wide, way + PI / 2, way - PI / 2, true);
         right.forEach(([x, y]) => path.lineTo(midX + x, midY + y));
