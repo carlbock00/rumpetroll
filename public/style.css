@@ -1704,10 +1704,10 @@ body:not(.may-cheat) .only-cheats { display: none; }
 .evolution-empty { color: var(--muted); text-align: center; }
 
 .colony-tree {
-  --lane: clamp(62px, calc((80vh - 196px) / 6), 96px);
+  --lane: clamp(62px, calc((80vh - 196px) / 7), 96px);
   display: grid;
   /* Its columns, one per era, are set by renderColonyTree(): those with nothing to see yet are narrow */
-  grid-template-rows: 32px repeat(6, var(--lane));
+  grid-template-rows: 32px repeat(7, var(--lane));
   padding-bottom: 12px;
   overflow-x: auto;
 }

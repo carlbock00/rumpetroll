@@ -26,24 +26,25 @@ const COLONY_TREE = {
   sharedStores: { at: [2, 3], needs: 'endosymbiosis', icon: '🤲', name: 'Shared Stores', hint: 'One mouth, many bellies', effect: 'Plankton you can\'t hold goes to your hungriest creature', dna: 2 },
   schooling: { at: [2, 4], needs: 'sharedStores', icon: '🐟', name: 'Schooling', hint: 'Wounds close faster in good company', effect: '+50% healing near another of yours', ranks: 3, gene: 'school' },
   // Jobs for cells
-  differentiation: { at: [3, 1], needs: 'nucleus', icon: '🎭', name: 'Differentiation', hint: 'Be one thing, and be it forever', effect: 'Cells can take on a job: fighter, wall or storage', dna: 1 },
+  differentiation: { at: [4, 1], needs: 'nucleus', icon: '🎭', name: 'Differentiation', hint: 'Be one thing, and be it forever', effect: 'Cells can take on a job: Swimmer, Stinger or Protector', dna: 1 },
   spines: { at: [2, 2], needs: 'differentiation', icon: '🌵', name: 'Spines', hint: 'Even stillness has teeth', effect: 'Job: wall that hurts', dna: 2 },
-  powerhouse: { at: [3, 2], needs: 'differentiation', icon: '⚡', name: 'Powerhouse', hint: 'A fire that burns underwater', effect: 'Job: burns plankton into ATP', dna: 2 },
-  toxinGland: { at: [3, 3], needs: 'powerhouse', icon: '🧪', name: 'Toxin Gland', hint: 'A whisper that kills from afar', effect: 'Job: shoots enemies with ATP', dna: 3 },
-  ribosome: { at: [4, 3], needs: 'powerhouse', icon: '🧶', name: 'Ribosome', hint: 'Read the thread, weave the world', effect: 'Job: makes enzymes', dna: 3 },
-  packHunting: { at: [3, 4], needs: 'toxinGland', icon: '🐺', name: 'Pack Hunting', hint: 'The second bite goes deeper', effect: '+25% damage on an enemy another of yours just hit', dna: 3 },
+  turgor: { at: [3, 2], needs: 'differentiation', icon: '🎈', name: 'Turgor', hint: 'What fills you holds you up', effect: 'Jobs: vacuole for storage, and cell wall', dna: 2 },
+  powerhouse: { at: [4, 2], needs: 'differentiation', icon: '⚡', name: 'Powerhouse', hint: 'A fire that burns underwater', effect: 'Job: burns plankton into ATP', dna: 2 },
+  toxinGland: { at: [4, 3], needs: 'powerhouse', icon: '🧪', name: 'Toxin Gland', hint: 'A whisper that kills from afar', effect: 'Job: shoots enemies with ATP', dna: 3 },
+  ribosome: { at: [5, 3], needs: 'powerhouse', icon: '🧶', name: 'Ribosome', hint: 'Read the thread, weave the world', effect: 'Job: makes enzymes', dna: 3 },
+  packHunting: { at: [4, 4], needs: 'toxinGland', icon: '🐺', name: 'Pack Hunting', hint: 'The second bite goes deeper', effect: '+25% damage on an enemy another of yours just hit', dna: 3 },
   // Living off the ocean
-  endocytosis: { at: [5, 0], icon: '🫧', name: 'Endocytosis', hint: 'What you embrace becomes yours', effect: 'Pick up items, not just plankton', dna: 1 },
-  adaptation: { at: [5, 1], needs: 'endocytosis', icon: '✨', name: 'Adaptation', hint: 'Change, before the sea changes you', effect: 'Unlocks abilities: a dash, poison and more', dna: 1 },
-  startle: { at: [4, 2], needs: 'adaptation', icon: '👁️', name: 'Startle Reflex', hint: 'Be gone before the bite arrives', effect: 'SPACE to dodge a strike', dna: 2 },
-  chemotaxis: { at: [5, 2], needs: 'adaptation', icon: '👃', name: 'Chemotaxis', hint: 'Distant places have a taste', effect: 'Sense landmarks on the minimap before you explore', dna: 2 },
-  reefBuilders: { at: [5, 3], needs: 'chemotaxis', icon: '🪸', name: 'Reef Dwellers', hint: 'The coral mends what the sea breaks', effect: 'Reefs heal 2× more', ranks: 2, gene: 'reef' },
-  currentRiders: { at: [4, 4], needs: 'reefBuilders', icon: '🌊', name: 'Current Riders', hint: 'Stop swimming. Start arriving.', effect: 'Currents carry you 35% faster', ranks: 2, gene: 'rider' },
-  thermophily: { at: [5, 4], needs: 'reefBuilders', icon: '🌋', name: 'Thermophily', hint: 'What burns others keeps you warm', effect: 'Vent plumes don\'t burn your colony', dna: 3 }
+  endocytosis: { at: [6, 0], icon: '🫧', name: 'Endocytosis', hint: 'What you embrace becomes yours', effect: 'Pick up items, not just plankton', dna: 1 },
+  adaptation: { at: [6, 1], needs: 'endocytosis', icon: '✨', name: 'Adaptation', hint: 'Change, before the sea changes you', effect: 'Unlocks abilities: a dash, poison and more', dna: 1 },
+  startle: { at: [5, 2], needs: 'adaptation', icon: '👁️', name: 'Startle Reflex', hint: 'Be gone before the bite arrives', effect: 'SPACE to dodge a strike', dna: 2 },
+  chemotaxis: { at: [6, 2], needs: 'adaptation', icon: '👃', name: 'Chemotaxis', hint: 'Distant places have a taste', effect: 'Sense landmarks on the minimap before you explore', dna: 2 },
+  reefBuilders: { at: [6, 3], needs: 'chemotaxis', icon: '🪸', name: 'Reef Dwellers', hint: 'The coral mends what the sea breaks', effect: 'Reefs heal 2× more', ranks: 2, gene: 'reef' },
+  currentRiders: { at: [5, 4], needs: 'reefBuilders', icon: '🌊', name: 'Current Riders', hint: 'Stop swimming. Start arriving.', effect: 'Currents carry you 35% faster', ranks: 2, gene: 'rider' },
+  thermophily: { at: [6, 4], needs: 'reefBuilders', icon: '🌋', name: 'Thermophily', hint: 'What burns others keeps you warm', effect: 'Vent plumes don\'t burn your colony', dna: 3 }
 };
 
 const TREE_ERAS = ['Hadean', 'Archean', 'Proterozoic', 'Ediacaran', 'Cambrian'];
-const TREE_LANES = 6;
+const TREE_LANES = 7;
 
 // ---------- Creature abilities ----------
 // Bought by one creature with its own items, and kept for life (a tadpole keeps
@@ -103,8 +104,9 @@ function rememberTechs() {
   };
   const learned = (test) => myTadpoles.some(t => allAbilities().some(a => test(a) && ownsAbility(t, a.id)));
   learn('adaptation', () => learned(a => !isJob(a)));
-  // Vacuole and Cell Wall used to be techs of their own
-  learn('differentiation', () => hasTech('vacuole') || hasTech('cellWall') || myTadpoles.some(Structures.jobOf) || learned(isJob));
+  // Vacuole and Cell Wall used to be techs of their own, and then came with Differentiation
+  learn('turgor', () => hasTech('vacuole') || hasTech('cellWall') || myTadpoles.some(t => Structures.jobOf(t)?.tech === 'turgor'));
+  learn('differentiation', () => hasTech('turgor') || myTadpoles.some(Structures.jobOf) || learned(isJob));
   learn('endocytosis', () => myTadpoles.some(t => t.type !== 'tadpole' || itemCount(t) > 0));
 }
 

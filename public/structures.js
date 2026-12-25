@@ -10,11 +10,11 @@
   // any of them, after the first, and so on. steps: what each costs. better: in a word
   const JOBS = {
     storage: {
-      name: 'Vacuole', icon: '🫙', effect: 'Stores 150 plankton and items, and 60 ATP, for its body', tech: 'differentiation', cost: { plankton: 10, lipid: 1 }, speed: 0.35, health: 2,
+      name: 'Vacuole', icon: '🫙', effect: 'Stores 150 plankton and items, and 60 ATP, for its body', tech: 'turgor', cost: { plankton: 10, lipid: 1 }, speed: 0.35, health: 2,
       better: 'Roomier', grows: { room: [150, 200, 260, 330], atp: [60, 80, 100, 130] }, steps: [{ plankton: 25, lipid: 1 }, { plankton: 50, lipid: 2 }, { plankton: 90, lipid: 3 }]
     },
     wall: {
-      name: 'Cell wall', icon: '🧱', effect: '3× health, and nothing wild swims through it. Barely moves', tech: 'differentiation', cost: { plankton: 6 }, speed: 0.1, health: 3, solid: true,
+      name: 'Cell wall', icon: '🧱', effect: '3× health, and nothing wild swims through it. Barely moves', tech: 'turgor', cost: { plankton: 6 }, speed: 0.1, health: 3, solid: true,
       better: 'Thicker', grows: { health: [3, 3.5, 4.1, 4.8] }, steps: [{ plankton: 8 }, { plankton: 14, lime: 1 }, { plankton: 22, lime: 2 }]
     },
     spikes: {

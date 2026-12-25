@@ -81,5 +81,7 @@
   .twig-name span { width: 20px; margin-right: 2px; }
   .bud.next { flex: 0 1 auto; min-width: 0; max-width: 214px; padding-right: 11px; }
   .bud-icon { width: 30px; height: 30px; }
+  .bud:not(.next) > .bud-card { top: calc(100% + 7px); transform: translateY(-5px); }
+  .bud:not(.next):is(:hover, :focus-visible, .told) > .bud-card { transform: none; }
   .bud-name { font-size: 12px; padding-right: 10px; }
 }

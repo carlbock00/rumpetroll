@@ -135,7 +135,7 @@ const Growth = (() => {
         }
       }
       if (more) {
-        const way = arms.appendChild(make('div', 'twig')), button = way.appendChild(make('button', 'bud research need-link', 'More are researched in the colony tree →'));
+        const way = arms.appendChild(make('div', 'twig')), button = way.appendChild(make('button', 'bud research need-link', `${twigs.length ? 'More are researched' : 'Researched'} in the colony tree →`));
         button.addEventListener('click', openColonyTree);
         links.push([title, button, 'later', 5]);
       }
@@ -153,7 +153,7 @@ const Growth = (() => {
     for (const bud of tree.querySelectorAll('.bud.later')) bud.classList.toggle('crowded', isNarrow && !!bud.parentElement.querySelector('.next'));
     for (const bud of tree.querySelectorAll('.bud.later')) if (bud.getBoundingClientRect().right > edge) bud.classList.add('crowded');
     tree.classList.toggle('tall', tree.clientHeight > innerHeight * 0.72);
-    const svg = tree.querySelector('svg'), from = tree.getBoundingClientRect(), wide = tree.scrollWidth, high = tree.scrollHeight;
+    const svg = tree.querySelector('svg'), from = tree.getBoundingClientRect(), wide = tree.clientWidth, high = tree.clientHeight; // Without the cards that aren't open
     svg.setAttribute('viewBox', `0 0 ${wide} ${high}`);
     Object.assign(svg.style, { width: `${wide}px`, height: `${high}px` });
     svg.replaceChildren();
@@ -175,8 +175,12 @@ const Growth = (() => {
         layers[1].append(leaf);
       }
     }
-    // Cards that would stick out on the right open to the left
-    for (const bud of tree.querySelectorAll('.bud:not(.next)')) bud.classList.toggle('leftwards', spot(bud).left + 238 > wide);
+    // Cards that would stick out on the right open to the left. Where it is narrow they open below, moved over as far as needed
+    for (const bud of tree.querySelectorAll('.bud:not(.next)')) {
+      const { left } = spot(bud), card = bud.querySelector('.bud-card');
+      bud.classList.toggle('leftwards', !isNarrow && left + 238 > wide);
+      if (card) card.style.left = isNarrow ? `${Math.max(-left, Math.min(0, wide - card.offsetWidth - left))}px` : '';
+    }
     portrait.fit();
     const tad = selectedCreature(), { clientWidth: w, clientHeight: h } = portrait.canvas;
     if (!tad || !w) return;
