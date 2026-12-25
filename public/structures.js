@@ -168,6 +168,18 @@
   const stepsApart = (a, b) => Math.abs(a.col - b.col) + Math.abs(a.row - b.row);
   const keepsFree = (c) => [...(c.hasSword ? [0] : []), ...(c.hasCellTail || c.type === 'tadpole' ? [2] : [])]; // Sides nobody can join
 
+  // Which way a cell has to point in its body, in quarters of a circle, so that its stinger and its tail
+  // are on the outside. Best the way most others with one point: tails push, and stingers fight, together.
+  // Then the way it points already. null if there is none
+  function wayOut(cell, mates) {
+    const { col, row, turn: now = 0 } = cell.body, others = mates.filter(c => c.body.col !== col || c.body.row !== row), needs = keepsFree(cell);
+    const taken = new Set(others.map(c => `${c.body.col},${c.body.row}`));
+    const isFree = (side) => { const [dc, dr] = SIDES[side % 4]; return !taken.has(`${col + dc},${row + dr}`); };
+    const worth = (turn) => 2 * others.filter(c => keepsFree(c).length && (c.body.turn || 0) === turn).length + (turn === now);
+    const ways = [0, 1, 2, 3].filter(turn => needs.every(side => isFree(side + turn)));
+    return ways.length ? ways.reduce((a, b) => (worth(b) > worth(a) ? b : a)) : null;
+  }
+
   // Bodies used to be honeycombs: { id, q, r, turn }, turned in sixths. Those are laid out anew: every
   // cell as close to where it was as it can be, and nothing in the way of a stinger or a tail
   function toSquares(creatures) {
@@ -239,7 +251,7 @@
   const api = {
     JOBS, JOB_ORDER, STORAGE, ATP_HELD, GLAND_COOLDOWN, TOUGHER,
     jobOf, speedOf, healthTimes, grown, stepsOf, isSolid, kindOf, itemsIn, wants, shareStep, pushOut,
-    SIDES, SLOT, stepsApart, keepsFree, toSquares, ARMOUR, guardOf
+    SIDES, SLOT, stepsApart, keepsFree, wayOut, toSquares, ARMOUR, guardOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Structures = api;

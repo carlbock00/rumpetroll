@@ -11,7 +11,7 @@ const Growth = (() => {
 
   // ---------- What there is to grow ----------
   // A tree is a list of limbs: { name, note, twigs, research }, a twig a list of steps, one after the other: { name, icon, steps }.
-  // A step: { mark or icon, name, effect, cost, state: 'owned', 'next' or 'later', buy }
+  // A step: { mark or icon, name, effect, cost, state: 'owned', 'next' or 'later', why: what is in the way of it, buy }
 
   // Levels. as: what it would be by then, for those that only come with something it doesn't have yet
   function levels(tad, track, as) {
@@ -24,7 +24,7 @@ const Growth = (() => {
   const levelTwig = (tad, track) => ({ name: track.name, icon: track.icon, steps: levels(tad, track) });
   function step(tad, ability, name = ability.name) {
     const isOwned = ownsAbility(tad, ability.id), isNext = !isOwned && !closedBy(tad, ability) && !missingStep(tad, ability);
-    return { icon: ability.icon, name, effect: ability.effect, cost: ability.cost, state: isOwned ? 'owned' : isNext ? 'next' : 'later', buy: () => buyAbility(tad, ability) };
+    return { icon: ability.icon, name, effect: ability.effect, cost: ability.cost, state: isOwned ? 'owned' : isNext ? 'next' : 'later', why: isNext ? noWayOut(tad, ability) : '', buy: () => buyAbility(tad, ability) };
   }
   // Abilities that lead to each other, from the one that needs none
   function chains(list) {
@@ -85,8 +85,8 @@ const Growth = (() => {
   document.addEventListener('pointerdown', told);
 
   function budOf(tad, s) {
-    const canPay = s.state === 'next' && hasItems(tad, s.cost), bud = make('button', `bud ${s.state}${s.state === 'next' ? (canPay ? ' ready' : ' poor') : ''}${s.mark ? ' level' : ''}`);
-    const words = `<b>${s.name}</b><i>${s.effect}</i>${s.state === 'owned' ? '' : `<small>${costHtml(tad, s.cost)}</small>`}`;
+    const canPay = s.state === 'next' && !s.why && hasItems(tad, s.cost), bud = make('button', `bud ${s.state}${s.state === 'next' ? (canPay ? ' ready' : ' poor') : ''}${s.mark ? ' level' : ''}`);
+    const words = `<b>${s.name}</b><i>${s.effect}</i>${s.state === 'owned' ? '' : `<small>${s.why ? `<span class="lack">${s.why}</span>` : costHtml(tad, s.cost)}</small>`}`;
     bud.innerHTML = `<span class="bud-icon">${s.mark || s.icon}</span>${s.state === 'owned' && !s.mark ? `<span class="bud-name">${s.name}</span>` : ''}<span class="bud-card">${words}</span>`;
     bud.setAttribute('aria-label', `${s.name}: ${s.effect}`);
     bud.addEventListener('click', () => (s.state === 'next' ? s.buy() : bud.classList.toggle('told')));

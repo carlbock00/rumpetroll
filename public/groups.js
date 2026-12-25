@@ -49,11 +49,41 @@ function updateGroups() {
   }
 }
 
-// A plain click on one selects all of them. The clicked one comes first: it is the one upgraded
-function selectGroup(tad) {
+// ---------- Who is selected ----------
+// Whoever is clicked, or in the box, is picked. What they are joined to comes along, and so does the
+// group of one that is clicked. A body only moves as a whole, but the middle of its picked cells is what
+// goes where one clicks. Those that are picked come first, and the very first is the one upgraded
+const pickedIds = new Set(); // Ids, like selectedTadpoles, which holds all of them
+const isPicked = (tad) => pickedIds.has(tad.id);
+function selectThose(picked, along = picked.flatMap(matesOf)) {
+  pickedIds.clear();
   selectedTadpoles.clear();
-  selectedTadpoles.add(tad.id);
-  for (const t of groupOf(tad)) selectedTadpoles.add(t.id);
+  for (const t of picked) pickedIds.add(t.id);
+  for (const t of [...picked, ...along]) selectedTadpoles.add(t.id);
+}
+function selectGroup(tad) { selectThose([tad], groupOf(tad)); }
+// With shift one more, or one less. A body stays selected until the last cell that was picked in it is let go
+function selectAlso(tad) {
+  const mates = matesOf(tad), isIn = mates.length > 1 ? isPicked(tad) : selectedTadpoles.has(tad.id);
+  const picked = creaturesOf(pickedIds).filter(t => t !== tad), along = creaturesOf(selectedTadpoles).filter(t => t !== tad);
+  if (!isIn) return selectThose([...picked, tad], [...along, ...mates]);
+  selectThose(picked, mates.some(t => picked.includes(t)) ? [...along, tad] : along.filter(t => !mates.includes(t)));
+}
+const creaturesOf = (ids) => [...ids].map(id => myTadpoles.find(t => t.id === id)).filter(Boolean);
+// After whatever else has changed it: who is gone is forgotten, and the first one always is picked
+function tidySelection() {
+  for (const id of pickedIds) if (!selectedTadpoles.has(id)) pickedIds.delete(id);
+  const first = selectedCreature();
+  if (first) pickedIds.add(first.id);
+}
+// What is to arrive of each body that is sent somewhere: the middle of its picked cells. Without any it goes by its own
+function gripsOf(tads) {
+  const grips = new Map();
+  for (const t of tads) {
+    const mates = bodyOf(t)?.mates || [], held = mates.filter(isPicked);
+    if (held.length && held.length < mates.length) grips.set(t.body.id, middleOf(held));
+  }
+  return grips;
 }
 
 // What the button does with the current selection

@@ -291,6 +291,19 @@ function joinClick(x, y, more) {
   return true;
 }
 
+// No stinger or tail into a neighbour: the cell turns in its place until it points out of the body
+function pointOut(tad, mates) {
+  const turn = Structures.wayOut(tad, mates);
+  if (turn === null || turn === (tad.body.turn || 0)) return false;
+  tad.body = { ...tad.body, turn };
+  return true;
+}
+// What stands in the way of growing one, if anything: another cell on each side
+function noWayOut(tad, { flag }) {
+  if (!bodyOf(tad) || !['hasSword', 'hasCellTail'].includes(flag)) return '';
+  return Structures.wayOut({ ...tad, [flag]: true }, matesOf(tad)) === null ? 'Needs a side without a neighbour' : '';
+}
+
 function splitBody(tad) {
   for (const mate of matesOf(tad)) {
     const a = Math.random() * Math.PI * 2;
@@ -333,6 +346,7 @@ function refreshBodies() {
     const settled = best.filter(t => now - (t.joinedAt || 0) > SETTLE);
     const anchor = (settled.length ? settled : best).reduce((a, b) => (off(b) < off(a) - 0.01 ? b : a));
     findSeams(best);
+    for (const t of best) if (Structures.keepsFree(t).some(side => t.seams[side]) && pointOut(t, best)) findSeams(best);
     // Tails push the way they point, so opposite ones cancel out
     const sum = (weight) => best.reduce((v, t) => {
       const w = weight(t), dir = (t.body.turn || 0) * QUARTER;
@@ -438,10 +452,11 @@ function placeIn(tad, middle, heading, swell = 1) {
 
 const headingOf = (tad) => (tad.body && tad.heading) ?? (tad.angle || 0) - (tad.body?.turn || 0) * QUARTER;
 
-// How far the steering cell sits from the middle: it aims this much off, so the middle arrives
-function offCentre(tad) {
+// How far the steering cell sits from the middle: it aims this much off, so the middle arrives. Or from
+// any other place in the body, like the middle of the picked cells
+function offCentre(tad, place) {
   const body = bodyOf(tad);
-  return body ? placeIn(tad, body.middle, headingOf(tad)) : { x: 0, y: 0 };
+  return body ? placeIn(tad, place || body.middle, headingOf(tad)) : { x: 0, y: 0 };
 }
 // Where a creature is, or the middle of the body it belongs to
 function centreOf(tad) {
@@ -466,7 +481,7 @@ function updateBodies() {
     const centre = centreOf(anchor), foe = anchor.strikeTarget, dock = dockOf(anchor);
     const isDocking = !!dock && dock.facing !== null && anchorOf(dock.guest) === anchor;
     const facing = isDocking ? dock.facing : foe && Math.hypot(foe.x - centre.x, foe.y - centre.y) < 380 ? Math.atan2(foe.y - centre.y, foe.x - centre.x) - strike
-      : Math.hypot(anchor.vx, anchor.vy) > 0.15 && !Away.isIdle(anchor) ? Math.atan2(anchor.vy, anchor.vx) - forward : null;
+      : Math.hypot(anchor.vx, anchor.vy) > 0.15 && !Away.isIdle(anchor) && !anchor.sidles ? Math.atan2(anchor.vy, anchor.vx) - forward : null;
     let heading = headingOf(anchor);
     if (facing !== null) {
       const turn = ((facing - heading + Math.PI * 3) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
@@ -490,6 +505,7 @@ function updateBodies() {
         t.vx = anchor.vx;
         t.vy = anchor.vy;
         t.reachedTarget = anchor.reachedTarget;
+        if (anchor.reachedTarget && !anchor.moveTarget) t.moveTarget = null; // They are there
         if (t.dash) { // Or the body that dashes
           anchor.dash ||= t.dash;
           t.dash = null;
@@ -569,9 +585,8 @@ function renderBodyPlan(tad) {
 
 // Turns to another of the selected ones, which stay selected
 function turnTo(tad) {
-  const others = [...selectedTadpoles].filter(id => id !== tad.id);
-  selectedTadpoles.clear();
-  for (const id of [tad.id, ...others]) selectedTadpoles.add(id);
+  const others = creaturesOf(pickedIds).filter(t => t !== tad && (isPicked(tad) || !sameBody(t, tad)));
+  selectThose([tad, ...others], creaturesOf(selectedTadpoles));
   updateSelectionCount();
   updateStatsDisplay();
   updateUpgradeMenu();

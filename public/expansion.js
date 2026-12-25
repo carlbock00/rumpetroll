@@ -126,11 +126,12 @@ function missingStep(tad, ability) {
 
 function buyAbility(tad, ability) {
   if (isDead || isSecondaryWindow || ownsAbility(tad, ability.id) || !hasItems(tad, ability.cost)) return;
-  if (missingStep(tad, ability) || closedBy(tad, ability)) return;
+  if (missingStep(tad, ability) || closedBy(tad, ability) || noWayOut(tad, ability)) return;
   const healthBefore = maxHealthOf(tad);
   spendItems(tad, ability.cost);
   if (ability.perk) tad.perks = [...(tad.perks || []), ability.perk];
   else tad[ability.flag] = true;
+  if (bodyOf(tad) && ability.flag && pointOut(tad, matesOf(tad))) refreshBodies();
   applyColonyTech(tad);
   heal(tad, maxHealthOf(tad) - healthBefore);
   syncCreaturesToServer();

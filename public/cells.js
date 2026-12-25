@@ -1075,15 +1075,15 @@ const Cells = (() => {
     }
   }
 
-  // The border of a selected cell, following its skin. Joined ones have it around their whole
-  // body, and the one of them that was clicked, whose upgrades are shown, a ring of its own
+  // The border of a selected cell, following its skin. Joined ones have it around their whole body,
+  // and those of them that are picked a ring of their own. The one whose upgrades are shown is the brightest
   function outline(entity) {
-    if (entity.seams && entity !== selectedCreature()) return;
+    if (entity.seams && !isPicked(entity)) return;
     const path = entity.seams ? ringIn(entity) : lives.get(entity.id)?.path;
     if (!path || myTadpoles.length < 2) return; // A lone creature needs no marking
     ctx.save();
     ctx.translate(entity.renderX || entity.x, entity.renderY || entity.y);
-    if (entity.seams) { ctx.fillStyle = 'rgba(255, 213, 74, 0.16)'; ctx.fill(path); }
+    if (entity.seams) { ctx.fillStyle = `rgba(255, 213, 74, ${entity === selectedCreature() ? 0.2 : 0.08})`; ctx.fill(path); }
     goldLine(path);
     ctx.restore();
   }

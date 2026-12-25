@@ -366,7 +366,7 @@ body {
   background: #9aa9b8;
 }
 .creature-item.selected { background: rgba(255, 213, 74, 0.18); border-color: rgba(255, 213, 74, 0.7); }
-/* Selected along with the one that was clicked */
+/* Not picked itself, but it comes along with one that is */
 .creature-item.selected.along { background: rgba(255, 213, 74, 0.05); border-color: rgba(255, 213, 74, 0.28); }
 .creature-item.pick-source { background: rgba(255, 210, 100, 0.3); border-color: rgba(255, 210, 100, 0.7); }
 .creature-item.pick-target, .creature-item.over { background: rgba(100, 255, 100, 0.25); border-color: rgba(100, 255, 100, 0.7); }

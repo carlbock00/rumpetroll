@@ -548,7 +548,7 @@ function rebuildCreatureList() {
   const groups = groupNumbers();
   const rows = shown.map((tad, i) => ({
     tad, number: i + 1, isMain: tad === main,
-    selected: selectedTadpoles.has(tad.id), pick: pickState(tad),
+    selected: selectedTadpoles.has(tad.id), picked: isPicked(tad), pick: pickState(tad),
     group: groups.get(tad),
     items: itemsOf(tad),
     giving: handovers.filter(h => h.from === tad).map(h => [h.kind, h.startedAt]),
@@ -576,7 +576,7 @@ function rebuildCreatureList() {
   if (rows.length > 1) {
     const header = document.createElement('div');
     header.className = 'creature-list-header';
-    header.innerHTML = `<span>Selected: ${selectedTadpoles.size}</span><span></span>`;
+    header.innerHTML = `<span>Selected: ${pickedIds.size}</span><span></span>`;
     liveNumbers.push({ el: header.lastChild, read: () => `Total plankton: ${myTadpoles.reduce((sum, t) => sum + heldOf(t, 'plankton'), 0)}` });
     parts.unshift(header);
   }
@@ -592,9 +592,9 @@ function bringIntoView(row, list) {
 }
 
 // Clicks on the row itself (select, group) are handled in game.js
-function creatureRow({ tad, number, isMain, selected, pick, chain, items, giving, coming }) {
+function creatureRow({ tad, number, isMain, selected, picked, pick, chain, items, giving, coming }) {
   const row = document.createElement('div');
-  row.className = ['creature-item', selected && 'selected', selected && !isMain && 'along', chain && `chained chain-${chain}`, pick && `pick-${pick}`].filter(Boolean).join(' ');
+  row.className = ['creature-item', selected && 'selected', selected && !picked && 'along', chain && `chained chain-${chain}`, pick && `pick-${pick}`].filter(Boolean).join(' ');
   row.dataset.creatureId = tad.id;
   row.dataset.creatureIndex = number - 1;
   const isMixed = [...Object.entries(items), ...coming].some(([kind, n]) => n > 0 && !inStacks(kind)); // More than plankton

@@ -185,12 +185,7 @@ creatureList.addEventListener('click', (e) => {
     const previousSelection = new Set(selectedTadpoles);
 
     if (e.shiftKey) {
-      // Shift-click: toggle selection
-      if (selectedTadpoles.has(tad.id)) {
-        selectedTadpoles.delete(tad.id);
-      } else {
-        selectedTadpoles.add(tad.id);
-      }
+      selectAlso(tad);
     } else {
       // Regular click: clear selection and select only this one
       selectGroup(tad);
@@ -1052,25 +1047,21 @@ canvas.addEventListener('click', (e) => {
     });
 
     if (creaturesCanMove.length > 0) {
+      const grips = gripsOf(creaturesCanMove);
       // Set per-creature targets for selected creatures that can move
       creaturesCanMove.forEach(t => {
-        t.moveTarget = { x: clickedFood.x, y: clickedFood.y, isFoodTarget: true, foodId: clickedFood.id };
+        t.moveTarget = { x: clickedFood.x, y: clickedFood.y, isFoodTarget: true, foodId: clickedFood.id, grips };
         t.attackTarget = null;
         t.collectFoodAt = null; // Clear auto-collect
       });
       // Keep global for backwards compatibility (formations, etc)
-      moveTarget = { x: clickedFood.x, y: clickedFood.y, isFoodTarget: true, foodId: clickedFood.id };
+      moveTarget = { x: clickedFood.x, y: clickedFood.y, isFoodTarget: true, foodId: clickedFood.id, grips };
       attackTarget = null;
     }
   } else if (clickedEntity && myTadpoles.includes(clickedEntity)) {
     // Selecting own tadpole
     if (e.shiftKey) {
-      if (selectedTadpoles.has(clickedEntity.id)) {
-        matesOf(clickedEntity).forEach(t => selectedTadpoles.delete(t.id));
-      } else {
-        selectedTadpoles.add(clickedEntity.id);
-      }
-      // Keep existing commands when adding to selection
+      selectAlso(clickedEntity); // Keep existing commands when adding to selection
     } else {
       selectGroup(clickedEntity);
       // Don't clear creature's existing command when selecting it
@@ -1106,14 +1097,15 @@ canvas.addEventListener('click', (e) => {
     });
 
     if (creaturesCanMove.length > 0) {
+      const grips = gripsOf(creaturesCanMove);
       // Set per-creature targets for selected creatures that can move
       creaturesCanMove.forEach(t => {
-        t.moveTarget = { x: worldX, y: worldY };
+        t.moveTarget = { x: worldX, y: worldY, grips };
         t.attackTarget = null;
         t.collectFoodAt = null; // Clear auto-collect
       });
       // Keep global for backwards compatibility
-      moveTarget = { x: worldX, y: worldY };
+      moveTarget = { x: worldX, y: worldY, grips };
       attackTarget = null;
     }
   }
@@ -1138,11 +1130,9 @@ canvas.addEventListener('contextmenu', (e) => {
     if (Math.sqrt(dx * dx + dy * dy) < tad.radius + 10) {
       // Toggle selection - add if not selected, remove if already selected
       const wasSelected = selectedTadpoles.has(tad.id);
-      if (wasSelected) {
-        matesOf(tad).forEach(t => selectedTadpoles.delete(t.id));
-        // Creature was deselected - let it continue its per-creature commands
-      } else {
-        selectedTadpoles.add(tad.id);
+      selectAlso(tad);
+      // One that was deselected goes on with what it was told
+      if (!wasSelected) {
         // Creature was added to selection - clear its per-creature targets
         tad.moveTarget = null;
         tad.attackTarget = null;
@@ -1404,6 +1394,7 @@ function updateEvolution() {
 }
 
 function updateSelectionCount() {
+  tidySelection();
   // Show/hide selection menu based on whether anything is selected
   if (selectedTadpoles.size > 0) {
     selectionMenu.classList.remove('hidden');
@@ -1574,6 +1565,7 @@ function update(deltaTime = 1) {
     // Without an order, a member of a group follows, collects, or defends the others
     const duty = hasOrders(tad) && !isOnErrand(tad) ? null : groupDuty(tad);
     tad.facing = null;
+    if (hasOrders(tad) || duty?.attack || duty?.move || duty?.swim) tad.sidles = false; // Else it stays as it lies, see below
 
     // Auto-collect food (after a kill)
     // Only if no explicit player command (moveTarget/attackTarget)
@@ -1755,6 +1747,9 @@ function update(deltaTime = 1) {
         const isSent = currentMoveTarget === goalOf(tad);
         const isTogether = isSent && !isSteered(tad), pace = isTogether ? marchOf(tad) : 1; // Fast ones wait for the slow
         const berth = isSent ? berthOf(tad, currentMoveTarget) : currentMoveTarget;
+        const isGroupMove = isSent && berths.get(placeKey(currentMoveTarget)).size > 1;
+        // Of a body on its own the picked cells are to arrive there
+        const grip = !isGroupMove && tad.body && currentMoveTarget.grips?.get(tad.body.id), off = offCentre(tad, grip);
         const goal = { x: berth.x + off.x, y: berth.y + off.y };
         const via = headRound(tad, goal); // Round any rock in the way
         const cornering = via !== goal;
@@ -1773,8 +1768,11 @@ function update(deltaTime = 1) {
         // Check if this is a fixed-speed entity (bacteria)
         const isFixedSpeed = tad.type === 'bacteria';
 
-        const isGroupMove = isSent && berths.get(placeKey(currentMoveTarget)).size > 1;
-        if (!cornering && (distance < (isGroupMove ? 14 : ARRIVAL_THRESHOLD) || atDeadEnd(tad))) {
+        if (grip) { // Close to it the body doesn't turn any more, nor once it is there: that would swing them away from it
+          const middle = offCentre(tad), lever = Math.hypot(off.x - middle.x, off.y - middle.y);
+          tad.sidles = distance < Math.max(45, lever * 1.5);
+        }
+        if (!cornering && (distance < (isGroupMove ? 14 : grip ? 10 : ARRIVAL_THRESHOLD) || atDeadEnd(tad))) {
           if (isClickTarget) {
             // Stop leaning into the current, so the creature drifts at once
             const flow = colonyFlow(tad);
