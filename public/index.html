@@ -88,7 +88,7 @@
   </div>
 
   <!-- The biome you are in and what it changes, beside the minimap (biomeview.js) -->
-  <div id="biomeMark" class="biome-mark"></div>
+  <div id="biomeMark" class="biome-mark"><strong id="biomeName"></strong><span id="coordinates" title="Where you are"></span><div id="biomeSigns" class="signs"></div></div>
 
   <!-- Colony progress, events and abilities (expansion.js) -->
   <div id="colonyHud" class="colony-hud">
@@ -98,6 +98,7 @@
       <span><b id="safeTime"></b><small id="safeText"></small></span>
     </button>
     <div id="safeNote" class="night-panel hidden">Until the clock has run down, no other player can attack your colony, whether you are here or not. Wild creatures can.</div>
+    <div id="discovery" class="discovery" role="status"></div>
     <div class="colony-row"><span>Colony level <strong id="colonyLevel">1</strong></span><span id="moon" title="So long your shield lasts while you are away"></span></div>
     <div class="colony-bar">
       <div id="colonyXpBar" class="colony-xp"><div id="colonyXpFill"></div></div>
@@ -346,6 +347,7 @@
   <script src="hold.js"></script>
   <script src="biomeview.js"></script>
   <script src="places.js"></script>
+  <script src="species.js"></script>
   <script src="look.js"></script>
   <script src="giants.js"></script>
   <script src="sea.js"></script>

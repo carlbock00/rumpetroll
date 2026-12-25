@@ -120,11 +120,11 @@ test('joined cells of a sleeping colony stay one body, whoever bumps into it or 
     found.forEach((c, q) => assert.ok(Math.abs(c.x - found[0].x - q * apart) < 1 && Math.abs(c.y - found[0].y) < 1, `${what}: ${found.map(o => `${Math.round(o.x)},${Math.round(o.y)}`).join(' ')}`));
     return { ...found[0] };
   };
-  const before = isWhole('left alone');
-  guest.put(apart * 2 + 20, y + 25); // Into the last one
-  await sleep(500);
-  const bumped = isWhole('bumped into');
-  assert.ok(bumped.x < before.x, 'moved a little');
+  isWhole('left alone');
+  const at = { x: cells()[2].x + 20, y: cells()[2].y + 25 }; // Into the last one
+  guest.put(at.x, at.y);
+  await until(() => Math.hypot(cells()[2].x - at.x, cells()[2].y - at.y) > 36, 'the body to give way', 4000);
+  isWhole('bumped into');
   guest.say('attackNPC', { npcId: cells()[2].id, damage: 10, x: cells()[2].x + 40, y: cells()[2].y });
   await sleep(400);
   isWhole('struck');
@@ -140,16 +140,21 @@ test('what a colony has researched dies with its last creature, not before', asy
   const first = window.me.creatures[0].id;
   window.say('report', { ids: [first, 'second'], c: [{ id: first, x: 0, y: FAR + 120000 }, { id: 'second', type: 'tadpole', x: 60, y: FAR + 120000 }] });
   window.say('colonySync', TREE);
+  window.say('syncExploredRegions', { regions: ['1,1', '2,1'] });
   window.say('creatureDied', { creatureId: first });
   assert.deepEqual((await window.ask('colonyLoad')).colony.tech, TREE.tech);
   window.say('creatureDied', { creatureId: 'second' });
   window.say('playerDied');
   window.say('colonySync', TREE); // Too late
   assert.equal((await window.ask('colonyLoad')).colony, null);
+  window.say('startAgain'); // An ordinary death: it goes on right here
+  assert.equal((await window.next('init')).isNew, true);
   await window.close();
   await server.restart();
   window = await browser.play();
   assert.equal(window.me.isNew, true);
+  await sleep(100);
+  assert.ok(!window.heard.some(h => h.event === 'restoreExploredRegions'), 'the map is dark again');
   assert.equal((await window.ask('colonyLoad')).colony, null);
   await window.close();
 });
@@ -161,10 +166,12 @@ test('it dies with them too when they are killed asleep', async () => {
   const name = window.me.you.name;
   window.put(0, y, { health: 40, food: 3 });
   window.say('colonySync', TREE);
+  window.say('syncExploredRegions', { regions: ['5,5'] });
   await sleep(100);
   await window.close();
   window = await browser.play();
   assert.deepEqual((await window.ask('colonyLoad')).colony.tech, TREE.tech); // Only slept
+  assert.deepEqual((await window.next('restoreExploredRegions')).regions, ['5,5']);
   await window.close();
 
   const raider = await server.browser().play();
@@ -174,6 +181,8 @@ test('it dies with them too when they are killed asleep', async () => {
   await raider.next('idlePlayerDied', d => d.id === victim.id);
   window = await browser.play();
   assert.deepEqual([window.me.died.had.level, window.me.died.had.tech], [1, 2]); // Only a memory of it
+  await sleep(100);
+  assert.ok(!window.heard.some(h => h.event === 'restoreExploredRegions'), 'and no map');
   assert.equal((await window.ask('colonyLoad')).colony, null);
   await Promise.all([window, raider].map(w => w.close()));
 });

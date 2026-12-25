@@ -70,3 +70,13 @@ test('every biome has a sound of its own', () => {
     assert.ok(root + Math.min(...chord) >= 33 && root + Math.max(...chord) <= 79, `${id}: neither a growl nor a whistle`);
   }
 });
+
+test('every kind of wild creature can be discovered, for so little XP that nobody rushes through the first levels', () => {
+  const kinds = constant(source('public/species.js'), 'KINDS'), variants = [...source('expansion.js').matchAll(/^  (\w+): \{ type: '(?:tadpole|cell)'/gm)].map(m => m[1]), needed = constant(source('expansion.js'), 'xpNeeded');
+  assert.ok(variants.length > 12);
+  assert.deepEqual(Object.keys(kinds).sort(), [...new Set(['tadpole', 'cell', ...variants.map(v => v.replace(/Half$|Quarter$/, ''))])].sort());
+  const xp = (...which) => which.reduce((sum, kind) => sum + kinds[kind][1], 0), MOST_FIND_XP = constant(source('expansion.js').replace(/,[^;\n]*;/g, ';'), 'MOST_FIND_XP');
+  assert.ok(Object.values(kinds).every(([name, n]) => name && n >= 1 && n <= MOST_FIND_XP)); // More the server would not believe
+  assert.ok(xp('tadpole', 'cell', 'glimmer', 'grazer', 'bell', 'cleaner') < needed(1), 'What lives around the start isn\'t enough for a level');
+  assert.ok(xp(...Object.keys(kinds)) < needed(1) + needed(2) + needed(3), 'and all of them together not for three');
+});

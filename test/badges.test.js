@@ -22,6 +22,8 @@ describe('the rules', () => {
     assert.equal(best('places'), Object.keys(Terrain.KINDS).length);
     assert.equal(best('biomes'), Object.keys(Biomes.BIOMES).length - 1); // The open ocean is where everybody starts
     assert.equal(best('items'), Object.keys(Landmarks.ITEMS).length - 1); // Without plankton
+    const species = fs.readFileSync(path.join(__dirname, '..', 'public', 'species.js'), 'utf8'), kinds = new Function(`return ${/const KINDS = (\{[\s\S]*?\n  \});/.exec(species)[1]}`)();
+    assert.equal(best('species'), Object.keys(kinds).length);
     assert.equal(best('roles'), Object.keys(Structures.JOBS).length + 3); // And Protector, Stinger and Swimmer
     assert.ok(best('family') < Creature.MOST_CREATURES && best('body') < 30);
     for (const badge of Object.values(BADGES)) if (badge.want) assert.ok(badge.want.every((n, i) => n > (badge.want[i - 1] || 0)), badge.id);

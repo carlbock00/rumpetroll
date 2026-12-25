@@ -98,7 +98,7 @@ A browser is only told about what its creatures could see, and only what it can'
 | `game.js` | The game loop, input and menus |
 | `groups.js`, `bodies.js`, `jobs.js` | Groups, joined cells, special cells |
 | `combat.js` | Strikes, dodges, wounds |
-| `wildlife.js` | How those creatures look, and what their darts, grips and bursts do |
+| `wildlife.js`, `species.js` | How those creatures look, and what their darts, grips and bursts do; what they are called, and the first time one is discovered |
 | `safety.js`, `tips.js` | The clock of new colonies, how long a shield lasts and how it looks; the first steps |
 | `sound.js` | The music and all sounds, made by the browser as it goes. `M` turns them off |
 | `badges.js` | The next goal, the page with all badges, the moment one is earned. What there is to earn is in `goals.js`, `medal.css` is how they look |

@@ -24,7 +24,8 @@ const Wildlife = (() => {
     cleaner: { deep: [6, 34, 84], body: [36, 128, 222], light: [150, 236, 255], skin: [226, 250, 255], core: [255, 236, 120] }
   };
   const isOne = (npc) => !!npc && Object.hasOwn(TINTS, npc.variant || '');
-  const isHidden = (npc) => npc.variant === 'glimmer' || npc.variant === 'cleaner' || (npc.variant === 'snare' && !npc.grip); // Not on the maps
+  const isLurking = (npc) => npc.variant === 'snare' && !npc.grip;
+  const isHidden = (npc) => npc.variant === 'glimmer' || npc.variant === 'cleaner' || isLurking(npc); // Not on the maps
   const hasTail = ({ variant }) => variant === 'glimmer' || variant === 'cleaner';
   const remainsOf = (npc) => (isOne(npc) ? hasTail(npc) ? 'tadpole' : 'cell' : null); // What is left of it, see dust.js
   const toneOf = (npc) => ({ light: TINTS[npc.variant].light, body: TINTS[npc.variant].body });
@@ -633,5 +634,5 @@ const Wildlife = (() => {
     socket.on('burst', burst);
   }
 
-  return { isOne, isHidden, remainsOf, lights, toneOf, step, face, draw, drawOver, holderOf, holdsOf, slipped, healing, listen };
+  return { isOne, isHidden, isLurking, remainsOf, lights, toneOf, step, face, draw, drawOver, holderOf, holdsOf, slipped, healing, listen };
 })();

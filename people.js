@@ -200,6 +200,7 @@ module.exports = function createPeople(ctx) {
     if (left.length) return keep(name, atHome(left), npc.asleepSince || Date.now());
     const user = accounts.byName(name);
     if (user) stats.add(user.id, { deaths: 1 }, { level: ctx.levelOf({ name }) });
+    forgetMap(name);
     const died = ctx.colonyLost(name) || true;
     saves.put('colony', name, { died }); // Until its owner has read it, see startAgain
     tell(name, 'diedWhileInactive', died);
@@ -210,7 +211,13 @@ module.exports = function createPeople(ctx) {
     count(player, true);
     player.isDead = true;
     saves.drop('colony', player.name);
+    forgetMap(player.name);
     ctx.colonyLost(player.name);
+  }
+  // What a colony has explored is gone with it
+  function forgetMap(name) {
+    maps.get(name)?.clear();
+    saves.drop('map', name);
   }
 
   // After a start: whoever was here lately lies in the sea again

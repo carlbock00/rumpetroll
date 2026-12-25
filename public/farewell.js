@@ -47,7 +47,7 @@ const Farewell = (() => {
   }
   const WILD = {
     boss: 'A Leviathan', swarm: 'A swarm', phage: 'Phages', sentinel: 'A sentinel', dickinsonia: 'A Dickinsonia', hunter: 'A hunter', amoeba: 'An amoeba', amoebaHalf: 'An amoeba',
-    amoebaQuarter: 'An amoeba', harpooner: 'A harpooner', snare: 'A snare', burster: 'A burster', cell: 'A wild cell', tadpole: 'A wild tadpole', raider: 'Wild raiders'
+    amoebaQuarter: 'An amoeba', harpooner: 'A harpooner', snare: 'A grabber', burster: 'A burster', cell: 'A wild cell', tadpole: 'A wild tadpole', raider: 'Wild raiders'
   };
   // What happened in one chapter of the story
   function tell({ who, wild = 'raider', faded, held, broke, fallen, times }) {

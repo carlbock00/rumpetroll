@@ -669,6 +669,7 @@ function updateExpansion() {
     updateBiome(now);
     updateLandmarks(now);
     updatePlaces(now);
+    Species.update(now);
   }
   updateItems(now);
 

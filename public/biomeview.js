@@ -257,34 +257,48 @@ function drawDarkness() {
 }
 
 // ---------- Where you are ----------
-// What a biome changes: a sign, and its meaning for whoever points at it
+// What a biome changes: a sign, and in a few words what more or less of it means
 const BIOME_SIGNS = {
-  speed: ['🌊', 'Swimming speed'],
-  heal: ['❤️‍🩹', 'Healing'],
-  farm: ['🦠', 'Bacteria farming'],
-  food: ['plankton', 'Plankton'],
-  atp: ['ATP', 'ATP from powerhouses'],
-  loot: ['🎒', 'What creatures drop'],
-  danger: ['☠️', 'Strength of wild creatures'],
-  sight: ['👁️', 'How far hunters see']
+  speed: ['🌊', 'You swim faster', 'You swim slower'],
+  heal: ['❤️‍🩹', 'Wounds heal faster', 'Wounds heal slower'],
+  farm: ['🦠', 'Bacteria farm faster', 'Bacteria farm slower'],
+  food: ['plankton', 'More plankton', 'Less plankton'],
+  atp: ['ATP', 'Powerhouses make more ATP', 'Powerhouses make less ATP'],
+  loot: ['🎒', 'Creatures drop more', 'Creatures drop less'],
+  danger: ['☠️', 'Wild creatures are stronger', 'Wild creatures are weaker'],
+  sight: ['👁️', 'Hunters see farther', 'Hunters see less far']
 };
 const BETTER_LOW = ['danger', 'sight'];
 let markedBiome = null; // What the marker shows
 
 function markBiome(id) {
   markedBiome = id;
-  const mark = document.getElementById('biomeMark'), biome = Biomes.BIOMES[id];
-  mark.className = `biome-mark biome-${id}`;
-  mark.innerHTML = `<strong>${biome.name}</strong>` + (biome.marks || []).map(key => {
-    const [sign, meaning] = BIOME_SIGNS[key], percent = Math.round((biome[key] - 1) * 100);
+  const biome = Biomes.BIOMES[id];
+  document.getElementById('biomeMark').className = `biome-mark biome-${id}`;
+  document.getElementById('biomeName').textContent = biome.name;
+  document.getElementById('biomeSigns').innerHTML = (biome.marks || []).map(key => {
+    const [sign, more, less] = BIOME_SIGNS[key], percent = Math.round((biome[key] - 1) * 100);
     const good = (percent > 0) !== BETTER_LOW.includes(key);
-    return `<span class="${good ? 'good' : 'bad'}" title="${meaning}"><i>${Landmarks.ITEMS[sign] ? `<img src="${itemIcon(sign)}" alt="">` : sign}</i>${percent > 0 ? '+' : '−'}${Math.abs(percent)}%</span>`;
+    return `<span class="sign ${good ? 'good' : 'bad'}" data-tip="${percent > 0 ? more : less}"><i>${Landmarks.ITEMS[sign] ? `<img src="${itemIcon(sign)}" alt="">` : sign}</i>${percent > 0 ? '+' : '−'}${Math.abs(percent)}%</span>`;
   }).join('');
 }
+
+// A finger can't point without touching: there the meaning shows for a moment
+document.getElementById('biomeSigns').addEventListener('click', (e) => {
+  const sign = e.target.closest('.sign');
+  if (!sign) return;
+  sign.classList.add('told');
+  setTimeout(() => sign.classList.remove('told'), 2500);
+});
+// From the middle of the sea: to the right and up, in steps of ten pixels, or the numbers would only flicker
+const coordinates = document.getElementById('coordinates');
+const steps = (n) => String(Math.round(n / 10) || 0).replace('-', '−');
 
 function updateBiome(now) {
   const tad = activeCreature() || myTadpoles[0];
   if (!tad) return;
+  const where = `${steps(tad.x)}, ${steps(-tad.y)}`;
+  if (coordinates.textContent !== where) coordinates.textContent = where;
   const id = Biomes.idAt(tad.x, tad.y);
   if (!markedBiome || (id === currentBiome && markedBiome !== id)) markBiome(id);
   if (id === currentBiome) {

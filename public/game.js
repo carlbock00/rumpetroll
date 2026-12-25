@@ -433,6 +433,8 @@ function showDeath(away) {
   myTadpoles = [];
   selectedTadpoles.clear();
   forgetColony();
+  exploredRegions.clear(); // The next one starts in the dark, too
+  mapNews = [];
   renderColonyHud();
   if (away) Farewell.show({ ...away, isDestroyed: true });
   else deathScreen.classList.remove('hidden');

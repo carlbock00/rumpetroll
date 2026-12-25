@@ -31,6 +31,7 @@
     biomes: { icon: '🧭', name: 'Explorer', group: 'Exploring', of: 'biomes', want: [2, 5, 8], about: (n) => (n === 8 ? 'Find all biomes' : `Find ${n} biomes beyond the open ocean`) },
     places: { icon: '🗿', name: 'Sightseer', group: 'Exploring', of: 'places', want: [2, 5, 9], about: (n) => `Find ${n} kinds of great structures` },
     strands: { icon: '🧬', name: 'Ancient genes', group: 'Exploring', of: 'strands', want: [1, 5, 20], about: (n) => (n > 1 ? `Take in ${n} glowing strands of genes` : 'Take in a glowing strand of genes at the heart of a structure') },
+    species: { icon: '🔬', name: 'Naturalist', group: 'Exploring', of: 'species', want: [5, 10, 18], about: (n) => (n === 18 ? 'Discover every kind of wild creature' : `Discover ${n} kinds of wild creatures`) },
     items: { icon: '💎', name: 'Collector', group: 'Exploring', of: 'items', want: [3, 6, 9], about: (n) => (n === 9 ? 'Have held every kind of item' : `Have held ${n} kinds of items`) },
 
     kills: { icon: '⚔️', name: 'Hunter', group: 'Hunting', of: 'kills', want: [10, 100, 1000], about: (n) => `Kill ${n.toLocaleString('en')} creatures` },
@@ -57,7 +58,7 @@
       protectors: creatures.filter(c => c.hasProtector).length, fighters: creatures.filter(Shield.canFight).length, stored: Math.floor(Shield.holds(creatures)),
       cells: creatures.filter(c => c.type === 'cell').length, creatures: creatures.length, body: max(0, ...Object.values(bodies)), roles: roles.size,
       research: (colony?.tech || []).length + Object.values(colony?.mutations || {}).filter(k => k > 0).length, level: colony?.level || 1,
-      biomes: found('biome'), places: found('place'), strands: found('strand'), items: kinds.length
+      biomes: found('biome'), places: found('place'), strands: found('strand'), species: found('creature'), items: kinds.length
     };
   }
 

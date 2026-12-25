@@ -1396,7 +1396,14 @@ body:not(.may-cheat) .only-cheats { display: none; }
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
 }
 
-.biome-mark span { pointer-events: auto; cursor: default; } /* Its meaning shows on hover */
+#coordinates { margin-top: -3px; color: #a9c3d6; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.signs { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.sign { position: relative; pointer-events: auto; cursor: help; }
+.sign::after { /* What it means, in a few words */
+  content: attr(data-tip); position: absolute; top: 50%; left: calc(100% + 9px); z-index: 2; padding: 4px 11px; transform: translate(-5px, -50%); opacity: 0; pointer-events: none;
+  color: var(--text); background: var(--panel-solid); border: 1px solid var(--edge); border-radius: 11px; text-shadow: none; transition: opacity 0.12s, transform 0.12s;
+}
+.sign:is(:hover, .told)::after { opacity: 1; transform: translate(0, -50%); }
 .biome-mark i { display: inline-block; min-width: 20px; margin-right: 4px; font-style: normal; }
 .biome-mark img { width: 15px; height: 15px; vertical-align: -3px; }
 .biome-mark .good { color: #a4f2b6; }
@@ -1606,6 +1613,12 @@ body:not(.may-cheat) .only-cheats { display: none; }
 @keyframes medal { from { opacity: 0; transform: scale(2.4) rotate(-50deg); } 45% { opacity: 1; } }
 @keyframes shine { to { rotate: 1turn; } }
 @media (prefers-reduced-motion: reduce) { .award.shown .medal, .award.shown .medal::before { animation: none; } }
+
+/* "Wild cell discovered +2 XP", above the colony level for a moment (species.js) */
+.discovery { max-height: 0; margin: 0 -40px 0 0; overflow: hidden; opacity: 0; color: #c9dcea; font-size: 13px; line-height: 18px; white-space: nowrap; transform: translateX(-10px); transition: max-height 0.4s, margin 0.4s, opacity 0.4s, transform 0.4s; }
+.discovery.shown { max-height: 26px; margin-bottom: 7px; opacity: 1; transform: none; }
+.discovery b { color: #fff; font-weight: 650; }
+.discovery i { color: var(--gold); font-style: normal; }
 
 /* New here: the ring runs empty (safety.js) */
 .safe-clock { --glow: 143, 240, 207; display: flex; align-items: center; gap: 9px; width: 100%; margin-bottom: 10px; padding: 5px 10px 5px 5px; font: inherit; text-align: left; color: var(--text); background: linear-gradient(100deg, rgba(var(--glow), 0.2), rgba(var(--glow), 0.05)), var(--panel); border: 1px solid rgba(var(--glow), 0.55); border-radius: 23px; box-shadow: 0 0 16px rgba(var(--glow), 0.22); cursor: pointer; transition: border-color 1s, box-shadow 1s; }
