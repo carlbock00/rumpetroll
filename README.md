@@ -85,7 +85,7 @@ A browser is only told about what its creatures could see, and only what it can'
 | `ranks.js`, `badges.js` | The ranks, and what others may know about a colony; who has earned which badge |
 | `pages.js`, `portrait.js`, `html.js` | The pages around the game |
 | `db.js`, `oldsaves.js` | The database; bringing over data of older versions |
-| `night.js` | What protects a colony: the first hour, the circle of a Protector while its owner is away, guards, sleepers that fight back |
+| `night.js` | What protects a colony: the first hour, the bubble of a Protector while its owner is away, guards on their rounds, sleepers that fight back |
 | `absence.js`, `looks.js` | The story of what happened to a colony while its owner was away; what creatures look like, for pictures of them |
 | `world.js`, `items.js`, `guards.js`, `colonies.js`, `expansion.js` | Landmarks, items, guards, raids, events and levels |
 
@@ -99,10 +99,10 @@ A browser is only told about what its creatures could see, and only what it can'
 | `groups.js`, `bodies.js`, `jobs.js` | Groups, joined cells, special cells |
 | `combat.js` | Strikes, dodges, wounds |
 | `tadpoles.js` | How wild tadpoles look, and the sticky arms one can take from a grabber |
-| `wildlife.js`, `species.js` | How those creatures look, and what their darts, grips and bursts do; what they are called, and the first time one is discovered |
-| `home.js` | The base: a Protector's circle, the ATP it lives on, everybody called home, guards |
+| `wildlife.js`, `jellyfish.js`, `species.js` | How those creatures look, and what their darts, grips and bursts do; what they are called, and the first time one is discovered |
+| `home.js` | The base: a Protector's bubble and its wall, the ATP that all in it share, everybody called home, guards |
 | `works.js` | What a base is doing: streams in the tubes, how far each worker is, what a Protector has left, signs for what is missing |
-| `bubbles.js` | The bubble around everybody in a circle: how it closes, slips off, gives way and bursts |
+| `soap.js`, `bubbles.js` | The colours of a soap bubble; the film of it around everybody inside: how it closes, slips off, gives way and bursts |
 | `safety.js`, `tips.js` | The clock of new colonies, a word of warning for those who leave too early; the first steps |
 | `sound.js` | The music and all sounds, made by the browser as it goes. `M` turns them off |
 | `phone.js` | Where things are on a small screen: what one looks at at the top, what one taps at the bottom |

@@ -20,7 +20,7 @@ const COLONY_TREE = {
   spores: { at: [0, 4], needs: 'broodCare', icon: '🌱', name: 'Spores', hint: 'Even the end carries a seed', effect: 'Your last creature survives a fatal blow, every 3 min', ranks: 1, gene: 'spores' },
   gestation: { at: [1, 4], needs: 'broodCare', icon: '⏳', name: 'Fast Gestation', hint: 'The dream grows shorter', effect: 'Hibernate in half the time', dna: 4 },
   // Joining and sharing
-  adhesion: { at: [1, 1], needs: 'nucleus', icon: '🧲', name: 'Cell Adhesion', hint: 'Some touches never let go', effect: 'Cells can join bodies. Tadpoles can grow grabbing arms', dna: 1 },
+  adhesion: { at: [1, 1], needs: 'nucleus', icon: '🧲', name: 'Cell Adhesion', hint: 'Some touches never let go', effect: 'Cells can join. Tadpoles can grow grabbing arms', dna: 1 },
   endosymbiosis: { at: [1, 2], needs: 'adhesion', icon: '🦠', name: 'Endosymbiosis', hint: 'Strangers move in and become family', effect: 'Tadpoles and bacteria can join bodies too', dna: 2 },
   nanotubes: { at: [2, 1], needs: 'nucleus', icon: '🪢', name: 'Nanotubes', hint: 'Give without letting go', effect: 'Tubes that bring plankton from one creature to another', dna: 2 },
   sharedStores: { at: [2, 3], needs: 'endosymbiosis', icon: '🤲', name: 'Shared Stores', hint: 'One mouth, many bellies', effect: 'Plankton you can\'t hold goes to your hungriest creature', dna: 2 },
