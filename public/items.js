@@ -5,6 +5,7 @@ const GIVE_TIME = 450;     // How long handing over one item takes
 const TOSS_TIME = 450;     // How long an item sinks away from whoever dropped it
 const PASS_RANGE = 500;    // How near a creature has to be to be passed something
 const PASS_TIME = 40000;   // How long it is kept for that one
+const MOST_THROWN = 30;    // Items that can be thrown at once, as on the server. Of plankton there is no limit
 const PULL_RANGE = 130;    // Loose items this close drift to a creature with room
 const FADE_TIME = 10000;   // Loose items blink this long before they dissolve
 const FETCH_TIME = 20000;  // How long an item waits for the creature you sent for it
@@ -16,7 +17,7 @@ const objectTargets = {};  // object id → what creatures attack (one per objec
 let mouseWorld = null;     // Where the mouse is over the canvas, in screen pixels
 let pressedSlot = null;    // { from, kind, slot, pointer, x, y }: pressed, but not moved yet
 let draggedItem = null;    // The same once it is dragged, with its icon and the takers there are
-let handovers = [];        // { from, to, kind, startedAt }: under way, or waiting for an earlier one
+let handovers = [];        // { from, to, kind, all, startedAt }: under way, or waiting for an earlier one. all: the whole stack, or one
 let passes = [];           // { to, kind, n, at, goal, item }: dropped for one that is to come and get it
 let tosses = [];           // { kind, x, y, at, pass }: just dropped, and the server is yet to say where it lies
 
@@ -282,7 +283,7 @@ function dropAllItems(tad) {
 
 // to: the creature that is to come and get it. Without one it stays there until you click it
 function throwItem(tad, kind, most = 1, to = null) {
-  const n = Math.min(most, heldOf(tad, kind));
+  const all = Math.min(most, heldOf(tad, kind)), n = inStacks(kind) ? all : Math.min(all, MOST_THROWN);
   if (!n) return;
   changeItem(tad, kind, -n);
   const at = Date.now(), { x, y } = spotBeside(tad, to);
@@ -290,6 +291,7 @@ function throwItem(tad, kind, most = 1, to = null) {
   if (pass) passes.push(pass);
   tosses.push({ kind, x: tad.x, y: tad.y, at, pass });
   socket.emit('dropItems', { x, y, items: { [kind]: n }, thrown: true });
+  if (n < all) return throwItem(tad, kind, all - n, to); // The rest is a stack of its own
   syncCreaturesToServer();
 }
 
@@ -327,11 +329,11 @@ function settleToss(item) {
 // Between creatures joined into one body, or linked by a nanotube (see bodies.js), also
 // through others in between, an item is handed over directly. Otherwise it is dropped into
 // the water, and the other one comes and gets it as soon as it can (see groups.js).
-// One at a time; plankton all at once
-function passItem(from, to, kind) {
+// all: as many as the other one has room for, and not just one. Plankton always goes like that
+function passItem(from, to, kind, all = inStacks(kind)) {
   if (whyNotPass(from, to, kind)) return false;
-  if (isConnected(from, to)) handovers.push({ from, to, kind, startedAt: 0 });
-  else throwItem(from, kind, inStacks(kind) ? roomFor(to, kind, comingTo(to)) : 1, to);
+  if (isConnected(from, to)) handovers.push({ from, to, kind, all, startedAt: 0 });
+  else throwItem(from, kind, all ? roomFor(to, kind, comingTo(to)) : 1, to);
   return true;
 }
 
@@ -340,8 +342,8 @@ const comingTo = (tad) => passes.filter(p => p.to === tad);
 // What speaks against it, or '' if nothing does
 function whyNotPass(from, to, kind) {
   if (!myTadpoles.includes(from) || !myTadpoles.includes(to)) return 'Gone';
-  const queued = handovers.filter(h => h.from === from && h.kind === kind).length;
-  if (heldOf(from, kind) <= (queued && inStacks(kind) ? Infinity : queued)) return 'On its way';
+  const queued = handovers.filter(h => h.from === from && h.kind === kind);
+  if (heldOf(from, kind) <= queued.length || queued.some(h => h.all)) return 'On its way';
   if (isConnected(from, to)) return roomFor(to, kind) ? '' : whyNoRoom(to, kind);
   if (distanceBetween(from, to) > PASS_RANGE) return 'Too far away';
   if (to.isHibernating) return 'Asleep';
@@ -366,12 +368,12 @@ function updatePasses(now) {
 function updateHandovers(now) {
   const occupied = new Set(); // A creature does one handover at a time
   for (const h of [...handovers]) {
-    const { from, to, kind } = h;
+    const { from, to, kind, all } = h;
     const isOver = !myTadpoles.includes(from) || !myTadpoles.includes(to) || !heldOf(from, kind);
     if (isOver || !isConnected(from, to) || !roomFor(to, kind)) {
       handovers.splice(handovers.indexOf(h), 1);
       // They may have come apart meanwhile: then it is dropped for the other one
-      if (!isOver && !passItem(from, to, kind)) spawnDamageText(to.x, to.y - 14, 0, whyNotPass(from, to, kind));
+      if (!isOver && !passItem(from, to, kind, all)) spawnDamageText(to.x, to.y - 14, 0, whyNotPass(from, to, kind));
       continue;
     }
     const waiting = occupied.has(from) || occupied.has(to);
@@ -379,7 +381,7 @@ function updateHandovers(now) {
     occupied.add(from).add(to);
     if (waiting || now - h.startedAt < GIVE_TIME) continue;
     handovers.splice(handovers.indexOf(h), 1);
-    const n = inStacks(kind) ? Math.min(heldOf(from, kind), roomFor(to, kind)) : 1;
+    const n = all ? Math.min(heldOf(from, kind), roomFor(to, kind)) : 1;
     changeItem(from, kind, -n);
     changeItem(to, kind, n);
     if (!inStacks(kind)) makeRoom(to, n, from);
@@ -391,13 +393,14 @@ function updateHandovers(now) {
 // The item crossing from one to the other, and who can have what is being dragged
 function drawHandovers() {
   const now = Date.now();
-  for (const { from, to, kind, startedAt } of handovers) {
+  for (const { from, to, kind, all, startedAt } of handovers) {
     if (!startedAt) continue;
     const done = Math.min(1, (now - startedAt) / GIVE_TIME);
     const x = from.x + (to.x - from.x) * done, y = from.y + (to.y - from.y) * done;
     ctx.fillStyle = 'rgba(8, 12, 24, 0.75)';
-    ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill();
-    drawItemShape(ctx, kind, x, y, 7.5);
+    const n = all && !inStacks(kind) ? Math.min(4, heldOf(from, kind)) : 1;
+    ctx.beginPath(); ctx.arc(x, y, n > 1 ? 17 : 13, 0, Math.PI * 2); ctx.fill();
+    drawPile(kind, n, x, y, 7.5);
   }
   for (const tad of draggedItem?.takers || []) {
     const isOver = tad === draggedItem.over;
@@ -408,15 +411,16 @@ function drawHandovers() {
 }
 
 // ---------- Dragging an item ----------
-// Onto another creature, in the list or in the sea, to pass it on. Into the water to drop it
+// Onto another creature, in the list or in the sea, to pass it on. Into the water to drop it.
+// Where a picture stands for all of a kind, with their number, all of them go
 let hasJustDragged = false;
 
 function dragTo(e) {
   if (e.pointerId !== (pressedSlot || draggedItem)?.pointer) return; // Another finger
   if (pressedSlot && Math.hypot(e.clientX - pressedSlot.x, e.clientY - pressedSlot.y) > 5) {
-    draggedItem = { ...pressedSlot, icon: new Image(), takers: [], over: null };
+    const { from, kind, all } = pressedSlot, n = all ? heldOf(from, kind) : 1;
+    draggedItem = { ...pressedSlot, icon: Object.assign(document.createElement('div'), { className: 'drag-icon', innerHTML: `<img src="${itemIcon(kind)}" alt="">${n > 1 ? `<b>${n}</b>` : ''}` }), takers: [], over: null };
     pressedSlot = null;
-    Object.assign(draggedItem.icon, { src: itemIcon(draggedItem.kind), className: 'drag-icon', alt: '' });
     draggedItem.slot.classList.add('lifted');
     document.body.append(draggedItem.icon);
     document.body.classList.add('dragging');
@@ -465,11 +469,11 @@ function letGo(e) {
   if (!draggedItem) return;
   hasJustDragged = true;
   setTimeout(() => { hasJustDragged = false; });
-  const { from, kind } = draggedItem, { tad, isWater } = dropSpot(draggedItem);
+  const { from, kind, all } = draggedItem, { tad, isWater } = dropSpot(draggedItem);
   const why = tad && tad !== from && whyNotPass(from, tad, kind);
   if (why) spawnDamageText(tad.x, tad.y - 14, 0, why);
-  const isPassed = !!tad && tad !== from && passItem(from, tad, kind);
-  if (isWater) throwItem(from, kind, inStacks(kind) ? Infinity : 1);
+  const isPassed = !!tad && tad !== from && passItem(from, tad, kind, all);
+  if (isWater) throwItem(from, kind, all ? Infinity : 1);
   if (isPassed || isWater) draggedItem.icon.remove();
   stopDragging();
 }
@@ -629,14 +633,19 @@ function creatureRow({ tad, number, isMain, selected, picked, pick, chain, items
   return row;
 }
 
-const dragHint = () => `Drag it ${myTadpoles.length > 1 ? 'to another creature to pass it on, or ' : ''}into the water to drop it (click it there to take it back)`;
+// n: how many go at once
+function dragHint(kind, n) {
+  const it = n > 1 && !inStacks(kind) ? 'them' : 'it', all = n > 1 ? `all of ${it}` : 'it';
+  return `Drag ${all} ${myTadpoles.length > 1 ? `to another creature to pass ${it} on, or ` : ''}into the water to drop ${it} (click ${it} there to take ${it} back)`;
+}
 
 function itemSlot(tad, id, count) {
   const { name } = Landmarks.ITEMS[id], stack = inStacks(id);
   const slot = document.createElement('div');
   slot.className = stack ? 'inv-slot stack' : 'inv-slot';
   slot.dataset.item = id;
-  slot.dataset.hint = dragHint();
+  slot.dataset.all = ''; // It stands for all of them
+  slot.dataset.hint = dragHint(id, stack ? Infinity : count);
   slot.innerHTML = `<img src="${itemIcon(id)}" alt="${name}" draggable="false"><b>${count}</b><button class="inv-drop" tabindex="-1" aria-label="Drop one ${name}">×</button>`;
   if (stack) liveNumbers.push({ el: slot.querySelector('b'), read: () => `${heldOf(tad, id)}` });
   handleSlots(slot, () => tad);
@@ -660,7 +669,7 @@ function handleSlots(box, ownerOf) {
   });
   box.addEventListener('pointerdown', (e) => {
     const slot = slotAt(e);
-    if (e.button === 0 && slot) pressedSlot = { from: ownerOf(), kind: slot.dataset.item, slot, pointer: e.pointerId, x: e.clientX, y: e.clientY };
+    if (e.button === 0 && slot) pressedSlot = { from: ownerOf(), kind: slot.dataset.item, all: slot.dataset.all !== undefined, slot, pointer: e.pointerId, x: e.clientX, y: e.clientY };
   });
 }
 
@@ -821,6 +830,12 @@ function drawPlanktonCloud(item, x, y, t, born) {
   }
 }
 
+// Several of a kind lie in a heap, the first one on top
+function drawPile(kind, n, x, y, r) {
+  for (let i = Math.min(9, n) - 1; i > 0; i--) drawItemShape(ctx, kind, x + Math.cos(i * 2.4 + 0.6) * r * 0.85 * Math.sqrt(i), y + Math.sin(i * 2.4 + 0.6) * r * 0.62 * Math.sqrt(i), r * 0.8);
+  drawItemShape(ctx, kind, x, y, r);
+}
+
 // How far an object jolts just after a hit
 function shakeOf(id) {
   const age = Date.now() - (objectShakes[id] || 0);
@@ -864,7 +879,7 @@ function drawObjects(t) {
     ctx.globalAlpha = left >= 1 ? 1 : (0.25 + 0.75 * left) * (0.65 + 0.35 * Math.cos(t * 9));
     glow(x, y, 20, Landmarks.ITEMS[item.kind].color, 0.35);
     if (inStacks(item.kind)) drawPlanktonCloud(item, x, y, t, born);
-    else drawItemShape(ctx, item.kind, x, y, 9 * born);
+    else drawPile(item.kind, item.n, x, y, 9 * born);
     if (item.sealed) { // Under a skin until its guards are dead
       ctx.beginPath();
       ctx.arc(x, y, 16 + Math.sin(t * 2), 0, Math.PI * 2);

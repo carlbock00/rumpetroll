@@ -28,7 +28,7 @@ const Hold = (() => {
     const e = document.createElement('i');
     e.dataset.is = is;
     if (!kind) return Object.assign(e, { className: 'free' });
-    if (!mark) Object.assign(e.dataset, { item: kind, hint: dragHint() });
+    if (!mark) Object.assign(e.dataset, { item: kind, hint: dragHint(kind, inStacks(kind) ? Infinity : n) }, (n || inStacks(kind)) && { all: '' });
     if (kind === 'plankton') {
       e.className = 'bead';
       e.style.setProperty('--tone', PLANKTON_COLORS[Number(is.at(-1)) % PLANKTON_COLORS.length]);

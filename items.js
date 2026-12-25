@@ -8,7 +8,7 @@ const { bucket } = require('./gate');
 
 const LOOSE_TTL = 60000;       // Loose items dissolve after this long
 const MAX_LOOSE = 1500;        // Oldest go first beyond this
-const MAX_DROP = 30;           // Most items one creature can spill
+const MAX_DROP = 30;           // Most items one creature can spill, or throw at once
 const MAX_STACK = 330;         // Plankton spills as one stack, at most what a vacuole holds
 const DROPS = [5, 200];        // Items a player can put into the sea: a second for long, and at once
 const HIT_RANGE = 220;         // Furthest a creature can hit from (reach plus lag)
@@ -70,17 +70,16 @@ module.exports = function createItems(ctx) {
     io.emit('itemGone', id);
   }
 
-  // Drops { kind: count }, ignoring anything that isn't a real item
-  function dropAll(items, x, y, owner, may = () => true) {
+  // Drops { kind: count }, ignoring anything that isn't a real item. isThrown: by hand. Then those of a
+  // kind stay together. What a creature spills lies all around
+  function dropAll(items, x, y, owner, may = () => true, isThrown = false) {
     let left = MAX_DROP;
     for (const [kind, { stacks }] of Object.entries(Landmarks.ITEMS)) {
       const count = Math.min(stacks ? MAX_STACK : left, Math.max(0, Math.floor(Number(items?.[kind]) || 0)));
-      if (stacks) {
+      if (!stacks) left -= count;
+      if (stacks || isThrown) {
         if (count && may()) drop(kind, x, y, owner, count);
-        continue;
-      }
-      for (let i = 0; i < count && may(); i++) drop(kind, x, y, owner);
-      left -= count;
+      } else for (let i = 0; i < count && may(); i++) drop(kind, x, y, owner);
     }
   }
 
@@ -155,7 +154,7 @@ module.exports = function createItems(ctx) {
     const mayDrop = bucket(...DROPS);
     socket.on('dropItems', (data) => {
       if (!isWithin(ctx.players()[socket.id], data?.x, data?.y, HAND_RANGE * 2)) return;
-      dropAll(data.items, data.x, data.y, data.thrown ? socket.id : null, mayDrop);
+      dropAll(data.items, data.x, data.y, data.thrown ? socket.id : null, mayDrop, !!data.thrown);
     });
   }
 
