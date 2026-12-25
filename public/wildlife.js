@@ -14,6 +14,7 @@ const Wildlife = (() => {
   const THREAD = 700;                    // How long a dart still trails its thread
 
   const AMOEBA = { deep: [16, 48, 46], body: [84, 150, 134], light: [176, 230, 210], skin: [218, 248, 234], core: [226, 160, 70] };
+  const ANGRY = { deep: [84, 18, 22], body: [208, 92, 72], light: [255, 186, 158], skin: [255, 226, 212], core: [255, 196, 92] }; // An amoeba that somebody has struck
   const TINTS = {
     hunter: { deep: [62, 18, 24], body: [212, 98, 58], light: [255, 194, 144], skin: [255, 228, 200], core: [255, 176, 84] },
     amoeba: AMOEBA, amoebaHalf: AMOEBA, amoebaQuarter: AMOEBA,
@@ -236,7 +237,8 @@ const Wildlife = (() => {
 
   // A flowing blob. Its skin reaches ahead in lobes, and in a strike it closes around its prey
   function amoeba(npc, R, t, life, pose) {
-    const tint = AMOEBA, s = life.seed % 100, way = atan2(life.vy, life.vx), go = clamp(hypot(life.vx, life.vy) / 42);
+    life.anger = clamp((life.anger ?? (npc.calm ? 0 : 1)) + (npc.calm ? -0.012 : 0.05)); // It reddens at once, and takes its time to calm down
+    const tint = Object.fromEntries(Object.keys(AMOEBA).map(part => [part, mixRgb(AMOEBA[part], ANGRY[part], life.anger * 0.8)])), s = life.seed % 100, way = atan2(life.vy, life.vx), go = clamp(hypot(life.vx, life.vy) / 42);
     const skin = (scale, late = 0) => ring(56, (a) => {
       const u = t - late;
       let far = 1 + 0.1 * sin(2 * a + u * 0.7 + s) + 0.085 * sin(3 * a - u * 0.9 + s * 1.7) + 0.045 * sin(5 * a + u * 1.3 + s * 0.6);
@@ -245,7 +247,7 @@ const Wildlife = (() => {
       return [cos(a) * R * far * scale, sin(a) * R * far * scale];
     });
     const outer = loop(skin(1)), inner = loop(skin(0.84, 0.25));
-    drawGlow(0, 0, R * 1.7, tint.light.join(', '), 0.12);
+    drawGlow(0, 0, R * 1.7, tint.light.join(', '), 0.12 + 0.1 * life.anger);
     jelly(outer, R, tint, { clear: 0.42 });
     ctx.fillStyle = rgba(mixRgb(tint.deep, tint.body, 0.35), 0.4); // Thicker within, with grains that stream along
     ctx.fill(inner);

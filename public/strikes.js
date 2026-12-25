@@ -33,8 +33,8 @@
     // Animals (wildlife.js). The hunter is off again before anyone hits back, unless it misses
     hunter: { coil: 430, dart: 100, back: 150, rest: [0, 0], wide: 10, open: 780, dodge: 0.3, lead: 0.4, leap: 118 },
     amoeba: { coil: 720, dart: 210, back: 380, rest: [700, 1300], wide: 22, open: 950, dodge: 0, lead: 0.5 },
-    amoebaHalf: { coil: 580, dart: 180, back: 320, rest: [500, 1000], wide: 18, open: 850, dodge: 0, lead: 0.5 },
-    amoebaQuarter: { coil: 440, dart: 150, back: 260, rest: [400, 800], wide: 13, open: 750, dodge: 0.08, lead: 0.6, leap: 14 },
+    amoebaHalf: { coil: 580, dart: 180, back: 320, rest: [350, 750], wide: 18, open: 850, dodge: 0, lead: 0.5 },
+    amoebaQuarter: { coil: 440, dart: 150, back: 260, rest: [300, 620], wide: 13, open: 750, dodge: 0.08, lead: 0.6, leap: 14 },
     boss: { coil: 680, dart: 170, back: 380, rest: [420, 900], wide: 26, open: 1100, dodge: 0, lead: 0.5, sweep: true }
   };
   function styleOf(creature, isWild) {

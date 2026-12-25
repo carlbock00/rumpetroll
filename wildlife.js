@@ -1,6 +1,7 @@
 // Wild animals with ways of their own. Some are dangerous: one hunts cells, bites and is gone
-// again, one shoots from a distance, one lies in wait on the rocks, one bursts, one splits when
-// it is beaten. Others harm nobody. Here is which of them live where, and what they do each step.
+// again, one shoots from a distance, one lies in wait on the rocks, one bursts, one is peaceful
+// until it is struck, and splits when it is beaten. Others harm nobody. Here is which of them
+// live where, and what they do each step.
 // Their bodies are in expansion.js (VARIANTS), their strikes in public/strikes.js, their looks
 // in public/wildlife.js. What they do to a player's creature is decided in its owner's browser.
 const Biomes = require('./public/biomes');
@@ -39,7 +40,8 @@ const EMPTY = { calm: 60000, foes: 75000, hunters: 90000 }; // Once a group is d
 // hits back. Only if it misses it reels, and gets hurt. Its bites come so far apart that a
 // plain cell slowly loses, while one that heals better makes up for them in between
 const HUNT = { sees: 560, loses: 950, ring: 245, roam: 42, stalk: 130, charge: 250, dart: 106, off: 350, away: 240, flight: 1000, every: [4900, 5500], patience: 3500, heals: 0.1 };
-const CRAWL = { amoeba: { sees: 300, loses: 460, speed: 52 }, amoebaHalf: { sees: 340, loses: 500, speed: 66 }, amoebaQuarter: { sees: 380, loses: 520, speed: 88 } };
+const CRAWL = { amoeba: { sees: 460, loses: 460, speed: 52 }, amoebaHalf: { sees: 500, loses: 500, speed: 66 }, amoebaQuarter: { sees: 520, loses: 520, speed: 88 } };
+const TEMPER = 12000; // So long after the last blow an amoeba is still angry
 const SPLITS = { amoeba: 'amoebaHalf', amoebaHalf: 'amoebaQuarter' };
 const SHOOT = { sees: 470, loses: 700, near: 230, far: 340, speed: 52, draw: 620, every: [2700, 3500], lead: [0.2, 1] };
 const DART = { speed: 200, reach: 560 };
@@ -284,22 +286,39 @@ module.exports = function createWildlife(ctx) {
   }
 
   // ---------- The amoeba ----------
+  // It leaves everybody alone until it is struck. Then it goes for whoever did that, and so do the
+  // pieces it falls into
+  function isAngry(npc, m, now) {
+    const g = m.group;
+    if (!g.foes || (g.foes.size && now > g.angryUntil)) g.foes = new Set();
+    if (npc.lastHit > (m.hitAt || 0)) {
+      m.hitAt = npc.lastHit;
+      g.angryUntil = now + TEMPER;
+      if (npc.provokedBy) g.foes.add(npc.provokedBy);
+    }
+    npc.provoked = now < (g.angryUntil || 0);
+    npc.calm = !npc.provoked;
+    return npc.provoked;
+  }
   function amoeba(npc, m, now) {
-    const way = CRAWL[npc.variant], prey = preyOf(npc, m, now, way), flow = 0.7 + 0.3 * sin(now / 520 + m.seed); // It moves in surges
+    const way = CRAWL[npc.variant], flow = 0.7 + 0.3 * sin(now / 520 + m.seed); // It moves in surges
+    const isFoe = (c, playerId, player) => m.group.foes.has(playerId) && isFairGame(c, playerId, player);
+    const prey = isAngry(npc, m, now) && preyOf(npc, m, now, way, isFoe);
     if (!prey) return roam(npc, m, now, way.speed * 0.4 * flow);
     const { c, playerId, dist } = prey, reach = npc.radius + (c.radius || 9) + 34;
     if (combat.isBusy(npc)) return coast(npc, 0.9);
     if (dist > reach * 0.72) swimTo(npc, c, way.speed * flow, 0.06, now);
     else coast(npc, 0.9);
-    if (dist < reach && Terrain.sees(npc, c)) combat.strike(npc, c, { of: playerId, damage: ctx.damageOf(npc) * (c.type === 'cell' ? ctx.cellResistance : 1), reach });
+    if (dist < reach && Terrain.sees(npc, c) && combat.strike(npc, c, { of: playerId, damage: ctx.damageOf(npc) * (c.type === 'cell' ? ctx.cellResistance : 1), reach })) m.group.angryUntil = now + TEMPER;
   }
   // Beaten, it falls apart into two smaller ones, across the way the blow came
-  function split(npc, group) {
+  function split(npc, m) {
+    isAngry(npc, m, Date.now()); // A single blow may have been enough
     const across = random() * PI;
     for (const side of [-1, 1]) {
       const a = across + (side < 0 ? PI : 0), half = ctx.spawnVariant(SPLITS[npc.variant], npc.x + cos(a) * npc.radius * 0.45, npc.y + sin(a) * npc.radius * 0.45);
       Object.assign(half, { vx: cos(a) * 3.2, vy: sin(a) * 3.2 });
-      join(group, half);
+      join(m.group, half);
     }
   }
 
@@ -522,7 +541,7 @@ module.exports = function createWildlife(ctx) {
 
   function died(npc) {
     const m = minds.get(npc.id);
-    if (m && SPLITS[npc.variant]) split(npc, m.group);
+    if (m && SPLITS[npc.variant]) split(npc, m);
     leave(npc);
   }
 

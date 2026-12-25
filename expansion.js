@@ -19,9 +19,10 @@ const VARIANTS = {
   dickinsonia: { type: 'cell', color: '#b98a6a', radius: 34, health: 680, damage: 36, xp: 40, plankton: 5, life: Infinity },
   // Animals with ways of their own (wildlife.js). calm: harms nobody
   hunter: { type: 'tadpole', color: '#e8895a', radius: 14, health: 70, damage: 12.5, xp: 14, plankton: 2, life: Infinity },
-  amoeba: { type: 'cell', color: '#7fb0a2', radius: 50, health: 190, damage: 26, xp: 8, plankton: 0, life: Infinity },
-  amoebaHalf: { type: 'cell', color: '#7fb0a2', radius: 34, health: 85, damage: 17, xp: 5, plankton: 1, life: Infinity },
-  amoebaQuarter: { type: 'cell', color: '#7fb0a2', radius: 22, health: 36, damage: 10, xp: 3, plankton: 2, life: Infinity },
+  // A cell that hasn't been upgraded beats the first one, but loses to what that falls into. A Stinger mostly wins
+  amoeba: { type: 'cell', color: '#7fb0a2', radius: 50, health: 210, damage: 29, xp: 8, plankton: 0, life: Infinity, calm: true },
+  amoebaHalf: { type: 'cell', color: '#7fb0a2', radius: 34, health: 100, damage: 26, xp: 5, plankton: 1, life: Infinity },
+  amoebaQuarter: { type: 'cell', color: '#7fb0a2', radius: 22, health: 58, damage: 18, xp: 3, plankton: 2, life: Infinity },
   harpooner: { type: 'cell', color: '#c86a9a', radius: 18, health: 58, damage: 14, xp: 14, plankton: 2, life: Infinity },
   snare: { type: 'cell', color: '#d8a05a', radius: 22, health: 130, damage: 6, xp: 18, plankton: 4, life: Infinity },
   burster: { type: 'tadpole', color: '#e0b040', radius: 15, health: 26, damage: 30, xp: 8, plankton: 1, life: Infinity },

@@ -18,7 +18,7 @@ const GAINS = 0.1;                   // Speed a wild creature can gain in a step
 
 const NPC = 0, PLAYER = 1, CREATURE = 2;
 // Of the moment: checked every tick. The other fields change rarely and are checked now and then
-const LIVELY = ['health', 'provoked', 'isTired', 'isSprinting', 'venomed', 'angle', 'act', 'grip', 'held', 'isTense', 'fuse'];
+const LIVELY = ['health', 'provoked', 'calm', 'isTired', 'isSprinting', 'venomed', 'angle', 'act', 'grip', 'held', 'isTense', 'fuse'];
 // Nobody else's business
 const INTERNAL = new Set(['x', 'y', 'vx', 'vy', 'moveTarget', 'targetChangeTime', 'attackTarget', 'provokedBy', 'lastAttack', 'lastHit', 'lastMoveTime', 'chaseEnergy', 'maxChaseEnergy', 'tiredStartTime', 'expiresAt', 'asleepSince', 'originalCreatureId', 'spikedAt', 'group', 'jobWork', 'jobBusy', 'canHibernate', 'cellCapacityLevel', 'capacityLevel', 'line', 'home', 'hurtBy']);
 

@@ -98,6 +98,22 @@ describe('wild animals', { concurrency: true }, () => {
     await leave();
   });
 
+  test('an amoeba leaves everybody alone until it is struck, then it and its pieces go for whoever did that', async () => {
+    const { window, me, all, call, strikes, leave } = await meet('amoeba', { ...CELL, strengthLevel: 3 }), prey = await call();
+    const other = await meet('amoeba', CELL, { x: me.x + 40, y: me.y }), beside = () => { Object.assign(me, { x: prey.x + 85, y: prey.y }); Object.assign(other.me, { x: prey.x - 85, y: prey.y }); };
+    for (let i = 0; i < 25; i++) { beside(); await sleep(100); }
+    assert.equal(strikes().length + other.strikes().length, 0);
+    assert.equal(prey.calm, true);
+    const strike = (npc, damage) => { Object.assign(me, { x: npc.x + npc.radius + 20, y: npc.y }); window.put(me.x, me.y, me.body); window.say('attackNPC', { npcId: npc.id, damage, attackerId: me.id }); };
+    for (let i = 0; i < 40 && !strikes().length; i++) { if (prey.calm) strike(prey, 5); await sleep(200); }
+    assert.ok(strikes().length > 0 && !prey.calm);
+    const pieces = () => all().filter(c => c.variant === 'amoebaHalf');
+    for (let i = 0; i < 40 && pieces().length < 2; i++) { strike(prey, 60); await sleep(200); }
+    assert.deepEqual(pieces().map(c => !!c.calm), [false, false]);
+    assert.equal(other.strikes().length, 0);
+    await Promise.all([leave(), other.leave()]);
+  });
+
   test('an amoeba falls apart into two, and those once more', async () => {
     const { window, me, all, call, leave } = await meet('amoeba', { ...CELL, strengthLevel: 3 }), born = new Map();
     let prey = await call();
