@@ -98,6 +98,19 @@ describe('wild animals', { concurrency: true }, () => {
     await leave();
   });
 
+  test('angry wild tadpoles bite cells as well, and a colony of nothing but cells hears whom', async () => {
+    const window = await server.browser().play(), { x, y } = somewhere('open', isOpenWater), cells = ['one', 'two']; // Neither is named like its player
+    const stay = () => {
+      window.say('report', { ids: cells, c: cells.map((id, i) => ({ id, x: x + i * 49, y, ...CELL })) });
+      window.say('move', { x, y, vx: 0, vy: 0 });
+    };
+    stay();
+    await sleep(300);
+    window.say('spawnEvent', 'swarm');
+    await until(() => { stay(); return window.heard.some(h => h.event === 'strike' && h.message.id.startsWith('npc_swarm') && cells.includes(h.message.to)); }, 'a bite', 15000);
+    await window.close();
+  });
+
   test('an amoeba leaves everybody alone until it is struck, then it and its pieces go for whoever did that', async () => {
     const { window, me, all, call, strikes, leave } = await meet('amoeba', { ...CELL, strengthLevel: 3 }), prey = await call();
     const other = await meet('amoeba', CELL, { x: me.x + 40, y: me.y }), beside = () => { Object.assign(me, { x: prey.x + 85, y: prey.y }); Object.assign(other.me, { x: prey.x - 85, y: prey.y }); };

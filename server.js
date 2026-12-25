@@ -433,8 +433,8 @@ function updateNPC(npc) {
   }
   if (expansion.updateVariant(npc, now)) return;
   const attackRange = expansion.reach(npc);
-  // Wild cells leave other cells alone until one attacks them. The boss hunts cells too
-  const huntsCells = npc.variant === 'boss' || ((npc.type === 'cell' || npc.isIdlePlayer) && npc.provoked);
+  // Wild creatures leave cells alone until one attacks them. Swarms always are angry, and the boss hunts cells too
+  const huntsCells = npc.variant === 'boss' || npc.provoked;
 
   // Idle players: they stay around their spot, but chase and fight back when provoked (attacked)
   const isIdlePlayer = npc.isIdlePlayer;
@@ -556,7 +556,7 @@ function updateNPC(npc) {
     const canAttackTarget = !(npc.type === 'cell' && !hasVulnerableCreature);
 
     if (canAttackWhileTired && canAttackTarget && inSight && dist < attackRange + combat.headStart(npc)) {
-      const prey = closestVulnerableCreature || player, usual = expansion.npcDamage(npc, npc.type === 'cell' ? NPC_CELL_DAMAGE : NPC_TADPOLE_DAMAGE);
+      const prey = closestVulnerableCreature || player.creatures?.[0] || player, usual = expansion.npcDamage(npc, npc.type === 'cell' ? NPC_CELL_DAMAGE : NPC_TADPOLE_DAMAGE);
       const damage = isIdlePlayer ? colonies.night.damageOf(npc, usual) : usual;
       combat.strike(npc, prey, { of: player.id, damage: damage * (prey.type === 'cell' ? CELL_DAMAGE_RESISTANCE : 1), reach: attackRange });
     }
