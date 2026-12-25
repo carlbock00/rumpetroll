@@ -10,7 +10,7 @@ after(() => server.stop());
 async function arrive() {
   const window = await server.browser().play(), { x, y } = window.me.creatures[0];
   await sleep(150);
-  const fallen = () => window.heard.filter(h => h.event === 'itemSpawned').map(h => h.message);
+  const fallen = () => window.heard.filter(h => h.event === 'itemSpawned').map(h => h.message).filter(i => Math.hypot(i.x - x, i.y - y) < 250); // Not what forms in some soup meanwhile
   const drop = async (items, thrown) => { window.heard = []; window.say('dropItems', { x, y, items, thrown }); await sleep(250); return fallen(); };
   return { window, drop };
 }
