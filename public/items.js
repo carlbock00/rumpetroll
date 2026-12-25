@@ -562,13 +562,17 @@ function rebuildCreatureList() {
     const up = !!r.group && rows[i - 1]?.group === r.group, down = !!r.group && rows[i + 1]?.group === r.group;
     r.chain = up && down ? 'mid' : up ? 'end' : down ? 'start' : '';
   });
-  const key = JSON.stringify(rows.map(r => ({ ...r, tad: [r.tad.id, r.tad.type, r.tad.job, r.tad.atp], items: { ...r.items, plankton: r.items.plankton > 0 } })));
+  const opens = !Phone.isSmall && rows.length > 1; // The selected one's row, to show all that is in it. On a phone the card does
+  const key = JSON.stringify([opens, rows.map(r => ({ ...r, tad: [r.tad.id, r.tad.type, r.tad.job, r.tad.atp], items: { ...r.items, plankton: r.items.plankton > 0 } }))]);
   if (list.dataset.key === key) return;
   list.dataset.key = key;
   if (list.querySelector('.inv-slot:hover')) showItemTip(null); // Its slot is about to be replaced
-  const scrolled = list.scrollTop;
+  const scrolled = [list.scrollLeft, list.scrollTop];
   liveNumbers = [];
-  const parts = rows.map(creatureRow);
+  const parts = rows.map(creatureRow), mainRow = parts[rows.findIndex(r => r.isMain)];
+  Hold.moveTo(opens ? mainRow : null);
+  Hold.show(shownCreature());
+  list.classList.toggle('opens', opens);
   if (rows.length > 1) {
     const header = document.createElement('div');
     header.className = 'creature-list-header';
@@ -577,7 +581,14 @@ function rebuildCreatureList() {
     parts.unshift(header);
   }
   list.replaceChildren(...parts);
-  list.scrollTop = scrolled;
+  [list.scrollLeft, list.scrollTop] = scrolled;
+  if (mainRow && list.dataset.main !== main.id) bringIntoView(mainRow, list); // It may have been chosen in the sea
+  list.dataset.main = main?.id || '';
+}
+function bringIntoView(row, list) {
+  const r = row.getBoundingClientRect(), l = list.getBoundingClientRect(), GAP = 8;
+  list.scrollTop += Math.min(0, r.top - l.top - GAP) || Math.max(0, r.bottom - l.bottom + GAP);
+  list.scrollLeft += Math.min(0, r.left - l.left - GAP) || Math.max(0, r.right - l.right + GAP);
 }
 
 // Clicks on the row itself (select, group) are handled in game.js
@@ -590,7 +601,7 @@ function creatureRow({ tad, number, isMain, selected, pick, chain, items, giving
   const atp = Structures.ATP_HELD[tad.job] ? `ATP ${tad.atp || 0}<small>/${Structures.ATP_HELD[tad.job]}</small>` : '';
   row.innerHTML = `<div class="creature-line"><span>${kindOf(tad).icon} ${titleOf(tad)}</span><span class="creature-notes">${atp && `<span>${atp}</span>`}</span></div>`;
   // How full it is. If there is only plankton in it, that says it all, and there is no second line.
-  // Nor is there one for the creature whose inside the card above shows (hold.js)
+  // Nor is there one for the selected creature: all that is in it can be seen (hold.js)
   const fill = isMain || isMixed || !(items.plankton || coming.length) ? Object.assign(document.createElement('div'), { className: 'fill', innerHTML: '<b></b>' }) : itemSlot(tad, 'plankton', '');
   const read = () => `${storedIn(tad)}/${storageOf(tad)}`;
   fill.querySelector('b').textContent = read();

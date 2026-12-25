@@ -1,11 +1,12 @@
 // What the selected creature holds, as if one could look into it: every item in a place of its
 // own, then the plankton as little beads, and a dot for each place that is still free. From here
-// things can be dragged to others or into the water, as from the list (items.js). Loaded before
+// things can be dragged to others or into the water, as from the list (items.js). It is in the
+// card above the buttons, or in the creature's own row where there is a list. Loaded before
 // game.js, sharing its scope.
 const Hold = (() => {
   const FEW = 36; // Up to so many places an item is shown as often as it is there. In larger creatures once, with a number
   const sizeOf = (room) => (room <= 14 ? 23 : room <= 24 ? 18.4 : room <= FEW ? 15.4 : room <= 80 ? 10.3 : 8.5); // Of one place, in pixels
-  let inside = null, number = null, box = null;
+  let inside = null, number = null, box = null, card = null;
   let shownKey = '', shownFor = null;
 
   // What is where: { is, kind, n }. `is` says whether a place looks as it did before
@@ -72,10 +73,17 @@ const Hold = (() => {
 
   function build(into) {
     box = into;
+    card = box.parentElement;
     box.innerHTML = `<div class="hold-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2c5 0 8.8 3.6 8.8 8.7 0 5.3-3.8 8.9-8.8 8.9s-8.8-3.6-8.8-8.9c0-5.1 3.8-8.7 8.8-8.7Z"/><circle cx="9.200" cy="10" r="2.500"/><circle cx="14.700" cy="9.400" r="1.700"/><circle cx="12.800" cy="14.700" r="2.900"/></svg><span>Storage</span><b><span></span><small></small></b></div><div class="inside"></div>`;
     inside = box.lastChild;
     number = box.querySelector('b');
     handleSlots(inside, shownCreature);
+    inside.addEventListener('animationend', (e) => e.target.classList.remove('new')); // Or it would pop up again wherever this goes
   }
-  return { build, show };
+  // Into the selected creature's row (items.js), or back into the card
+  function moveTo(row) {
+    (row || card).append(box);
+    shownKey = ''; // What is running in it starts over there
+  }
+  return { build, show, moveTo };
 })();

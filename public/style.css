@@ -372,7 +372,7 @@ body {
 .creature-item.pick-target, .creature-item.over { background: rgba(100, 255, 100, 0.25); border-color: rgba(100, 255, 100, 0.7); }
 /* While an item is dragged: who can have it, and why the others can't */
 .creature-item.taker:not(.over) { background: rgba(100, 255, 100, 0.09); border-color: rgba(100, 255, 100, 0.4); }
-.creature-item.no-taker :is(.creature-line > span, .inv-slots) { opacity: 0.4; }
+.creature-item.no-taker :is(.creature-line > span, .inv-slots, .hold) { opacity: 0.4; }
 .creature-item.no-taker .creature-notes { display: none; }
 .creature-item.no-taker .creature-line::after { content: attr(data-why); font-size: 11px; line-height: 17px; color: #ffab9a; }
 .creature-line { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; white-space: nowrap; }
@@ -540,6 +540,10 @@ body {
   background: radial-gradient(120% 130% at 50% 0, rgba(var(--tone), 0.1), rgba(3, 14, 26, 0.55) 70%); border-radius: 15px;
   box-shadow: inset 0 0 0 1.5px rgba(var(--tone), 0.26), inset 0 0 0 3.5px rgba(4, 18, 30, 0.5), inset 0 0 0 4.5px rgba(var(--tone), 0.1), inset 0 6px 16px rgba(0, 0, 0, 0.3);
 }
+/* In the selected creature's row, which says how full it is. If none is selected, all show their items there */
+.creature-item > .hold { margin-top: 6px; }
+.creature-item .hold-head, .creature-card:has(+ .creature-list.opens) .hold { display: none; }
+.creature-item .inside { margin: 0; }
 .inside > i { position: relative; display: grid; place-items: center; width: var(--place); height: var(--place); font-style: normal; }
 .inside .free::before { content: ''; width: 26%; height: 26%; min-width: 2.5px; min-height: 2.5px; border-radius: 50%; background: rgba(150, 215, 240, 0.2); }
 .inside .bead::before { content: ''; width: 58%; height: 58%; border-radius: 50%; background: radial-gradient(circle at 35% 28%, #fff, rgba(255, 255, 255, 0.25) 34%, transparent 62%), rgb(var(--tone)); box-shadow: inset -1px -1.5px 2px rgba(0, 30, 50, 0.35), 0 0 6px rgba(var(--tone), 0.5); }
