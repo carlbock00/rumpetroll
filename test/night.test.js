@@ -169,12 +169,33 @@ describe('beginners', () => {
     await raider.close();
   });
 
+  test('whoever dies and starts again has the whole hour before them', async () => {
+    const { browser } = await colony(server, [{ type: 'tadpole', x: 0, food: 3 }], nextLane()), HOUR = 3600000;
+    await sleep(1500);
+    let window = await browser.play();
+    const die = () => { for (const { id } of window.me.creatures) window.say('creatureDied', { creatureId: id }); window.say('playerDied'); };
+    assert.ok(window.me.safeFor < HOUR - 1400, `it has run on: ${window.me.safeFor}`);
+    die();
+    await sleep(200);
+    window.heard = [];
+    window.say('startAgain');
+    window.me = await window.next('init');
+    assert.ok(window.me.isNew && window.me.safeFor > HOUR - 200, `starting again: ${window.me.safeFor}`);
+    await sleep(1200);
+    die();
+    await sleep(200);
+    await window.close();
+    window = await browser.play(); // The page was loaded again instead
+    assert.ok(window.me.isNew && window.me.safeFor > HOUR - 200, `with a new page: ${window.me.safeFor}`);
+    await window.close();
+  });
+
   test('the time runs on while the server is off and the owner away', async () => {
     const y = nextLane(), { browser } = await colony(server, [{ type: 'tadpole', x: 0, food: 3 }], y);
     await server.restart();
     await sleep(1500);
     const window = await browser.play();
-    assert.ok(window.me.safeFor > 0 && window.me.safeFor < 7198500, `${window.me.safeFor}`);
+    assert.ok(window.me.safeFor > 0 && window.me.safeFor < 3598500, `${window.me.safeFor}`);
     await window.close();
   });
 });

@@ -13,7 +13,14 @@ const Safety = (() => {
 
   let safeUntil = 0; // No other player can attack the colony before
   let hasWarned = false;
-  const setSafeFor = (ms) => { safeUntil = Date.now() + (ms || 0); };
+  // isAnew: the last colony has died. The next one has its own hour, and is told so
+  function setSafeFor(ms, isAnew) {
+    safeUntil = Date.now() + (ms || 0);
+    if (!isAnew || !ms) return;
+    showClock();
+    announce(`Your new colony is safe from other players for ${Shield.BEGINNER_HOURS === 1 ? 'an hour' : `${Shield.BEGINNER_HOURS} hours`}`, 'base');
+    clockBox.animate({ scale: [1, 1.16, 1], filter: ['brightness(1)', 'brightness(1.8)', 'brightness(1)'] }, { duration: 1300, easing: 'ease-out' });
+  }
 
   const shieldHours = () => (myTadpoles.some(t => t.hasProtector) ? Shield.hoursFor(Shield.holds(myTadpoles)) : 0);
   const inWords = (hours) => (hours >= LONGEST ? `${LONGEST}+ h` : hours >= 1 ? `${Math.floor(hours)} h` : `${Math.max(1, Math.round(hours * 60))} min`);
