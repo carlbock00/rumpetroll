@@ -68,6 +68,8 @@
     '0,0': 'open', '1,0': 'shallows', '-1,0': 'rift', '0,1': 'ice', '0,-1': 'abyss',
     '1,1': 'gardens', '1,-1': 'lostcity', '-1,1': 'iron', '-1,-1': 'anemones'
   };
+  // Besides, so much of all others is anemone forest too. (Apart from the list, or everything on the map would move)
+  const FORESTS = 0.055;
   const SHARES = [['open', 0.12], ['shallows', 0.11], ['rift', 0.11], ['ice', 0.11], ['abyss', 0.11], ['lostcity', 0.11], ['gardens', 0.11], ['iron', 0.11], ['anemones', 0.11]];
 
   function hash(a, b, salt) {
@@ -97,7 +99,7 @@
       const shift = FIRST[key] === 'open' ? 0 : FIRST[key] ? 0.15 : 0.32;
       site = {
         x: (cx + (hash(cx, cy, 1) * 2 - 1) * shift) * SITE, y: (cy + (hash(cx, cy, 2) * 2 - 1) * shift) * SITE,
-        biome: FIRST[key] || pick(SHARES, hash(cx, cy, 3))
+        biome: FIRST[key] || (hash(cx, cy, 9) < FORESTS ? 'anemones' : pick(SHARES, hash(cx, cy, 3)))
       };
       sites.set(squareKey(cx, cy), site);
     }

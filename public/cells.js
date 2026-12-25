@@ -1035,6 +1035,10 @@ const Cells = (() => {
       const { sway, swell } = breathOf(mates[0]), R = BODY_CELL * swell, mine = mates[0].isPicture || myTadpoles.includes(mates[0]), first = mates.find(c => !c.job) || mates[0];
       const tint = tintOf({ ...first, job: null }, mine, !mine && !!npcs[first.id]), chosen = mine && mates.some(c => selectedTadpoles.has(c.id));
       for (const c of mates) drawGlow(c.renderX + (c.renderX - camera.x) * 0.012 + 4, c.renderY + (c.renderY - camera.y) * 0.012 + 7, BODY_CELL * 1.75, '3, 12, 22', 0.6);
+      if (!mates[0].isPicture) for (const c of mates) { // Among tentacles the shade is wider, as in drawShade
+        const among = Anemones.thicknessAt(c.renderX, c.renderY);
+        if (among > 0.05) drawGlow(c.renderX, c.renderY, BODY_CELL * 1.6 + 40, '5, 6, 24', among * 0.6);
+      }
       const path = new Path2D();
       let near = Infinity, far = -Infinity, cx = 0, cy = 0;
       for (const c of mates) {

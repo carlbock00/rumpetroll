@@ -79,9 +79,9 @@ const Scenery = (() => {
       was.vx += ((far ? 0 : (x - was.x) / (passed || 1)) - was.vx) * k;
       was.vy += ((far ? 0 : (y - was.y) / (passed || 1)) - was.vy) * k;
       was.x = x; was.y = y;
-      swimmers.push({ x, y, r: c.radius || 10, vx: was.vx, vy: was.vy, speed: hypot(was.vx, was.vy), isMine });
+      swimmers.push({ x, y, r: c.radius || 10, vx: was.vx, vy: was.vy, speed: hypot(was.vx, was.vy), isMine, body: c.body?.id });
     };
-    for (const tad of myTadpoles) if (!isCarried(tad)) add(tad, true);
+    for (const tad of myTadpoles) add(tad, true); // Each cell of a joined one
     for (const npc of Object.values(npcs)) add(npc, false);
     for (const p of Object.values(players)) for (const c of Object.values(p._creatureRenderCache || {})) add(c, false);
   }
