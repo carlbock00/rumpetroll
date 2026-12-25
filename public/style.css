@@ -547,7 +547,7 @@ body {
 }
 .atp.low .vital > svg { animation: heartbeat 0.9s ease-in-out infinite; }
 .atp-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 3px 6px; min-height: 26px; margin-top: 3px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.atp-more > span { flex: 1; margin-left: 31px; }
+.atp-more > span { flex: 1; margin-left: 9px; }
 @media (max-width: 800px) { .atp-more { gap: 3px; font-size: 11px; } .atp-more > span { margin-left: 2px; } .atp-more button { padding: 4px 8px; font-size: 11.5px; } }
 .atp-more > span:empty { display: none; }
 #guardBtn.on { color: rgb(128, 236, 222); background: rgba(128, 236, 222, 0.16); }

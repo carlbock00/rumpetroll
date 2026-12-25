@@ -52,7 +52,7 @@ const Badges = (() => {
     const { outside } = Home.state(), n = outside.length;
     if (of === 'fighters') return [`You have ${m.fighters}`];
     if (of === 'fuel') return [m.protectors ? `It has ${m.fuel}. Select it and click “Make ATP”: ${Base.BY_HAND} plankton for each` : `${Base.BY_HAND} plankton make one, by hand`];
-    if (of === 'home') return !m.protectors ? ['There a blow does only a tenth of the damage'] : n ? [`${n === 1 ? 'One is' : `${n} are`} outside`, 'Call them home', () => Home.callAll()] : ['It opens where the Protector stands still, once it has ATP'];
+    if (of === 'home') return !m.protectors ? ['There a blow does only a tenth of the damage'] : n ? [`${n === 1 ? 'One is' : `${n} are`} outside`, `Call ${n === 1 ? 'it' : 'them'} home`, () => Home.callAll()] : ['It opens where the Protector stands still, once it has ATP'];
     if (of === 'farmers') return needs('hibernate') || (myTadpoles.some(t => t.type === 'bacteria') ? ['Select your bacterium and click “Farm”'] : ['A cell gives birth to one: Hibernate, with a ribozyme. That is in the middle of a soup pool']);
     if (of === 'powerhouses') return needs('powerhouse') || ['Choose it for a cell under Upgrades. It makes 1 ATP of 2 plankton'];
     if (of === 'supplied') return needs('nanotubes') || ['Select one, click “Nanotube”, then the other. From the bacterium to the Powerhouse, and on to the Protector'];
