@@ -35,7 +35,7 @@ async function startServer({ env = {}, prepare } = {}) {
   const url = `http://localhost:${port}`;
   return {
     url, dataDir, log: () => log, browser: () => new Browser(url),
-    restart: async (settings) => { await halt(); Object.assign(env, settings); await start(); },
+    restart: async (settings, meanwhile) => { await halt(); Object.assign(env, settings); meanwhile?.(dataDir); await start(); },
     stop: async () => { await halt(); fs.rmSync(dataDir, { recursive: true, force: true }); }
   };
 }

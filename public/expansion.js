@@ -208,7 +208,7 @@ function kindOf(tad) {
   const job = Structures.jobOf(tad), track = fighterTrack(tad);
   if (job) return job;
   if (track) return { icon: CREATURE_ABILITIES.cell.find(a => a.track === track).icon, name: track };
-  return { tadpole: { icon: '○', name: 'Tadpole' }, cell: { icon: '⬡', name: 'Cell' }, bacteria: { icon: '◎', name: 'Bacteria' } }[tad.type];
+  return { tadpole: { icon: '○', name: 'Tadpole' }, cell: { icon: '<svg class="cell-icon" viewBox="0 0 14 14"><path d="M4.6 1h4.8L13 4.6v4.8L9.4 13H4.6L1 9.4V4.6z"/></svg>', name: 'Cell' }, bacteria: { icon: '◎', name: 'Bacteria' } }[tad.type];
 }
 const titleOf = (tad) => kindOf(tad).name + (myTadpoles.length > 1 ? ` #${myTadpoles.indexOf(tad) + 1}` : '');
 

@@ -52,7 +52,7 @@ test('news about a creature leaves the rest as it was', () => {
 });
 
 test('saving and waking up again changes nothing', () => {
-  const c = clean({ food: 12, items: { lime: 1 }, perks: ['jet'], job: 'wall', body: { id: 'b', q: 1, r: -1, turn: 0 }, cellHealthLevel: 1, hasProtector: true });
+  const c = clean({ food: 12, items: { lime: 1 }, perks: ['jet'], job: 'wall', body: { id: 'b', col: 1, row: -1, turn: 3 }, cellHealthLevel: 1, hasProtector: true });
   const [again] = Creature.cleanAll([JSON.parse(JSON.stringify(Creature.forSaving(c)))]);
   for (const key of Object.keys(c)) if (key !== 'angle') assert.deepEqual(again[key] ?? null, c[key] ?? null, key);
 });

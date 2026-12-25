@@ -35,11 +35,11 @@ function items(v) {
 }
 const words = (most) => (v) => (Array.isArray(v) ? [...new Set(v.filter(w => word(w)))].slice(0, most) : undefined);
 const perks = (v) => words(40)(v)?.filter(p => /^[a-zA-Z]{1,24}$/.test(p));
-// Its place in a body: { id, q, r, turn }
+// Its place in a body, see structures.js. Saved ones can still be of the old kind
 function body(v) {
   if (!v || typeof v !== 'object' || !name(v.id)) return null;
   const n = (x) => (Number.isFinite(x) ? Math.round(clamp(x, -100, 100)) : 0);
-  return { id: v.id, q: n(v.q), r: n(v.r), turn: Math.abs(n(v.turn)) % 6 };
+  return Number.isFinite(v.q) ? { id: v.id, q: n(v.q), r: n(v.r), turn: Math.abs(n(v.turn)) % 6 } : { id: v.id, col: n(v.col), row: n(v.row), turn: Math.abs(n(v.turn)) % 4 };
 }
 // What it is just doing, for others to see: [kind, how far (0 to 1), how long (ms), ...details].
 // Other browsers draw by these numbers, so nothing else gets through
@@ -96,6 +96,7 @@ function clean(report, before, isSaved) {
     const value = FIELDS[key](report[key]);
     if (value !== undefined) out[key] = value;
   }
+  if (!isSaved && out.body && !Number.isFinite(out.body.col)) out.body = before?.body || null; // From a page that hasn't noticed yet that they changed
   if (!Number.isFinite(out.x) || !Number.isFinite(out.y)) return null;
   if (!out.type) out.type = 'tadpole';
   out.radius ||= TYPES[out.type].radius;
@@ -110,7 +111,7 @@ function clean(report, before, isSaved) {
 function cleanAll(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
-  return list.slice(0, MOST_CREATURES).map((c, i) => {
+  return Structures.toSquares(list.slice(0, MOST_CREATURES).map((c, i) => {
     if (!c || typeof c !== 'object') return null;
     const id = name(c.id) && !seen.has(c.id) ? c.id : `s${Date.now().toString(36)}${i}`;
     seen.add(id);
@@ -118,7 +119,7 @@ function cleanAll(list) {
     if (out && c.nucleotides > 0) out.items = { ...out.items, nucleotide: 1 }; // Once a field of its own
     if (out && !(out.health > 0)) out.health = out.maxHealth;
     return out;
-  }).filter(Boolean);
+  }).filter(Boolean));
 }
 
 // What it was in the middle of when its player left (see `act`): a tadpole turning into a cell

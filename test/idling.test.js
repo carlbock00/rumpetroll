@@ -27,7 +27,7 @@ test('each goes its own way and never far', () => {
 });
 
 test('joined cells want the same, and what holds still stays put', () => {
-  const body = ['a', 'b', 'c'].map((id, q) => ({ id, type: 'cell', x: q * 50, y: 0, body: { id: 'B', q, r: 0, turn: 0 } }));
+  const body = ['a', 'b', 'c'].map((id, col) => ({ id, type: 'cell', x: col * 49, y: 0, body: { id: 'B', col, row: 0, turn: 0 } }));
   const off = body.map(c => { const home = settle(c, body), goal = Idling.goalOf(home, 123456); return [goal.x - c.x, goal.y - c.y].map(n => n.toFixed(6)).join(); });
   assert.equal(new Set(off).size, 1);
   assert.equal(settle({ id: 'w', type: 'cell', job: 'wall' }).room, 0);

@@ -139,13 +139,12 @@ function drawTaperedTail(points, from, width, color, alpha = 1, isSelected = fal
   ctx.fill();
 }
 
-// Six sides with soft corners
-// A cell's outline, with a flat side to the front (where a stinger grows) and one to the back
-function hexagonPath(radius, corner = radius * 0.28) {
-  const at = (i) => [Math.cos(Math.PI / 3 * (i + 0.5)) * radius, Math.sin(Math.PI / 3 * (i + 0.5)) * radius];
+// A cell's outline with soft corners: a long side to the front (where a stinger grows) and one to the back
+function octagonPath(radius, corner = radius * 0.2) {
+  const at = octagon(radius);
   ctx.beginPath();
-  ctx.moveTo((at(0)[0] + at(5)[0]) / 2, (at(0)[1] + at(5)[1]) / 2);
-  for (let i = 0; i < 6; i++) ctx.arcTo(...at(i), ...at((i + 1) % 6), corner);
+  ctx.moveTo((at[0][0] + at[7][0]) / 2, (at[0][1] + at[7][1]) / 2);
+  for (let i = 0; i < 8; i++) ctx.arcTo(...at[i], ...at[(i + 1) % 8], corner);
   ctx.closePath();
 }
 

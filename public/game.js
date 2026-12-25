@@ -2908,12 +2908,11 @@ function drawMinimap() {
         mapY < minimapY || mapY > minimapY + minimapSize) return;
 
     if (entity.type === 'cell') {
-      // Draw hexagon
       ctx.save();
       ctx.translate(mapX, mapY);
       ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const angle = (Math.PI / 3) * i;
+      for (let i = 0; i < 8; i++) {
+        const angle = Math.PI / 4 * (i + 0.5);
         const px = Math.cos(angle) * 3;
         const py = Math.sin(angle) * 3;
         if (i === 0) {
@@ -2959,8 +2958,8 @@ function drawMinimap() {
       ctx.save();
       ctx.translate(mapX, mapY);
       ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const angle = (Math.PI / 3) * i;
+      for (let i = 0; i < 8; i++) {
+        const angle = Math.PI / 4 * (i + 0.5);
         const px = Math.cos(angle) * 4;
         const py = Math.sin(angle) * 4;
         if (i === 0) {

@@ -3,7 +3,7 @@
 // born. Everything is drawn over the sea with see-through layers. Loaded before game.js.
 const Cells = (() => {
   const { sin, cos, min, max, exp, hypot, atan2, sqrt, abs, floor, round, PI } = Math;
-  const TAU = PI * 2, SIDE = PI / 3;
+  const TAU = PI * 2;
   const SUN = { x: cos(-PI * 0.62), y: sin(-PI * 0.62) }; // Towards the light: up, a little to the left
   const BALL = 0.925;        // A cell pulled into a ball, in radii
   const SPLIT_TIME = 3200;   // How long dividing takes
@@ -284,16 +284,26 @@ const Cells = (() => {
 
   // ---------- Skins ----------
   const RING = 48;
-  // How far the skin is from the middle in each direction, in radii: soft when alone,
-  // with straight sides when joined (square: 0 to 1). A flat side points to the front
+  // How far the skin is from the middle in each direction, in radii: eight sides, soft when alone,
+  // straight when joined (square: 0 to 1). A long side points to the front. See FLAT in bodies.js
   const SOFT = Array.from({ length: RING }, (_, i) => {
     let sum = 0;
-    for (let k = 0; k < 6; k++) sum += max(0, cos(i / RING * TAU - k * SIDE)) ** 13;
-    return 0.866 / sum ** (1 / 13);
+    for (let k = 0; k < 8; k++) sum += max(0, cos(i / RING * TAU - k * PI / 4) / (k % 2 ? 0.93 : 0.885)) ** 17;
+    return 1 / sum ** (1 / 17);
   });
-  const HARD = Array.from({ length: RING }, (_, i) => { const a = i / RING * TAU; return 0.866 / cos(a - SIDE * round(a / SIDE)); });
+  const HARD = Array.from({ length: RING }, (_, i) => {
+    const a = i / RING * TAU, off = (k) => cos(a - k * PI / 4);
+    return min(...Array.from({ length: 8 }, (_, k) => (off(k) > 0.1 ? (k % 2 ? CORNER : FLAT) / off(k) : 9)));
+  });
+  // Does the skin of a joined cell face the water there? part: how far round from its front, 0 to 1.
+  // A corner does if neither of the sides next to it is joined
+  function isBare(seams, part) {
+    if (!seams) return true;
+    const u = part * 4, side = round(u), off = u - side;
+    return !seams[side % 4] && (abs(off) < 0.3 || !seams[(side + (off > 0 ? 1 : 3)) % 4]);
+  }
 
-  // The points of a skin around (cx, cy). ball: 0 a hexagon, 1 a ball; tips: { a, k, wide } drawn out that way
+  // The points of a skin around (cx, cy). ball: 0 eight sides, 1 a ball; tips: { a, k, wide } drawn out that way
   function skinPoints(R, turn, { life = null, t = 0, ball = 0, calm = 0, square = 0, tips = [], cx = 0, cy = 0 } = {}) {
     const points = new Float32Array(RING * 2), s = life ? life.seed % 628 / 100 : 0, wild = (1 - calm) * (1 - square);
     for (let i = 0; i < RING; i++) {
@@ -336,7 +346,7 @@ const Cells = (() => {
     const thick = new Path2D(), fine = new Path2D(), n = points.length / 2, speed = hypot(life.vx, life.vy), trail = min(1, speed / 110) * 0.5;
     const dx = life.vx / (speed || 1), dy = life.vy / (speed || 1);
     for (let i = 0; i < count; i++) {
-      if (seams && (seams[round(i / count * 6) % 6] || abs(i / count * 6 - round(i / count * 6)) > 0.38)) continue; // None between joined cells
+      if (!isBare(seams, i / count)) continue; // None between joined cells
       const f = (i + 0.4 * sin(i * 7.3 + life.seed)) / count * n, k = ((floor(f) % n) + n) % n, part = f - floor(f), m = (k + 1) % n;
       const x = lerp(points[k * 2], points[m * 2], part), y = lerp(points[k * 2 + 1], points[m * 2 + 1], part);
       const tx = points[m * 2] - points[k * 2], ty = points[m * 2 + 1] - points[k * 2 + 1], size = hypot(tx, ty) || 1;
@@ -519,7 +529,7 @@ const Cells = (() => {
       };
       if (loaded) drawGlow(0, 0, R * (0.85 + 0.12 * pulse), '206, 255, 90', 0.5 + 0.2 * pulse);
       for (let i = 0; i < 6; i++) {
-        const a = turn + SIDE * (i + 0.5), px = cos(a) * R * 0.56, py = sin(a) * R * 0.56;
+        const a = turn + TAU / 6 * (i + 0.5), px = cos(a) * R * 0.56, py = sin(a) * R * 0.56;
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(px, py);
         ctx.strokeStyle = loaded ? 'rgba(214, 255, 120, 0.7)' : 'rgba(120, 150, 90, 0.55)'; ctx.lineWidth = R * 0.055; ctx.stroke();
         ball(px, py, R * (0.13 + (loaded ? 0.015 * sin(t * 3 + i) : 0)), loaded);
@@ -535,10 +545,9 @@ const Cells = (() => {
     const at = (k) => { const path = new Path2D(); for (let i = 0; i < points.length; i += 2) path[i ? 'lineTo' : 'moveTo'](points[i] * k, points[i + 1] * k); path.closePath(); return path; };
     ctx.lineCap = ctx.lineJoin = 'round';
     if (entity.job === 'spikes') {
-      for (let i = 0; i < 30; i++) {
-        const side = round(i / 5) % 6;
-        if (entity.seams?.[side]) continue;
-        const long = i % 2 ? 1.24 : 1.5, a = turn + i / 30 * TAU + sin(t * 0.9 + i) * 0.012, half = i % 2 ? 0.026 : 0.045;
+      for (let i = 0; i < 32; i++) {
+        if (!isBare(entity.seams, i / 32)) continue;
+        const long = i % 2 ? 1.24 : 1.5, a = turn + i / 32 * TAU + sin(t * 0.9 + i) * 0.012, half = i % 2 ? 0.026 : 0.045;
         const spine = ctx.createLinearGradient(cos(a) * R * 0.86, sin(a) * R * 0.86, cos(a) * R * long, sin(a) * R * long);
         spine.addColorStop(0, rgba(mixRgb(tint.body, [255, 120, 140], 0.4), 0.95));
         spine.addColorStop(0.6, 'rgba(255, 224, 226, 0.95)');
@@ -569,9 +578,9 @@ const Cells = (() => {
 
   // Overlapping plates all along the skin that faces the water
   function armour(entity, points, R, turn) {
-    const n = points.length / 2, count = 18, spiky = hasPerk(entity, 'spicules');
+    const n = points.length / 2, count = 16, spiky = hasPerk(entity, 'spicules');
     for (const start of [0, 1]) for (let i = start; i < count; i += 2) {
-      if (entity.seams?.[round(i / 3) % 6]) continue;
+      if (!isBare(entity.seams, i / count)) continue;
       const f = i / count * n, k = floor(f), m = (k + 1) % n, part = f - k;
       const x = lerp(points[k * 2], points[m * 2], part), y = lerp(points[k * 2 + 1], points[m * 2 + 1], part), a = atan2(y, x);
       if (spiky) {
@@ -710,12 +719,12 @@ const Cells = (() => {
 
   // Which way a cell divides. The new one goes behind it, or to the nearest side with room
   function splitAxis(cell) {
-    const turn = cell.angle || 0, far = APART * cell.radius * cellSizeOf(cell), open = [3, 2, 4, 1, 5, 0].filter(side => !cell.seams?.[side]);
+    const turn = cell.angle || 0, far = APART * cell.radius * cellSizeOf(cell), open = [2, 1, 3, 0].filter(side => !cell.seams?.[side]);
     const free = (side) => {
-      const x = cell.x + cos(turn + side * SIDE) * far, y = cell.y + sin(turn + side * SIDE) * far;
+      const x = cell.x + cos(turn + side * QUARTER) * far, y = cell.y + sin(turn + side * QUARTER) * far;
       return Terrain.freeLine(cell.x, cell.y, x, y, cell.radius) && myTadpoles.every(t => t === cell || hypot(t.x - x, t.y - y) > t.radius + cell.radius);
     };
-    return turn + (open.find(free) ?? open[0] ?? 3) * SIDE + PI;
+    return turn + (open.find(free) ?? open[0] ?? 2) * QUARTER + PI;
   }
   // The new cell, exactly where the drawing leaves it
   const childPlace = (cell) => {
@@ -933,7 +942,7 @@ const Cells = (() => {
       if (dream) sleepLight(R, dream.p, asleep, t, beat, life.seed);
       if (entity.variant === 'boss') tentacles(R, turn, life, t, Combat.whipOf(entity));
       if (entity.hasSword) stinger(R, turn, t, pose.thrust);
-      const outer = points.map(v => v * (1 + HIDE / 0.866 * fused));
+      const outer = points.map(v => v * (1 + HIDE / FLAT * fused));
       if (!walled) cilia(outer, R, tint, life, t, { count: 66 + min(24, levels * 3), long: (0.17 + (seams ? 0 : (entity.strengthLevel || 0) * 0.013)) * (1 - 0.75 * asleep), seams });
       jelly(path, R, tint, { clear: lerp(0.66, 0.5, fused) });
       contents(R, turn, life, tint, t, { alpha: 1 - 0.78 * asleep, core: 1 - asleep, job: entity.job });
@@ -1000,8 +1009,14 @@ const Cells = (() => {
   // Thin walls between joined cells, with pores that let light through
   function septa(R, turn, seams, tint) {
     ctx.lineCap = 'round';
-    for (let side = 0; side < 6; side++) {
-      const a = turn + side * SIDE, x = cos(a) * R * 0.866, y = sin(a) * R * 0.866, hx = -sin(a) * R * 0.5, hy = cos(a) * R * 0.5;
+    const corners = octagon(R, turn);
+    ctx.beginPath();
+    for (let i = 1; i < 8; i += 2) { ctx.moveTo(...corners[i]); ctx.lineTo(...corners[(i + 1) % 8]); }
+    ctx.lineWidth = R * 0.03;
+    ctx.strokeStyle = rgba(tint.light, 0.22);
+    ctx.stroke();
+    for (let side = 0; side < 4; side++) {
+      const a = turn + side * QUARTER, x = cos(a) * R * FLAT, y = sin(a) * R * FLAT, hx = -sin(a) * R * EDGE, hy = cos(a) * R * EDGE;
       ctx.beginPath();
       ctx.moveTo(x - hx, y - hy);
       ctx.lineTo(x + hx, y + hy);
@@ -1024,10 +1039,7 @@ const Cells = (() => {
       let near = Infinity, far = -Infinity, cx = 0, cy = 0;
       for (const c of mates) {
         const r = R * INNER * lerp(0.55, 1, lives.get(c.id)?.fused ?? 1); // Around a newcomer it grows out from underneath
-        for (let i = 0; i < 6; i++) {
-          const a = (c.angle || 0) + sway + SIDE * (i + 0.5);
-          path[i ? 'lineTo' : 'moveTo'](c.renderX + cos(a) * r, c.renderY + sin(a) * r);
-        }
+        octagon(r, (c.angle || 0) + sway).forEach(([px, py], i) => path[i ? 'lineTo' : 'moveTo'](c.renderX + px, c.renderY + py));
         path.closePath();
         const along = c.renderX * SUN.x + c.renderY * SUN.y;
         near = max(near === Infinity ? along : near, along);
@@ -1035,18 +1047,31 @@ const Cells = (() => {
         cx += c.renderX / mates.length;
         cy += c.renderY / mates.length;
       }
+      // Where four of them meet the skin is closed: the border only runs around the outside
+      const gaps = new Path2D(), slots = new Map(mates.map(c => [`${c.body.col},${c.body.row}`, c]));
+      for (const { body: { col, row } } of mates) {
+        const four = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([dc, dr]) => slots.get(`${col + dc},${row + dr}`));
+        if (!four.every(c => c && (lives.get(c.id)?.fused ?? 1) > 0.9)) continue;
+        four.forEach((c, i) => path[i ? 'lineTo' : 'moveTo'](c.renderX, c.renderY));
+        path.closePath();
+        const [a, b, c, d] = four, k = R * (FLAT - EDGE) * 1.04 / Structures.SLOT, x = (a.renderX + c.renderX) / 2, y = (a.renderY + c.renderY) / 2;
+        [[b, a], [d, a], [a, b], [a, d]].forEach(([to, from], i) => gaps[i ? 'lineTo' : 'moveTo'](x + (to.renderX - from.renderX) * k, y + (to.renderY - from.renderY) * k));
+        gaps.closePath();
+      }
       const reach = (near - far) / 2 + R;
       const line = ctx.createLinearGradient(cx + SUN.x * reach, cy + SUN.y * reach, cx - SUN.x * reach, cy - SUN.y * reach);
       const tones = chosen ? [[255, 236, 160], [255, 213, 74], [255, 200, 60]] : [mixRgb(tint.skin, LIGHT, 0.8), mixRgb(tint.skin, [170, 170, 255], 0.35), mixRgb(tint.skin, [170, 255, 230], 0.5)];
       tones.forEach((rgb, i) => line.addColorStop(i / 2, rgba(rgb, 1)));
       ctx.lineJoin = 'round';
       for (const [beyond, style] of [[0.46, rgba(tint.light, 0.07)], [0.3, rgba(tint.light, 0.12)], [HIDE + (chosen ? 0.035 : 0.012), line], [HIDE - 0.035, rgba(mixRgb(tint.deep, tint.body, 0.75), 1)]]) {
-        ctx.lineWidth = R * 2 * (beyond + 0.866 * (1 - INNER));
+        ctx.lineWidth = R * 2 * (beyond + FLAT * (1 - INNER));
         ctx.strokeStyle = style;
         ctx.stroke(path);
       }
       ctx.fillStyle = rgba(mixRgb(tint.deep, tint.body, 0.35), 1);
       ctx.fill(path);
+      ctx.fillStyle = rgba(mixRgb(tint.deep, tint.body, 0.75), 1);
+      ctx.fill(gaps);
     }
   }
 
@@ -1064,10 +1089,7 @@ const Cells = (() => {
   }
   function ringIn(entity) {
     const { sway, swell } = breathOf(entity), path = new Path2D();
-    for (let i = 0; i < 6; i++) {
-      const a = (entity.angle || 0) + sway + SIDE * (i + 0.5);
-      path[i ? 'lineTo' : 'moveTo'](cos(a) * BODY_CELL * swell * 0.93, sin(a) * BODY_CELL * swell * 0.93);
-    }
+    octagon(BODY_CELL * swell * 0.93, (entity.angle || 0) + sway).forEach((at, i) => path[i ? 'lineTo' : 'moveTo'](...at));
     path.closePath();
     return path;
   }

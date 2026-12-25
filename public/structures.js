@@ -160,8 +160,63 @@
   }
 
   // ---------- Bodies ----------
-  const SIDES = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
-  const ring = (q, r) => (Math.abs(q) + Math.abs(r) + Math.abs(q + r)) / 2;
+  // Cells join in squares, side by side and one above the other, by the four long ones of their eight
+  // sides. body: { id, col, row, turn }: its slot, and which way it points there in quarters of a circle.
+  // Sides are numbered clockwise from the front: 0 is where a stinger grows, 2 where a tail does
+  const SIDES = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  const SLOT = 49;               // From the middle of one to the middle of the next
+  const stepsApart = (a, b) => Math.abs(a.col - b.col) + Math.abs(a.row - b.row);
+  const keepsFree = (c) => [...(c.hasSword ? [0] : []), ...(c.hasCellTail || c.type === 'tadpole' ? [2] : [])]; // Sides nobody can join
+
+  // Bodies used to be honeycombs: { id, q, r, turn }, turned in sixths. Those are laid out anew: every
+  // cell as close to where it was as it can be, and nothing in the way of a stinger or a tail
+  function toSquares(creatures) {
+    const bodies = new Map();
+    for (const c of creatures) if (c.body && !Number.isFinite(c.body.col)) bodies.set(c.body.id, [...(bodies.get(c.body.id) || []), c]);
+    for (const mates of bodies.values()) layOut(mates);
+    return creatures;
+  }
+  function layOut(mates) {
+    const average = (list) => ({ x: list.reduce((n, p) => n + p.x, 0) / list.length, y: list.reduce((n, p) => n + p.y, 0) / list.length });
+    const key = (col, row) => `${col},${row}`, turned = ({ body }) => (body.turn || 0) * Math.PI / 3;
+    // Every second row lay half a cell aside. shift: which way those move
+    function arrange(shift) {
+      const spots = mates.map(({ body: { q = 0, r = 0 } }) => ({ x: q + Math.floor((r + shift) / 2), y: r })), middle = average(spots), taken = new Map();
+      const plan = mates.map((c, i) => ({ c, to: spots[i], needs: keepsFree(c), off: Math.hypot(spots[i].x - middle.x, spots[i].y - middle.y) }))
+        .sort((a, b) => (a.needs.length > 0) - (b.needs.length > 0) || a.off - b.off); // From the middle outwards, and last those that need room
+      const beside = (p, side) => { const [dc, dr] = SIDES[(side + p.turn) % 4]; return key(p.col + dc, p.row + dr); };
+      let contacts = 0, moved = 0;
+      for (const p of plan) {
+        const kept = new Set([...taken.values()].flatMap(o => o.needs.map(side => beside(o, side))));
+        let best = null;
+        for (const spot of new Set(taken.size ? [...taken.values()].flatMap(o => SIDES.map((_, side) => beside(o, side))) : [key(p.to.x, p.to.y)])) {
+          if (taken.has(spot) || kept.has(spot)) continue;
+          const [col, row] = spot.split(',').map(Number), close = SIDES.filter(([dc, dr]) => taken.has(key(col + dc, row + dr))).length, far = (col - p.to.x) ** 2 + (row - p.to.y) ** 2;
+          for (let turn = 0; turn < 4; turn++) {
+            if (p.needs.some(side => taken.has(beside({ col, row, turn }, side)))) continue;
+            const off = Math.atan2(Math.sin(turn * Math.PI / 2 - turned(p.c)), Math.cos(turn * Math.PI / 2 - turned(p.c))), cost = far + 0.4 * off * off - 0.1 * close;
+            if (!best || cost < best.cost - 1e-9) best = { col, row, turn, cost, close, far };
+          }
+        }
+        if (!best) continue;
+        contacts += best.close;
+        moved += best.far;
+        taken.set(key(best.col, best.row), Object.assign(p, best));
+      }
+      return { taken, plan, worth: taken.size * 1e6 + contacts * 1e3 - moved };
+    }
+    const { taken, plan } = [0, 1].map(arrange).reduce((a, b) => (b.worth > a.worth ? b : a)), laid = [...taken.values()];
+    // The same place in the water, and the same way ahead
+    const now = average(laid.map(p => ({ x: p.col * SLOT, y: p.row * SLOT }))), isSomewhere = mates.every(c => Number.isFinite(c.x) && Number.isFinite(c.y));
+    const at = isSomewhere && average(mates), heading = (mates[0].angle || 0) - turned(mates[0]);
+    for (const p of plan) {
+      const { c, col, row, turn } = p;
+      c.body = taken.get(key(col, row)) === p ? { id: c.body.id, col, row, turn } : null;
+      if (!c.body || !isSomewhere) continue;
+      const dx = col * SLOT - now.x, dy = row * SLOT - now.y;
+      Object.assign(c, { x: at.x + dx * Math.cos(heading) - dy * Math.sin(heading), y: at.y + dx * Math.sin(heading) + dy * Math.cos(heading), angle: heading + turn * Math.PI / 2 });
+    }
+  }
 
   // ---------- Protectors ----------
   const ARMOUR = 0.3; // Share of a hit that gets through
@@ -184,7 +239,7 @@
   const api = {
     JOBS, JOB_ORDER, STORAGE, ATP_HELD, GLAND_COOLDOWN, TOUGHER,
     jobOf, speedOf, healthTimes, grown, stepsOf, isSolid, kindOf, itemsIn, wants, shareStep, pushOut,
-    SIDES, ring, ARMOUR, guardOf
+    SIDES, SLOT, stepsApart, keepsFree, toSquares, ARMOUR, guardOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Structures = api;

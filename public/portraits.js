@@ -77,13 +77,14 @@ const Portraits = (() => {
     });
     const groups = [], edge = { left: 0, right: 0, top: 0, bottom: 0 };
     for (const mates of byBody.values()) {
+      if (mates[0].body) Structures.toSquares(mates); // Some died before cells joined in squares
       const g = { mates, middle: { x: 0, y: 0 }, forward: 0, aim, beat: groups.length * 1.3, room: mates[0].radius + 5 };
       if (mates.length > 1) {
         findSeams(mates);
         g.middle = middleOf(mates);
         // It looks where its tails push it, or its stingers point
         for (const organ of ['hasSword', 'hasCellTail']) {
-          const pull = mates.filter(c => c[organ]).reduce((v, { body: { turn } }) => ({ x: v.x + cos(turn * PI / 3), y: v.y + sin(turn * PI / 3) }), { x: 0, y: 0 });
+          const pull = mates.filter(c => c[organ]).reduce((v, { body: { turn } }) => ({ x: v.x + cos(turn * QUARTER), y: v.y + sin(turn * QUARTER) }), { x: 0, y: 0 });
           if (hypot(pull.x, pull.y) > 0.1) g.forward = atan2(pull.y, pull.x);
         }
         g.room = max(...mates.map(c => { const p = placeIn(c, g.middle, 0); return hypot(p.x, p.y); })) + (mates.some(c => c.hasSword) ? 50 : 34);
@@ -107,7 +108,7 @@ const Portraits = (() => {
       const p = mates.length > 1 ? placeIn(c, middle, heading + sway, swell) : { x: 0, y: 0 };
       c.x = c.renderX = x + p.x + 1.6 * sin(t * 0.9 + beat);
       c.y = c.renderY = y + p.y + 2.2 * sin(t * 1.3 + beat * 2);
-      c.angle = heading + (c.body?.turn || 0) * PI / 3;
+      c.angle = heading + (c.body?.turn || 0) * QUARTER;
     }
   }
   function paintOn({ width, height }, scene) {

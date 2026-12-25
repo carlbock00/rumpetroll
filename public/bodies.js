@@ -1,10 +1,18 @@
 // Cells joined into one swimming body. Tail cells drive it, stinger cells hit,
 // and whatever sits at the front takes the bites. Each cell stays its own creature.
-// tad.body = { id, q, r, turn }: the body it belongs to, its slot in the honeycomb,
-// and which way it points there in sixths of a circle. Loaded before game.js, sharing its scope.
+// tad.body = { id, col, row, turn }: the body it belongs to, its slot in there, and which way it
+// points in quarters of a circle (see structures.js). Loaded before game.js, sharing its scope.
 const BODY_MAX = 30;
 const JOIN_RANGE = 520;  // How far apart two cells can be told to join
-const BODY_CELL = 29;    // From the middle of a slot to its corners
+const BODY_CELL = 29;    // The radius of a joined cell
+const QUARTER = Math.PI / 2;
+// A cell has eight sides, in radii: four long ones, FLAT away from its middle and reaching EDGE to both
+// sides, and short ones between them. Where four cells meet, those leave a small gap
+const FLAT = Structures.SLOT / 2 / BODY_CELL, EDGE = 0.425, CORNER = (FLAT + EDGE) / Math.SQRT2; // CORNER: how far away the short ones are
+const octagon = (radius, turn = 0) => Array.from({ length: 8 }, (_, i) => {
+  const a = turn + (i >> 1) * QUARTER, along = i % 2 ? EDGE : -EDGE;
+  return [(Math.cos(a) * FLAT - Math.sin(a) * along) * radius, (Math.sin(a) * FLAT + Math.cos(a) * along) * radius];
+});
 
 let bodyMap = new Map();  // body id → { mates, anchor, thrust }, renewed every step
 const bodyOf = (tad) => (tad.body ? bodyMap.get(tad.body.id) : null);
@@ -12,43 +20,42 @@ const matesOf = (tad) => bodyOf(tad)?.mates || [tad];
 const anchorOf = (tad) => bodyOf(tad)?.anchor || tad;
 const isCarried = (tad) => anchorOf(tad) !== tad;
 const sameBody = (a, b) => !!a.body && a.body.id === b.body?.id;
-const slotPlace = ({ q, r }) => ({ x: BODY_CELL * Math.sqrt(3) * (q + r / 2), y: BODY_CELL * 1.5 * r });
-const slotsTouch = (a, b) => Structures.ring(a.q - b.q, a.r - b.r) === 1;
+const slotPlace = ({ col, row }) => ({ x: Structures.SLOT * col, y: Structures.SLOT * row });
+const slotsTouch = (a, b) => Structures.stepsApart(a, b) === 1;
 
 // Cells once the colony has Cell Adhesion; tadpoles and bacteria too with Endosymbiosis
 const canStay = (t) => !t.isHibernating && !t.isTransforming && t.health > 0; // Research is only needed to make a join
 const canJoin = (t) => hasTech('adhesion') && (t.type === 'cell' || hasTech('endosymbiosis')) && canStay(t);
 
 // ---------- Joining edge to edge ----------
-// Sides are numbered clockwise from the front: 0 is where a stinger grows, 3 where a tail does
-const sideTaken = (tad, side) => (side === 0 && tad.hasSword) || (side === 3 && (tad.hasCellTail || tad.type === 'tadpole'));
+const sideTaken = (tad, side) => Structures.keepsFree(tad).includes(side);
 const slotNeighbour = (body, side) => {
-  const [dq, dr] = Structures.SIDES[(side + (body.turn || 0)) % 6];
-  return { q: body.q + dq, r: body.r + dr };
+  const [dc, dr] = Structures.SIDES[(side + (body.turn || 0)) % 4];
+  return { col: body.col + dc, row: body.row + dr };
 };
-const slotOf = (tad) => tad.body || { q: 0, r: 0, turn: 0 };
-const sixth = (n) => ((n % 6) + 6) % 6;
-// A step in the honeycomb, turned by n sixths of a circle
-const turnStep = (q, r, n) => {
-  for (; n > 0; n--) [q, r] = [-r, q + r];
-  return { q, r };
+const slotOf = (tad) => tad.body || { col: 0, row: 0, turn: 0 };
+const quarters = (n) => ((n % 4) + 4) % 4;
+// A step from slot to slot, turned by n quarters of a circle
+const turnStep = (col, row, n) => {
+  for (; n > 0; n--) [col, row] = [-row, col];
+  return { col, row };
 };
 
 // The slots `a` and all that's joined to it would take with its side against a side of `b`,
 // and why not if they can't. Within one body only `a` itself changes places
 function planJoin(a, sideA, b, sideB, range = JOIN_RANGE) {
   const from = slotOf(a), host = slotOf(b), slot = slotNeighbour(host, sideB);
-  const spin = sixth(sideB + (host.turn || 0) + 3 - sideA - (from.turn || 0));
+  const spin = quarters(sideB + (host.turn || 0) + 2 - sideA - (from.turn || 0));
   const coming = sameBody(a, b) ? [a] : matesOf(a), staying = matesOf(b).filter(t => !coming.includes(t));
   const places = coming.map(tad => {
-    const own = slotOf(tad), step = turnStep(own.q - from.q, own.r - from.r, spin);
-    return { tad, body: { q: slot.q + step.q, r: slot.r + step.r, turn: sixth((own.turn || 0) + spin) } };
+    const own = slotOf(tad), step = turnStep(own.col - from.col, own.row - from.row, spin);
+    return { tad, body: { col: slot.col + step.col, row: slot.row + step.row, turn: quarters((own.turn || 0) + spin) } };
   });
-  const inSlot = ({ q, r }) => staying.find(t => slotOf(t).q === q && slotOf(t).r === r);
+  const inSlot = ({ col, row }) => staying.find(t => slotOf(t).col === col && slotOf(t).row === row);
   // No stinger or tail may end up inside a neighbour
   const isBlocked = ({ tad, body }) => Structures.SIDES.some((_, side) => {
     const other = inSlot(slotNeighbour(body, side));
-    return other && (sideTaken(tad, side) || sideTaken(other, sixth(side + body.turn + 3 - (slotOf(other).turn || 0))));
+    return other && (sideTaken(tad, side) || sideTaken(other, quarters(side + body.turn + 2 - (slotOf(other).turn || 0))));
   });
   const why = !canJoin(a) || !canJoin(b) ? 'Research Endosymbiosis to join tadpoles and bacteria'
     : places.some(p => inSlot(p.body)) ? 'Taken'
@@ -64,7 +71,7 @@ function joinAt(a, sideA, b, sideB) {
   if (why) return why;
   const heading = headingOf(b), joinedAt = Date.now();
   if (!b.body) {
-    b.body = { id: `b${joinedAt.toString(36)}${Math.random().toString(36).slice(2, 6)}`, q: 0, r: 0, turn: 0 };
+    b.body = { id: `b${joinedAt.toString(36)}${Math.random().toString(36).slice(2, 6)}`, col: 0, row: 0, turn: 0 };
     b.heading = heading;
   }
   for (const { tad, body } of places) Object.assign(tad, { body: { id: b.body.id, ...body }, joinedAt, heading });
@@ -131,13 +138,13 @@ const slidesPast = (a, b) => sameBody(a, b) || dockings.some(d => d.lined &&
   [[d.guest, d.host], [d.host, d.guest]].some(([p, q]) => anchorOf(p) === anchorOf(a) && anchorOf(q) === anchorOf(b)));
 
 // From where a guest can slide into its slots: the free side closest to where it comes from, or right
-// over the others if there is none. And how far out it has room to turn. In the honeycomb of the host
+// over the others if there is none. And how far out it has room to turn. As seen by the host
 function slideInto(places, staying, girth, bearing) {
-  const isFree = ([dq, dr]) => !places.some(({ body }) => staying.some(t => {
-    const q = slotOf(t).q - body.q, r = slotOf(t).r - body.r, steps = Structures.ring(q, r);
-    return q === dq * steps && r === dr * steps;
+  const isFree = ([dc, dr]) => !places.some(({ body }) => staying.some(t => {
+    const { col, row } = slotOf(t), steps = Structures.stepsApart({ col, row }, body);
+    return col - body.col === dc * steps && row - body.row === dr * steps;
   }));
-  const angle = Structures.SIDES.map((step, n) => ({ at: n * Math.PI / 3, free: isFree(step) })).filter(s => s.free)
+  const angle = Structures.SIDES.map((step, n) => ({ at: n * QUARTER, free: isFree(step) })).filter(s => s.free)
     .sort((a, b) => Math.abs(wrapAngle(a.at - bearing)) - Math.abs(wrapAngle(b.at - bearing)))[0]?.at ?? bearing;
   const middle = middleOf(places), spots = staying.map(t => ({ ...slotPlace(slotOf(t)), room: girth + t.radius + 4 }));
   let gap = GATE;
@@ -205,7 +212,7 @@ function updateDockings() {
     }
 
     // It lines up in front of the berth, and slides in once both lie right
-    const off = wrapAngle(heading + swing + places.find(p => p.tad === guest).body.turn * Math.PI / 3 - (guest.angle || 0));
+    const off = wrapAngle(heading + swing + places.find(p => p.tad === guest).body.turn * QUARTER - (guest.angle || 0));
     let gate, isInLine;
     if (helps) {
       gate = { x: host.x + Math.cos(bearing(from)) * hold, y: host.y + Math.sin(bearing(from)) * hold };
@@ -249,8 +256,7 @@ function edgeAt(x, y) {
   const cell = myTadpoles.filter(t => canJoin(t) && Math.hypot(t.x - x, t.y - y) < Math.max(t.radius, 22) + 16)
     .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
   if (!cell) return null;
-  const side = Math.round((Math.atan2(y - cell.y, x - cell.x) - (cell.angle || 0)) / (Math.PI / 3));
-  return { cell, side: (side % 6 + 6) % 6 };
+  return { cell, side: quarters(Math.round((Math.atan2(y - cell.y, x - cell.x) - (cell.angle || 0)) / QUARTER)) };
 }
 
 function startJoining() {
@@ -329,7 +335,7 @@ function refreshBodies() {
     findSeams(best);
     // Tails push the way they point, so opposite ones cancel out
     const sum = (weight) => best.reduce((v, t) => {
-      const w = weight(t), dir = (t.body.turn || 0) * Math.PI / 3;
+      const w = weight(t), dir = (t.body.turn || 0) * QUARTER;
       return { x: v.x + Math.cos(dir) * w, y: v.y + Math.sin(dir) * w };
     }, { x: 0, y: 0 });
     const push = sum(t => (t.hasCellTail ? 1 + (hasPerk(t, 'twin') ? 0.5 : 0) + (t.cellSpeedBonus || 0) * 0.5 : t.type === 'tadpole' ? 0.5 : 0));
@@ -407,12 +413,12 @@ function middleOf(mates) {
   return { x: places.reduce((s, p) => s + p.x, 0) / mates.length, y: places.reduce((s, p) => s + p.y, 0) / mates.length };
 }
 
-// Which of a cell's six sides are shared with a neighbour
+// Which of a cell's four long sides are shared with a neighbour
 function findSeams(mates) {
-  const taken = new Set(mates.map(t => `${t.body.q},${t.body.r}`));
+  const taken = new Set(mates.map(t => `${t.body.col},${t.body.row}`));
   for (const t of mates) t.seams = Structures.SIDES.map((_, side) => {
     const n = slotNeighbour(t.body, side);
-    return taken.has(`${n.q},${n.r}`);
+    return taken.has(`${n.col},${n.row}`);
   });
 }
 
@@ -430,7 +436,7 @@ function placeIn(tad, middle, heading, swell = 1) {
   return { x: dx * Math.cos(heading) - dy * Math.sin(heading), y: dx * Math.sin(heading) + dy * Math.cos(heading) };
 }
 
-const headingOf = (tad) => (tad.body && tad.heading) ?? (tad.angle || 0) - (tad.body?.turn || 0) * Math.PI / 3;
+const headingOf = (tad) => (tad.body && tad.heading) ?? (tad.angle || 0) - (tad.body?.turn || 0) * QUARTER;
 
 // How far the steering cell sits from the middle: it aims this much off, so the middle arrives
 function offCentre(tad) {
@@ -471,7 +477,7 @@ function updateBodies() {
     const lunge = Combat.lungeOf(mates);
     for (const t of mates) {
       t.heading = heading;
-      t.angle = heading + (t.body.turn || 0) * Math.PI / 3;
+      t.angle = heading + (t.body.turn || 0) * QUARTER;
       const place = placeIn(t, middle, heading);
       const ease = t === anchor ? 1 : Math.min(1, 0.08 + (now - (t.joinedAt || 0)) / (SETTLE - 100));
       t.x += (centre.x + place.x - t.x) * ease;
@@ -528,7 +534,7 @@ function poseBodies(creatures) {
       const { sway, swell } = breathOf(c), p = placeIn(c, middle, heading + sway, swell);
       c.renderX = cx + p.x + lunge.x;
       c.renderY = cy + p.y + lunge.y;
-      c.angle = heading + (c.body.turn || 0) * Math.PI / 3;
+      c.angle = heading + (c.body.turn || 0) * QUARTER;
     }
   }
 }
@@ -555,7 +561,7 @@ function renderBodyPlan(tad) {
   const xs = mates.map(t => t.x), ys = mates.map(t => t.y), left = Math.min(...xs) - 32, top = Math.min(...ys) - 32;
   const width = Math.max(...xs) + 32 - left, height = Math.max(...ys) + 32 - top, scale = Math.min(1.4, 100 / height, 620 / width);
   const cells = [...mates].sort((a, b) => (a === tad) - (b === tad)).map(t => { // The chosen one last, so its border lies on top
-    const corners = [0, 1, 2, 3, 4, 5].map(i => (t.angle || 0) + (i + 0.5) * Math.PI / 3).map(a => `${(Math.cos(a) * BODY_CELL * 0.95).toFixed(1)},${(Math.sin(a) * BODY_CELL * 0.95).toFixed(1)}`);
+    const corners = octagon(BODY_CELL * 0.95, t.angle || 0).map(at => at.map(v => v.toFixed(1)).join());
     return `<g data-id="${t.id}" class="${t === tad ? 'chosen' : ''}" transform="translate(${(t.x - left).toFixed(1)} ${(t.y - top).toFixed(1)})"><title>${titleOf(t)}</title><polygon points="${corners.join(' ')}"/>${kindOf(t).name === 'Cell' ? '' : `<text y="-5">${kindOf(t).icon}</text>`}<text y="${kindOf(t).name === 'Cell' ? 1 : 14}" class="plan-number">#${myTadpoles.indexOf(t) + 1}</text></g>`;
   });
   box.innerHTML = `<svg viewBox="0 0 ${width.toFixed(1)} ${height.toFixed(1)}" width="${Math.round(width * scale)}" height="${Math.round(height * scale)}">${cells.join('')}</svg>`;
@@ -578,8 +584,8 @@ function drawGhosts(places, host, rgb, alpha) {
     const off = placeIn({ body }, at, heading), R = tad.radius;
     ctx.save();
     ctx.translate((host.renderX ?? host.x) + off.x, (host.renderY ?? host.y) + off.y);
-    ctx.rotate(heading + body.turn * Math.PI / 3);
-    hexagonPath(R);
+    ctx.rotate(heading + body.turn * QUARTER);
+    octagonPath(R);
     ctx.fillStyle = `rgba(${rgb}, ${0.2 * alpha})`;
     ctx.fill();
     ctx.lineWidth = 2;
@@ -600,7 +606,7 @@ function drawJoining() {
   if (!joining || !mouseWorld) return;
   const x = mouseWorld.x - view.width / 2 + camera.x, y = mouseWorld.y - view.height / 2 + camera.y;
   const mark = ({ cell, side }, rgb) => {
-    const a = (cell.angle || 0) + side * Math.PI / 3, d = cell.radius * 0.87, half = cell.radius * 0.42;
+    const a = (cell.angle || 0) + side * QUARTER, d = cell.radius * FLAT, half = cell.radius * EDGE * 0.95;
     const mx = cell.x + Math.cos(a) * d, my = cell.y + Math.sin(a) * d;
     ctx.beginPath();
     ctx.moveTo(mx - Math.sin(a) * half, my + Math.cos(a) * half);

@@ -30,7 +30,7 @@ describe('the rules', () => {
   });
 
   test('how far somebody is', () => {
-    const cell = (more) => ({ type: 'cell', food: 20, ...more }), body = (id) => ({ id, q: 0, r: 0, turn: 0 });
+    const cell = (more) => ({ type: 'cell', food: 20, ...more }), body = (id) => ({ id, col: 0, row: 0, turn: 0 });
     const creatures = [cell({ hasProtector: true, body: body('A') }), cell({ job: 'storage', body: body('A') }), cell({ hasSword: true, body: body('A') }), { type: 'tadpole', food: 1 }];
     const m = Goals.measure({ creatures, colony: { level: 7, tech: ['nucleus', 'adhesion'], mutations: { brood: 2, school: 0 }, found: ['biome:ice', 'biome:rift', 'place:atoll', 'strand:g1'] }, n: { kills: 12 }, kinds: ['lipid', 'lime', 'silica'] });
     assert.deepEqual([m.protectors, m.fighters, m.stored, m.body, m.roles, m.research, m.level, m.biomes, m.places, m.strands, m.items, m.kills, m.eaten], [1, 3, 61, 3, 3, 3, 7, 2, 1, 1, 3, 12, 0]);

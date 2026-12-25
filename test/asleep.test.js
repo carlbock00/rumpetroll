@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { SLOT } = require('../public/structures');
 const { startServer, sleep, until } = require('./helpers');
 
 let server;
@@ -105,8 +106,8 @@ test('joined cells of a sleeping colony stay one body, whoever bumps into it or 
   const browser = server.browser(), y = -2 * FAR;
   await browser.ask('session');
   let window = await browser.play();
-  const first = window.me.creatures[0].id, apart = 30 * Math.sqrt(3), ids = [first, 'b', 'c'];
-  window.say('report', { ids, c: ids.map((id, q) => ({ id, type: 'cell', x: q * apart, y, body: { id: 'B', q, r: 0, turn: 0 } })) });
+  const first = window.me.creatures[0].id, apart = SLOT, ids = [first, 'b', 'c'];
+  window.say('report', { ids, c: ids.map((id, col) => ({ id, type: 'cell', x: col * apart, y, body: { id: 'B', col, row: 0, turn: 0 } })) });
   await sleep(100);
   await window.close();
   await sleep(1500); // Nobody is near
