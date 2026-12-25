@@ -44,16 +44,20 @@ test('after a night the server slept through, whoever slept in the circle is ali
   const { colonies, cells } = sea([{ hasProtector: true, atp: 12 }, ...VACUOLES.map((c, i) => ({ ...c, x: 60 * Math.cos(i * 1.5), y: 60 * Math.sin(i * 1.5) }))], Date.now() - night);
   colonies.catchUp();
   assert.equal(cells().length, 5);
-  assert.ok(Math.abs(cells()[0].atp - 4) < 0.1, `${cells()[0].atp}`);
+  const left = cells().reduce((sum, c) => sum + (c.atp || 0), 0); // All of them keep a part of it
+  assert.ok(Math.abs(left - 4) < 0.1, `${left}`);
 });
 
-test('a bacterium and a Powerhouse keep a large Protector going, joined to it or linked by nanotubes', () => {
+test('a bacterium and a Powerhouse keep a large Protector going, if a nanotube links the two', () => {
   const large = { hasProtector: true, cellHealthLevel: 3, atp: 5 }, farmer = { type: 'bacteria', isFarming: true };
   const slot = (col) => ({ body: { id: 'B', col, row: 0, turn: 0 } });
   for (const [how, creatures, isGoing] of [
-    ['linked', [{ ...large, lines: ['1'] }, { job: 'power', lines: ['1', '2'] }, { ...farmer, lines: ['2'] }], true],
-    ['joined', [{ ...large, ...slot(0) }, { job: 'power', ...slot(1) }, { ...farmer, ...slot(2) }], true],
-    ['apart', [large, { job: 'power' }, farmer], false]
+    ['linked in the bubble', [large, { job: 'power', lines: ['1'] }, { ...farmer, lines: ['1'] }], true],
+    ['linked from outside', [{ ...large, lines: ['1'] }, { job: 'power', x: 500, lines: ['1', '2'] }, { ...farmer, x: 550, lines: ['2'] }], true],
+    ['joined and linked', [{ ...large, ...slot(0) }, { job: 'power', ...slot(1), lines: ['1'] }, { ...farmer, ...slot(2), lines: ['1'] }], true],
+    ['only joined', [{ ...large, ...slot(0) }, { job: 'power', ...slot(1) }, { ...farmer, ...slot(2) }], false],
+    ['not linked', [large, { job: 'power' }, farmer], false],
+    ['outside', [large, { job: 'power', x: 500, lines: ['1'] }, { ...farmer, x: 550, lines: ['1'] }], false]
   ]) {
     const { colonies, cells } = sea(creatures, Date.now() - night);
     colonies.catchUp();
