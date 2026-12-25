@@ -36,10 +36,10 @@ const EMPTY = { calm: 60000, foes: 75000, hunters: 90000 }; // Once a group is d
 
 // ---------- What they do ----------
 // Speeds in pixels a second. A player's tadpole does 168, a plain cell 67.
-// The hunter darts in from where a cell can't strike at it, bites, and is off before the cell
-// hits back. Only if it misses it reels, and gets hurt. Its bites come so far apart that a
-// plain cell slowly loses, while one that heals better makes up for them in between
-const HUNT = { sees: 560, loses: 950, ring: 245, roam: 42, stalk: 130, charge: 250, dart: 106, off: 350, away: 240, flight: 1000, every: [4900, 5500], patience: 3500, heals: 0.1 };
+// The hunter darts in from where a cell can't strike at it, and bites. It hangs on for a moment, in
+// ms: whoever strikes back at once often gets it. Then it is off. If it misses it reels. Its bites come
+// so far apart that a plain cell slowly loses, while one that heals better makes up for them in between
+const HUNT = { sees: 560, loses: 950, ring: 245, roam: 42, stalk: 130, charge: 250, dart: 106, hangsOn: [0, 370], off: 300, away: 240, flight: 1000, every: [4900, 5500], patience: 3500, heals: 0.04 };
 const CRAWL = { amoeba: { sees: 460, loses: 460, speed: 52 }, amoebaHalf: { sees: 500, loses: 500, speed: 66 }, amoebaQuarter: { sees: 520, loses: 520, speed: 88 } };
 const TEMPER = 12000; // So long after the last blow an amoeba is still angry
 const SPLITS = { amoeba: 'amoebaHalf', amoebaHalf: 'amoebaQuarter' };
@@ -256,6 +256,7 @@ module.exports = function createWildlife(ctx) {
     const { c, playerId, dist } = prey, touching = npc.radius + (c.radius || 9);
     if (combat.isBusy(npc)) return coast(npc);            // Reeling after a miss, or getting out of the way
     if (now < m.landsAt) return coast(npc, 0.82);         // Coils up. The dart itself is up to combat.js
+    if (now < m.offAt) return coast(npc, 0.82);           // Hangs on
     if (now < m.awayUntil) {
       if (!m.isOff) Object.assign(npc, { vx: cos(m.awayWay) * HUNT.off * STEP, vy: sin(m.awayWay) * HUNT.off * STEP });
       m.isOff = true;
@@ -279,7 +280,8 @@ module.exports = function createWildlife(ctx) {
     const impact = Strikes.impactOf(Strikes.styleOf(npc, true)), way = angleTo(c, npc) + (random() - 0.5) * 1.2;
     m.landsAt = landsAt;
     m.isOff = false;
-    m.awayUntil = m.landsAt + HUNT.flight;
+    m.offAt = m.landsAt + between(HUNT.hangsOn);
+    m.awayUntil = m.offAt + HUNT.flight;
     m.awayWay = Terrain.openAngle(npc.x, npc.y, way, HUNT.ring, npc.radius);
     m.biteAt = m.landsAt + between(HUNT.every) - impact - 750; // So long it needs from its ring to the next bite
     if (random() < 0.4) m.spin = -m.spin;
