@@ -1654,14 +1654,14 @@ body:not(.may-cheat) .only-cheats { display: none; }
 .discovery i { color: var(--gold); font-style: normal; }
 
 /* New here: the ring runs empty (safety.js) */
-.safe-clock { --glow: 143, 240, 207; display: flex; align-items: center; gap: 9px; width: 100%; margin-bottom: 10px; padding: 5px 10px 5px 5px; font: inherit; text-align: left; color: var(--text); background: linear-gradient(100deg, rgba(var(--glow), 0.2), rgba(var(--glow), 0.05)), var(--panel); border: 1px solid rgba(var(--glow), 0.55); border-radius: 23px; box-shadow: 0 0 16px rgba(var(--glow), 0.22); cursor: pointer; transition: border-color 1s, box-shadow 1s; }
+.safe-clock { --glow: 143, 240, 207; display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 10px; padding: 5px 16px 5px 5px; font: inherit; text-align: left; color: var(--text); background: linear-gradient(100deg, rgba(var(--glow), 0.2), rgba(var(--glow), 0.05)), var(--panel); border: 1px solid rgba(var(--glow), 0.55); border-radius: 23px; box-shadow: 0 0 16px rgba(var(--glow), 0.22); cursor: pointer; transition: border-color 1s, box-shadow 1s; }
 .safe-clock:hover { background: linear-gradient(100deg, rgba(var(--glow), 0.3), rgba(var(--glow), 0.1)), var(--panel); }
 .safe-clock.hidden { display: none; }
-.safe-clock .ring { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: conic-gradient(rgb(var(--glow)) calc(var(--left, 1) * 360deg), rgba(var(--glow), 0.16) 0); }
+.safe-clock .ring { position: relative; flex: none; display: grid; place-items: center; width: 33px; height: 33px; border-radius: 50%; background: conic-gradient(rgb(var(--glow)) calc(var(--left, 1) * 360deg), rgba(var(--glow), 0.16) 0); }
 .safe-clock .ring::before { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: #0a1c2d; }
-.safe-clock svg { position: relative; width: 19px; height: 19px; fill: rgba(var(--glow), 0.3); stroke: rgb(var(--glow)); stroke-width: 1.8; stroke-linejoin: round; }
+.safe-clock svg { position: relative; width: 17px; height: 17px; fill: rgba(var(--glow), 0.3); stroke: rgb(var(--glow)); stroke-width: 1.8; stroke-linejoin: round; }
 .safe-clock b { display: block; font-size: 19px; line-height: 20px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.3px; color: rgb(var(--glow)); }
-.safe-clock small { display: block; font-size: 11px; line-height: 13px; white-space: nowrap; color: #bfe3dc; }
+.safe-clock small { display: block; font-size: 10.5px; line-height: 13px; white-space: nowrap; color: #bfe3dc; }
 .safe-clock.hurry { --glow: 255, 205, 100; }
 .safe-clock.hurry small { color: #f0dcb0; }
 .safe-clock.over { --glow: 255, 140, 125; animation: over 1.1s ease-in-out infinite alternate; }
@@ -2037,7 +2037,7 @@ body:has(.ranks:not(.hidden)) :is(.colony-hud, .biome-mark) { visibility: hidden
 .small .sign::after { top: calc(100% + 5px); left: 0; padding: 6px 12px; font-size: 13px; transform: translate(0, -5px); }
 .small .sign:is(:hover, .told)::after { transform: none; }
 .small .colony-hud { top: var(--under, 200px); left: var(--left); right: max(10px, env(safe-area-inset-right)); width: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; }
-.small .safe-clock { width: auto; margin: 0; padding: 3px 12px 3px 4px; }
+.small .safe-clock { width: auto; margin: 0; padding: 3px 16px 3px 4px; }
 .small .safe-clock .ring { width: 30px; height: 30px; }
 .small .safe-clock svg { width: 16px; height: 16px; }
 .small .safe-clock b { font-size: 16px; line-height: 17px; }
