@@ -248,23 +248,25 @@ const Dust = (() => {
     vesicles: { count: 0, scraps: [255, 206, 124], bubbles: 14 }
   };
 
+  const lying = (o) => min(0.85, Minerals.seenAt(o).deep); // Some things are down on the floor already
+
   // Something to break open is broken
   function crumble(o) {
     if (!near(o.x, o.y)) return;
-    const R = o.radius, how = MADE[o.kind] || MADE.pumice, [light, dark] = Minerals.tones(o), tone = () => mix(light, dark, random() ** 1.4);
+    const R = o.radius, how = MADE[o.kind] || MADE.pumice, [light, dark] = Minerals.tones(o), tone = () => mix(light, dark, random() ** 1.4), low = lying(o);
     const spot = (far) => { const way = random() * TAU, d = R * far * sqrt(random()); return [o.x + cos(way) * d, o.y + sin(way) * d, way]; };
     some(8, (i) => {
       const [x, y, way] = spot(0.6);
-      add('cloud', x, y, { way, out: between(8, 34), fall: 9, last: between(1.9, 3.4), size: R * between(0.6, 1.05), tone: mix(light, dark, 0.45), kind: i % 3, thick: 0.8 });
+      add('cloud', x, y, { way, out: between(8, 34), fall: 9, from: low, last: between(1.9, 3.4), size: R * between(0.6, 1.05), tone: mix(light, dark, 0.45), kind: i % 3, thick: 0.8 });
     });
     some(how.count, () => {
-      const [x, y, way] = spot(0.75), from = random() * R / DEPTH * 0.7, size = R * between(0.1, 0.24), fling = { way, from, out: between(12, 95), fall: between(2.2, 3.8) };
+      const [x, y, way] = spot(0.75), from = max(low, random() * R / DEPTH * 0.7), size = R * between(0.1, 0.24), fling = { way, from, out: between(12, 95), fall: between(2.2, 3.8) };
       if (how.flesh) return add('ball', x, y, { ...fling, size: size * 1.1, tone: tone() });
       shard(x, y, how.form, { ...fling, size: size * (how.long || 1), tone: how.crust && random() < 0.4 ? how.crust : tone(), clear: how.clear, glints: how.glints });
     });
     some(26, () => {
       const [x, y, way] = spot(0.9);
-      add('grain', x, y, { way, from: random() * R / DEPTH, out: between(10, 130), fall: between(3.2, 6.5), size: between(0.5, 1.7), tone: tone() });
+      add('grain', x, y, { way, from: max(low, random() * R / DEPTH), out: between(10, 130), fall: between(3.2, 6.5), size: between(0.5, 1.7), tone: tone() });
     });
     if (how.scraps) some(9, () => {
       const [x, y, way] = spot(0.8);
@@ -272,7 +274,7 @@ const Dust = (() => {
     });
     if (how.embers) some(10, () => {
       const [x, y, way] = spot(0.6);
-      add('ember', x, y, { way, out: between(20, 110), fall: between(3, 5), size: between(4, 9), tone: how.embers });
+      add('ember', x, y, { way, from: low, out: between(20, 110), fall: between(3, 5), size: between(4, 9), tone: how.embers });
     });
     if (how.bubbles) some(how.bubbles, () => {
       const [x, y, way] = spot(0.8);
@@ -284,7 +286,7 @@ const Dust = (() => {
     if (!near(o.x, o.y)) return;
     const R = o.radius, how = MADE[o.kind] || MADE.pumice, [light, dark] = Minerals.tones(o), way = random() * TAU;
     some(5, (i) => {
-      const a = way + between(-0.5, 0.5), at = [o.x + cos(a) * R * 0.75, o.y + sin(a) * R * 0.75], fling = { way: a, out: between(20, 90), fall: between(2.6, 5), tone: mix(light, dark, random()) };
+      const a = way + between(-0.5, 0.5), at = [o.x + cos(a) * R * 0.75, o.y + sin(a) * R * 0.75], fling = { way: a, from: lying(o), out: between(20, 90), fall: between(2.6, 5), tone: mix(light, dark, random()) };
       if (i < 2 && how.form) shard(...at, how.form, { ...fling, size: R * between(0.06, 0.12) * (how.long || 1), clear: how.clear });
       else add('grain', ...at, { ...fling, size: between(0.5, 1.4) });
     });

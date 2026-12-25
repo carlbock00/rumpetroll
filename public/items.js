@@ -164,9 +164,10 @@ function initItems() {
 // ---------- Breaking objects ----------
 // The standing object at a point in the world, as something creatures can attack
 function objectAt(x, y) {
-  const found = Landmarks.objectsNear(x, y, 100)
-    .filter(o => !isBroken(o.id) && Math.hypot(o.x - x, o.y - y) < o.radius + 8)
-    .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+  const farFrom = (o) => { const at = Minerals.seenAt(o); return Math.hypot(at.x - x, at.y - y) / at.k; };
+  const found = Landmarks.objectsNear(x, y, 100 + Math.hypot(x - camera.x, y - camera.y) * Sea.LEAN) // What lies on the floor is seen elsewhere than it is
+    .filter(o => !isBroken(o.id) && farFrom(o) < o.radius + 8)
+    .sort((a, b) => farFrom(a) - farFrom(b))[0];
   if (!found) return null;
   return objectTargets[found.id] ||= {
     ...found, isObject: true, fullHealth: found.hp, health: objectStates[found.id]?.hp ?? found.hp
@@ -869,7 +870,13 @@ function drawObjects(t) {
 // What rises from an object or glints on it, over the solid thing itself
 function drawAir(o, t) {
   const R = o.radius;
-  if (o.kind === 'pumice') {
+  if (o.kind === 'bloomVent') drawPuffs(o);
+  else if (o.kind === 'meteorite') { // Sparks that drift up from the heat
+    for (let i = 0; i < 5; i++) {
+      const phase = (t * 0.13 + i / 5 + o.seed * 0.01) % 1, a = o.seed + i * 2.4 + Math.floor(t * 0.13 + i / 5 + o.seed * 0.01) * 1.7, { x, y } = Minerals.seenAt(o), far = R * (0.5 + phase * 0.8), rise = 1 + phase * 0.22;
+      drawGlow(camera.x + (x - camera.x) * rise + Math.cos(a) * far, camera.y + (y - camera.y) * rise + Math.sin(a) * far, 2.2 + 2.4 * Math.sin(phase * Math.PI), '196, 140, 255', 0.75 * Math.sin(phase * Math.PI) * (0.7 + 0.3 * Math.sin(t * 9 + i * 3)));
+    }
+  } else if (o.kind === 'pumice') {
     for (let i = 0; i < 4; i++) {
       const phase = (t * 0.22 + i / 4 + o.seed * 0.01) % 1;
       drawBubble(o.x + Math.sin(i * 5 + o.seed + t * 0.9) * R * 0.45, o.y - R * 0.3 - phase * 52, 1.4 + (i % 3) * 0.7 + phase, 0.8 * (1 - phase) * Math.min(1, phase * 6));
@@ -877,6 +884,20 @@ function drawAir(o, t) {
   } else if (['pyrite', 'geode', 'ice', 'sulfur'].includes(o.kind)) {
     const beat = t * 0.55 + o.seed, glint = Math.max(0, Math.sin(beat * 2)) ** 24, at = Math.floor(beat * 2 / (Math.PI * 2)) * 2.4;
     if (glint > 0.05) drawGlint(o.x + Math.cos(at) * R * 0.38, o.y - R * 0.12 + Math.sin(at) * R * 0.3, R * 0.42 * glint, glint);
+  }
+}
+
+// What a bloom vent puffs out: specks that rise from the floor and drift apart
+function drawPuffs(o) {
+  const { n, since, every } = Minerals.puffOf(o), grown = Math.min(1, (Date.now() - o.bornAt) / 900, (o.goneAt - Date.now()) / 4000);
+  if (grown < 0.3) return;
+  for (let puff = 0; puff < 2; puff++) for (let i = 0; i < 16; i++) {
+    const own = (k) => cellRandom(n - puff, i * 7 + k, o.seed), p = (since + puff * every - 0.15 - own(1) * 0.45) / (2.6 + own(2) * 2);
+    if (p <= 0 || p >= 1) continue;
+    const a = own(3) * Math.PI * 2 + p * 0.7, far = o.radius * (0.25 + (0.7 + own(4) * 2.1) * Math.sqrt(p)), k = 1 / (1 + Sea.LEAN * Math.max(0, 0.86 - p * 1.05)), size = 2.4 + own(5) * 2.6;
+    const x = camera.x + (o.x + Math.cos(a) * far - camera.x) * k, y = camera.y + (o.y + Math.sin(a) * far - camera.y) * k, seen = Math.sin(p * Math.PI) ** 0.7 * grown;
+    drawGlow(x, y, size * 2.6 * k, '120, 255, 190', 0.34 * seen);
+    drawGlow(x, y, size * 0.8 * k, '240, 255, 220', 0.95 * seen);
   }
 }
 
@@ -908,11 +929,11 @@ function drawGlint(x, y, r, alpha) {
 function drawObjectHealth(o) {
   const state = objectStates[o.id];
   if (!state || state.broken) return;
-  const w = 36, y = o.y - o.radius - 12;
+  const at = Minerals.seenAt(o), w = 36, y = at.y - o.radius * at.k - 12;
   ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-  ctx.fillRect(o.x - w / 2, y, w, 4);
+  ctx.fillRect(at.x - w / 2, y, w, 4);
   ctx.fillStyle = '#e8d9a8';
-  ctx.fillRect(o.x - w / 2, y, w * state.hp / o.hp, 4);
+  ctx.fillRect(at.x - w / 2, y, w * state.hp / o.hp, 4);
 }
 
 // Pointing at an object names it and what it holds
@@ -928,24 +949,25 @@ function drawHover(objects) {
       ctx.fillStyle = 'white';
       ctx.fillText(item.n > 1 ? countText(item.kind, item.n) : Landmarks.ITEMS[item.kind].name, item.x, item.y + 30);
     }
-    hovered = objects.find(o => !isBroken(o.id) && Math.hypot(o.x - x, o.y - y) < o.radius + 8);
+    hovered = objects.find(o => { const at = Minerals.seenAt(o); return !isBroken(o.id) && Math.hypot(at.x - x, at.y - y) < (o.radius + 8) * at.k; });
   }
   canvas.style.cursor = hovered || overItem ? 'pointer' : '';
   if (!hovered) return;
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.arc(hovered.x, hovered.y, hovered.radius + 7, 0, Math.PI * 2);
+  const at = Minerals.seenAt(hovered), wide = (hovered.radius + 7) * at.k;
+  ctx.arc(at.x, at.y, wide, 0, Math.PI * 2);
   ctx.stroke();
   const kinds = Object.keys(hovered.drops);
-  const y = hovered.y + hovered.radius + 24;
+  const y = at.y + wide + 17;
   ctx.font = '12px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'white';
   const name = Landmarks.OBJECTS[hovered.kind].name;
-  ctx.fillText(name, hovered.x, y);
-  const left = hovered.x + ctx.measureText(name).width / 2 + 14;
+  ctx.fillText(name, at.x, y);
+  const left = at.x + ctx.measureText(name).width / 2 + 14;
   kinds.forEach((kind, i) => drawItemShape(ctx, kind, left + i * 18, y, 7));
 }
 
@@ -989,9 +1011,15 @@ function drawObject(o, x, y, t) {
     if (glint > 0.05) glow(x + R * 0.1, y - R * 0.45, 12, '255, 245, 200', glint);
   } else if (o.kind === 'meteorite') {
     // A cratered visitor from space, still faintly glowing in its cracks
-    glow(x, y, R * 2.1, '150, 110, 255', 0.13 + Math.sin(t * 1.1 + o.seed) * 0.03);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-    rockPath(x + 6, y + 8, R, o.seed, 13); ctx.fill();
+    for (let i = 0; i < 11; i++) { // What the blow threw out of its crater
+      const a = o.seed + i * 0.571 + Math.sin(i * 7) * 0.2, from = R * 1.7, to = R * (2.3 + (i * 5 % 4) * 0.3), w = 0.05;
+      polygon(ctx, [[x + Math.cos(a - w) * from, y + Math.sin(a - w) * from], [x + Math.cos(a) * to, y + Math.sin(a) * to], [x + Math.cos(a + w) * from, y + Math.sin(a + w) * from]]);
+      ctx.fillStyle = 'rgba(170, 176, 190, 0.16)'; ctx.fill();
+    }
+    rockPath(x, y, R * 1.75, o.seed + 3, 17);
+    ctx.fillStyle = 'rgba(4, 8, 16, 0.42)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(168, 172, 186, 0.34)'; ctx.lineWidth = R * 0.16; ctx.stroke();
+    glow(x, y, R * 2.1, '150, 110, 255', 0.24 + Math.sin(t * 1.1 + o.seed) * 0.05);
     rockPath(x, y, R, o.seed, 13);
     ctx.fillStyle = '#2c2630'; ctx.fill();
     ctx.strokeStyle = '#6d5b70'; ctx.lineWidth = 2; ctx.stroke();
@@ -1026,22 +1054,19 @@ function drawObject(o, x, y, t) {
       ctx.strokeStyle = 'rgba(140, 110, 10, 0.6)'; ctx.lineWidth = 1; ctx.stroke();
     }
   } else if (o.kind === 'bloomVent') {
-    // Pale mineral towers breathing out a green, plankton-rich plume. Grows in, sinks away when dry
+    // A flower on the floor that opens for every puff. Grows in, withers when it is dry
     const size = Math.min(1, (Date.now() - o.bornAt) / 600, Math.max(0, (o.goneAt - Date.now()) / 4000));
     const S = R * size;
     if (S < 1) return;
     glow(x, y, S * 4.5, '110, 255, 170', 0.13 + Math.sin(t * 1.4 + o.seed) * 0.03);
-    [[-0.55, 0.3, 0.5], [0.6, 0.2, 0.46], [0.1, 0.65, 0.4], [0, -0.1, 0.78]].forEach(([dx, dy, s], i) => {
-      const tx = x + dx * S, ty = y + dy * S, r = s * S;
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-      rockPath(tx + 3, ty + 4, r, o.seed + i); ctx.fill();
-      rockPath(tx, ty, r, o.seed + i);
-      ctx.fillStyle = '#9fae9f'; ctx.fill();
-      rockPath(tx - r * 0.08, ty - r * 0.1, r * 0.74, o.seed + i + 2);
-      ctx.fillStyle = '#dfe8d8'; ctx.fill();
-      ctx.fillStyle = `rgba(40, 110, 80, ${0.8 + Math.sin(t * 2 + i) * 0.15})`;
-      ctx.beginPath(); ctx.arc(tx, ty, r * 0.34, 0, Math.PI * 2); ctx.fill();
-    });
+    const { since, every } = Minerals.puffOf(o), open = since < 0.55 ? since / 0.55 : 1 - (since - 0.55) / (every - 0.55);
+    for (const [count, long, wide, color, edge] of [[9, 1.15 + 0.5 * open, 0.42, '#4f9d8c', '#a9ecd2'], [7, 0.75 + 0.45 * open, 0.36, '#86d8bc', '#ffc6cf']]) for (let i = 0; i < count; i++) {
+      const a = o.seed + (i + (count === 7 ? 0.5 : 0)) / count * Math.PI * 2, tip = S * long, side = S * wide, at = (far, off) => [x + Math.cos(a) * far - Math.sin(a) * off, y + Math.sin(a) * far + Math.cos(a) * off];
+      ctx.beginPath(); ctx.moveTo(...at(0, 0)); ctx.quadraticCurveTo(...at(tip * 0.6, side * 1.5), ...at(tip, 0)); ctx.quadraticCurveTo(...at(tip * 0.6, -side * 1.5), ...at(0, 0));
+      ctx.fillStyle = color; ctx.fill();
+      ctx.strokeStyle = edge; ctx.lineWidth = 1.4; ctx.stroke();
+    }
+    glow(x, y, S * (0.7 + 0.5 * open), '214, 255, 150', 0.7 + 0.3 * open);
     for (let i = 0; i < 9; i++) {
       const phase = (t * 0.2 + i / 9) % 1, a = o.seed + i * 2.399 + Math.sin(t * 0.5 + i) * 0.3;
       ctx.fillStyle = `rgba(130, 255, 180, ${0.2 * (1 - phase) * size})`;

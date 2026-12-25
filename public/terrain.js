@@ -546,7 +546,7 @@
 
   // ---------- Solid objects ----------
   // Standing boulders and the like are solid as well. What is broken is known to whoever asks
-  const SOLID = { dome: 0.82, pumice: 0.85, pyrite: 0.85, meteorite: 0.88, ice: 0.85, geode: 0.85 }; // Share of their radius
+  const SOLID = { dome: 0.82, pumice: 0.85, pyrite: 0.85, ice: 0.85, geode: 0.85 }; // Share of their radius. Meteorites and bloom vents lie on the floor
   let isBroken = () => false;
   const setBroken = (fn) => { isBroken = fn; };
 
