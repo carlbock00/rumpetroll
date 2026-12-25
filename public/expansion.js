@@ -68,7 +68,7 @@ const CREATURE_ABILITIES = {
     { id: 'sword', track: 'Stinger', flag: 'hasSword', icon: '⚔️', name: 'Stinger', effect: '+37 damage, 2× head-on', cost: { plankton: 25, silica: 1, pyrite: 2 } },
     { id: 'phago', track: 'Stinger', perk: 'phago', needs: 'sword', icon: '👄', name: 'Phagocytosis', effect: 'Kills: +40 health, +3 plankton', cost: { plankton: 30, enzyme: 1, flavin: 1 } },
     { id: 'nova', track: 'Stinger', perk: 'nova', needs: 'phago', icon: '☣️', name: 'Toxin Nova', effect: 'E to blast all around', cost: { plankton: 40, sulfur: 3, ribozyme: 1 } },
-    { id: 'protector', track: 'Protector', flag: 'hasProtector', icon: '⛨', name: 'Protector', effect: 'Where it stands still, all in its circle take only a tenth of the damage. Lives on ATP', cost: { plankton: 20, lipid: 2 } },
+    { id: 'protector', track: 'Protector', flag: 'hasProtector', icon: '⛨', name: 'Protector', effect: 'Where it stands still, it blows a bubble: everybody inside takes only a tenth of the damage. Lives on ATP', cost: { plankton: 20, lipid: 2 } },
     { id: 'spicules', track: 'Protector', perk: 'spicules', needs: 'protector', icon: '🌵', name: 'Spicules', effect: 'Reflect 60% of bites', cost: { atp: 15, silica: 2 } },
     { id: 'sanctuary', track: 'Protector', perk: 'sanctuary', needs: 'spicules', icon: '🏥', name: 'Sanctuary', effect: 'Heals all who touch it 4× faster', cost: { atp: 25, lipid: 2, ribozyme: 1 } },
     { id: 'hybrid', perk: 'hybrid', needsAny: ['twin', 'nova', 'sanctuary'], icon: '🧬', name: 'Hybrid', effect: 'Opens the other two tracks to this cell', cost: { plankton: 50, ribozyme: 2, flavin: 2, nucleotide: 1 } }
@@ -170,7 +170,7 @@ function fighterLevels(id) {
   return {
     motorTail: { of: 'Swimmer', field: 'cellSpeedLevel', icon: '🌊', name: 'Speed', costs: [{ plankton: 8 }, { plankton: 12 }, { plankton: 18, flavin: 1 }] },
     sword: { of: 'Stinger', field: 'cellStrengthLevel', icon: '⚡', name: 'Damage', costs: [{ plankton: 8 }, { plankton: 12 }, { plankton: 18, silica: 1 }, { plankton: 25, silica: 2, ribozyme: 1 }] },
-    protector: { of: 'Protector', field: 'cellHealthLevel', icon: '⛨', name: 'Circle', costs: [{ atp: 8 }, { atp: 20, lipid: 1 }, { atp: 45, lipid: 2, flavin: 1 }] }
+    protector: { of: 'Protector', field: 'cellHealthLevel', icon: '⛨', name: 'Bubble', costs: [{ atp: 8 }, { atp: 20, lipid: 1 }, { atp: 45, lipid: 2, flavin: 1 }] }
   }[id];
 }
 function jobTrack(id) {
@@ -184,7 +184,7 @@ function trackGain(tad, track, level = tad[track.field] || 0) {
   const gain = (of) => Math.round(of(after) - of(before));
   if (track.name === 'Damage') gains.push(`+${gain(attackDamageOf)} damage`);
   if (track.name === 'Storage') gains.push(`+${gain(storageOf)} storage`);
-  if (track.name === 'Circle') gains.push(`Reaches ${Structures.protects(after, 'radius')}, holds ${Structures.protects(after, 'holds')} ATP, takes ${Structures.protects(after, 'burns')} an hour`);
+  if (track.name === 'Bubble') gains.push(`Reaches ${Structures.protects(after, 'radius')}, holds ${Structures.protects(after, 'holds')} ATP, takes ${Structures.protects(after, 'burns')} an hour`);
   if (track.name === 'Speed') gains.push(`+${gain(t => (t.cellSpeedLevel ? CELL_SPEED_BONUSES[t.cellSpeedLevel - 1] : 0) * 100)}% speed`);
   if (track.field === 'jobLevel') {
     if (grown('room')) gains.push(`Holds ${grown('room')}, and ${grown('atp')} ATP`);

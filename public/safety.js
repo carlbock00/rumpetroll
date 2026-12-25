@@ -69,7 +69,7 @@ const Safety = (() => {
     hasWarned = true;
     const { p, hours, outside } = Home.state(), n = outside.length;
     warning.textContent = !p ? 'Your colony stays in the sea while you are away, and could be destroyed.' : !hours ? 'Your Protector has no ATP. While you are away your colony could be destroyed.'
-      : n ? `${n === 1 ? 'One of your creatures is' : `${n} of your creatures are`} outside the circle. Nobody protects ${n === 1 ? 'it' : 'them'} while you are away.` : `Your Protector has ATP for ${inWords(hours)}. After that your colony could be destroyed.`;
+      : n ? `${n === 1 ? 'One of your creatures is' : `${n} of your creatures are`} outside the bubble. Nobody protects ${n === 1 ? 'it' : 'them'} while you are away.` : `Your Protector has ATP for ${inWords(hours)}. After that your colony could be destroyed.`;
     warning.classList.remove('hidden');
     const button = byId('goalBtn');
     button.classList.add('hinted');

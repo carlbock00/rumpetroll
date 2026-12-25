@@ -1,6 +1,5 @@
 // What a base is doing, so that one can see it at a glance: a ring around each worker that fills up
-// while it works, charges around a Protector that go out one by one, streams in the tubes and from
-// cell to cell, and a sign at whoever has stopped for want of something. How the work itself goes is in
+// while it works, charges around a Protector that go out one by one, streams in the tubes, and a sign at whoever has stopped for want of something. How the work itself goes is in
 // structures.js and base.js, and what keeps it going in home.js. Loaded before game.js, sharing its scope.
 const Works = (() => {
   const { min, max, floor, round, sin, cos, atan2, hypot, exp, PI } = Math, TAU = 2 * PI;
@@ -13,21 +12,20 @@ const Works = (() => {
   const paceAt = (c) => Biomes.valueAt('atp', c.x, c.y);
   const an = (n) => (n >= 10 ? round(n) : round(n * 10) / 10); // An hour
   const usesPlankton = (c) => c.job === 'power' || c.job === 'storage';
-  const usesAtp = (c) => !!c.hasProtector || ['gland', 'ribo', 'storage'].includes(c.job);
 
   // ---------- Who does what, and what is in the way ----------
   // is: 'runs', 'waits' (it will go on by itself), 'lacks' (it won't) or 'rests'. sign: what it needs, as an item, or
-  // 'link', 'farm'. text: the same in words, for its card
-  const isTouching = (a, b) => (sameBody(a, b) && slotsTouch(a.body, b.body)) || !!lineBetween(a, b);
-  const feeds = (net, me) => net.some(c => c !== me && (isFarmer(c) || (c.job === 'storage' && c.food >= 1)));
-  function statusOf(c, net) {
-    const atp = c.atp || 0, status = (is, text, sign) => ({ is, text, sign });
+  // 'link', 'farm', 'home'. text: the same in words, for its card
+  const hasStock = (net, me) => net.some(c => c !== me && (isFarmer(c) || (c.job === 'storage' && c.food >= 1)));
+  function statusOf(c, net) { // net: those it is linked with by nanotubes
+    const pool = Home.poolOf(c), atp = Structures.atpOf(pool), isFull = Home.roomIn(pool) < 0.01, isHome = Base.isBase(pool), status = (is, text, sign) => ({ is, text, sign });
+    const lacksAtp = () => (isHome || !myTadpoles.some(Base.isSettled) ? status('lacks', 'Needs ATP', 'atp') : status('lacks', 'Needs ATP: bring it into the bubble', 'home'));
     if (c.type === 'bacteria') {
       const isWanted = net.some(usesPlankton);
       if (!c.isFarming) return isWanted ? status('lacks', 'Not farming: click “Farm”', 'farm') : status('rests', 'Not farming');
       if (heldOf(c, 'plankton') < getFoodCapacity(c)) return status('runs', `Farms ${an(farmsAnHour(c))} plankton an hour`);
       if (isWanted) return status('waits', 'Full: nobody needs more');
-      return myTadpoles.some(usesPlankton) ? status('lacks', 'Full: connect it to a Powerhouse', 'link') : status('waits', 'Full: drag its plankton to others');
+      return myTadpoles.some(usesPlankton) ? status('lacks', 'Full: link it to a Powerhouse with a nanotube', 'link') : status('waits', 'Full: drag its plankton to others');
     }
     if (c.hasProtector) {
       if (atp && !c.open) return status('waits', 'On the move');
@@ -36,27 +34,27 @@ const Works = (() => {
       return hours < 1 ? status('lacks', `${Safety.inWords(hours)} left`, 'atp') : status('runs', hours === Infinity ? 'Never runs out' : `Runs for ${Safety.inWords(hours)}`);
     }
     if (c.job === 'power') {
-      if (!c.jobBusy && Structures.atpRoom(c) <= 0) return net.some(o => o !== c && usesAtp(o)) || !myTadpoles.some(o => o !== c && usesAtp(o)) ? status('waits', 'Full of ATP') : status('lacks', 'Full: connect it to the Protector', 'link');
+      if (!c.jobBusy && isFull) return isHome || !myTadpoles.some(Base.isSettled) ? status('waits', 'Full of ATP') : status('lacks', 'Full: bring it into the bubble', 'home');
       if (c.jobBusy || heldOf(c, 'plankton') >= 2) {
         const powers = net.filter(o => o.job === 'power'), can = 3600000 / Structures.grown(c, 'time') * paceAt(c), farmed = net.filter(isFarmer).reduce((sum, o) => sum + farmsAnHour(o), 0);
         return status('runs', `Makes ${an(net.some(o => o.job === 'storage' && o.food > 4) ? can : farmed ? min(can, farmed / 2 / powers.length) : can)} ATP an hour`);
       }
-      return feeds(net, c) ? status('waits', 'Waits for plankton') : status('lacks', 'Needs plankton: connect a bacterium that farms', 'plankton');
+      return hasStock(net, c) ? status('waits', 'Waits for plankton') : status('lacks', 'Needs plankton: link a bacterium that farms with a nanotube', 'plankton');
     }
-    if (c.job === 'gland') return atp >= 1 ? status('runs', `${floor(atp)} shots`) : status('lacks', 'Needs ATP to shoot', 'atp');
+    if (c.job === 'gland') return atp >= 1 ? status('runs', `${floor(atp + 1e-6)} shots`) : lacksAtp();
     if (c.job === 'ribo') {
       if (c.jobBusy) return status('runs', 'Makes 2 enzymes');
       if ((c.items?.enzyme || 0) >= 6) return status('waits', 'Full of enzymes');
-      return atp < 3 ? status('lacks', 'Needs ATP', 'atp') : status('lacks', 'Needs a nucleotide', 'nucleotide');
+      return atp < 3 ? lacksAtp() : status('lacks', 'Needs a nucleotide', 'nucleotide');
     }
     return null;
   }
 
   // ---------- What flows where ----------
-  // As shareStep() would have it, for as long as it goes on: plankton from those who farm to the Powerhouses, ATP from
-  // there to whoever needs it, and what is left into a Vacuole. Every piece of the way: { a, b, isLine, kind, rate }
+  // As workStep() would have it, for as long as it goes on: plankton through the nanotubes, from those who farm to the Powerhouses,
+  // and what is left into a Vacuole. ATP needs no tube: it is there for everybody in the base. { a, b, kind, rate } for every tube on the way
   function streamsOf(net) {
-    const pieces = new Map(), used = new Set(), next = new Map(net.map(t => [t, net.filter(o => o !== t && isTouching(t, o))]));
+    const pieces = new Map(), next = new Map(net.map(t => [t, net.filter(o => o !== t && lineBetween(t, o))]));
     function wayTo(from, isGoal) {
       const came = new Map([[from, null]]);
       for (const t of came.keys()) {
@@ -70,25 +68,16 @@ const Works = (() => {
       for (let i = 1; i < way.length; i++) {
         const [a, b] = [way[i - 1], way[i]], key = `${a.id}>${b.id} ${kind}`, piece = pieces.get(key);
         if (piece) piece.rate += rate;
-        else pieces.set(key, { a, b, isLine: !(sameBody(a, b) && slotsTouch(a.body, b.body)), kind, rate });
+        else pieces.set(key, { a, b, kind, rate });
       }
       return true;
     }
-    const back = (way) => way && [...way].reverse();
-    const stuck = (p) => !p.jobBusy && Structures.atpRoom(p) <= 0, powers = net.filter(c => c.job === 'power' && !stuck(c)), stores = net.filter(c => c.job === 'storage');
-    const hasRoom = (c) => storageOf(c) - storedIn(c) > 10, fed = new Set(powers.filter(p => p.jobBusy || heldOf(p, 'plankton') >= 2));
+    const isStuck = (p) => !p.jobBusy && Home.roomIn(Home.poolOf(p)) < 0.01, powers = net.filter(c => c.job === 'power' && !isStuck(c)), stores = net.filter(c => c.job === 'storage'), fed = new Set();
     for (const f of net.filter(isFarmer)) {
-      const way = wayTo(f, t => powers.includes(t)) || wayTo(f, t => stores.includes(t) && hasRoom(t));
+      const way = wayTo(f, t => powers.includes(t)) || wayTo(f, t => stores.includes(t) && storageOf(t) - storedIn(t) > 10);
       if (run(way, 'plankton', farmsAnHour(f))) fed.add(way.at(-1));
     }
-    for (const p of powers) if (!fed.has(p) || !net.some(isFarmer)) if (run(back(wayTo(p, t => stores.includes(t) && t.food >= 1)), 'plankton', 200)) fed.add(p);
-    const makers = powers.filter(p => fed.has(p)), gives = (t) => makers.includes(t) || (stores.includes(t) && t.atp >= 1);
-    const wants = (c) => (c.hasProtector ? (c.open > 0 || Structures.atpRoom(c) > 0.5) : ['gland', 'ribo'].includes(c.job) && Structures.atpRoom(c) >= 0.5);
-    for (const c of net.filter(wants)) {
-      const way = back(wayTo(c, t => makers.includes(t)) || wayTo(c, gives));
-      if (run(way, 'atp', c.hasProtector && Structures.atpRoom(c) < 0.5 ? 20 : 60)) used.add(way[0]);
-    }
-    for (const p of makers) if (!used.has(p)) run(wayTo(p, t => stores.includes(t) && Structures.atpRoom(t) > 0), 'atp', 60);
+    for (const p of powers) if (!fed.has(p)) run(wayTo(p, t => stores.includes(t) && t.food >= 1)?.reverse(), 'plankton', 200);
     return [...pieces.values()];
   }
 
@@ -105,7 +94,7 @@ const Works = (() => {
       if (net.length > 1) streams.push(...streamsOf(net));
     }
     tubes = new Map();
-    for (const s of streams) if (s.isLine) tubes.set(pairOf(s.a, s.b), [...(tubes.get(pairOf(s.a, s.b)) || []), s]);
+    for (const s of streams) tubes.set(pairOf(s.a, s.b), [...(tubes.get(pairOf(s.a, s.b)) || []), s]);
   }
   const statusFor = (c) => statuses.get(c) || null;
 
@@ -131,10 +120,10 @@ const Works = (() => {
     }
   }
   // Inside of a tube between two of ours (bodies.js). Returns false if nothing flows there
-  function drawTube(a, b) {
+  function drawTube(a, b, p = placeOf(a), q = placeOf(b)) {
     const flows = tubes.get(pairOf(a, b));
     if (!flows) return false;
-    const p = placeOf(a), q = placeOf(b), m = bendOf(p.x, p.y, q.x, q.y), long = hypot(q.x - p.x, q.y - p.y);
+    const m = bendOf(p.x, p.y, q.x, q.y), long = hypot(q.x - p.x, q.y - p.y);
     ctx.lineCap = 'round';
     for (const [i, { a: from, kind, rate }] of flows.entries()) {
       const lane = flows.length > 1 ? (i - (flows.length - 1) / 2) * 5 : 0, way = atan2(q.y - p.y, q.x - p.x) + PI / 2, ox = cos(way) * lane, oy = sin(way) * lane, isBack = from !== a;
@@ -172,7 +161,7 @@ const Works = (() => {
   }
   // What a Protector has left, as so many charges around it
   function charges(c, now) {
-    const { x, y } = placeOf(c), R = ringAround(c, 8), has = (c.atp || 0) / Structures.atpHeld(c) * CHARGES, isLow = has < CHARGES / 4, beat = 0.6 + 0.4 * sin(now / 190);
+    const { x, y } = placeOf(c), R = ringAround(c, 8), pool = Home.poolOf(c), has = Structures.atpOf(pool) / Structures.holdOf(pool) * CHARGES, isLow = statuses.get(c)?.is === 'lacks', beat = 0.6 + 0.4 * sin(now / 190);
     ctx.lineCap = 'butt';
     for (let i = 0; i < CHARGES; i++) {
       const from = -PI / 2 + (i + 0.13) / CHARGES * TAU, wide = 0.74 / CHARGES * TAU, share = clamp(has - i);
@@ -200,6 +189,10 @@ const Works = (() => {
       ctx.lineWidth = 2.2;
       ctx.beginPath(); ctx.moveTo(-7, 3.5); ctx.lineTo(-2.6, 1.3); ctx.moveTo(7, -3.5); ctx.lineTo(2.6, -1.3); ctx.stroke();
       for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(-s * 7, s * 3.5, 2.2, 0, TAU); ctx.fill(); }
+    } else if (kind === 'home') { // Into a bubble
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(1.5, 0, 6.2, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(1.6, 0); ctx.moveTo(-1.2, -2.8); ctx.lineTo(1.8, 0); ctx.lineTo(-1.2, 2.8); ctx.stroke();
     } else if (kind === 'farm') { // Light to live on
       ctx.lineWidth = 1.7;
       ctx.beginPath(); ctx.arc(0, 0, 3, 0, TAU); ctx.fill();
@@ -214,7 +207,7 @@ const Works = (() => {
   }
   // How long a Protector goes on, right below it
   function drawHours(c, status) {
-    const { x, y } = placeOf(c), hours = Base.hoursOf(c, myTadpoles, farmsAnHour, paceAt), text = !c.atp ? 'No ATP' : !c.open ? 'Moving' : hours === Infinity ? '∞' : Safety.inWords(hours);
+    const { x, y } = placeOf(c), hours = Base.hoursOf(c, myTadpoles, farmsAnHour, paceAt), text = !Home.atp(c) && !c.atp ? 'No ATP' : !c.open ? 'Moving' : hours === Infinity ? '∞' : Safety.inWords(hours);
     ctx.save();
     ctx.font = '700 12px Inter, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
@@ -230,21 +223,20 @@ const Works = (() => {
   // ---------- Every frame ----------
   let drawnAt = 0;
   const isInView = (c, room = 70) => { const { x, y } = placeOf(c); return Math.abs(x - camera.x) < view.width / 2 + room && Math.abs(y - camera.y) < view.height / 2 + room; };
-  // Over the creatures: rings, charges, and what goes from cell to cell
+  // Over the creatures: rings and charges
   function draw() {
     look();
     const now = performance.now(), passed = min(0.1, (now - drawnAt) / 1000);
     drawnAt = now;
     if (isSecondaryWindow) return;
     ctx.save();
-    for (const { a, b, isLine, kind, rate } of streams) {
-      if (isLine || !isInView(a)) continue;
-      const p = placeOf(a), q = placeOf(b), at = (s) => ({ x: p.x + (q.x - p.x) * s, y: p.y + (q.y - p.y) * s }), one = at(0.26), other = at(0.74);
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = `rgba(${COLORS[kind]}, 0.34)`;
-      ctx.lineWidth = 7;
-      ctx.beginPath(); ctx.moveTo(one.x, one.y); ctx.lineTo(other.x, other.y); ctx.stroke();
-      beads(kind, rate, hypot(q.x - p.x, q.y - p.y), at, 0.1, 0.92, 24);
+    // Tubes between joined cells run over them, from one organ to the other
+    for (const [i, a] of myTadpoles.entries()) if (a.seams && a.lines?.length && isInView(a)) for (const b of myTadpoles.slice(i + 1)) {
+      if (!b.seams || !sameBody(a, b) || !lineBetween(a, b)) continue;
+      const p = placeOf(a), q = placeOf(b), long = hypot(q.x - p.x, q.y - p.y) || 1, k = min(0.3, 13 / long), at = (s) => ({ x: p.x + (q.x - p.x) * s, y: p.y + (q.y - p.y) * s }), from = at(k), to = at(1 - k);
+      drawTubeSkin(from.x, from.y, to.x, to.y, 1.5, 0.85);
+      drawTube(a, b, from, to);
+      for (const { x, y } of [from, to]) { ctx.fillStyle = 'rgba(190, 226, 240, 0.9)'; ctx.beginPath(); ctx.arc(x, y, 3.4, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(12, 36, 54, 0.95)'; ctx.beginPath(); ctx.arc(x, y, 1.8, 0, TAU); ctx.fill(); } // Its mouths
     }
     for (const c of myTadpoles) {
       const status = statuses.get(c);
@@ -273,7 +265,7 @@ const Works = (() => {
   function markPartners(now) {
     const isGood = (c) => {
       const [a, b] = [lining, c], is = (t, what) => (what === 'farmer' ? t.type === 'bacteria' : what === 'protector' ? t.hasProtector : t.job === what);
-      return [['farmer', 'power', 'plankton'], ['power', 'protector', 'atp'], ['power', 'gland', 'atp'], ['power', 'ribo', 'atp'], ['power', 'storage', 'atp'], ['farmer', 'storage', 'plankton'], ['storage', 'protector', 'atp']]
+      return [['farmer', 'power', 'plankton'], ['farmer', 'storage', 'plankton'], ['storage', 'power', 'plankton'], ['storage', 'ribo', 'plankton']]
         .find(([one, other]) => (is(a, one) && is(b, other)) || (is(b, one) && is(a, other)))?.[2];
     };
     for (const c of myTadpoles) {

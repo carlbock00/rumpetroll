@@ -48,7 +48,7 @@ const itemCost = (price) => (freeItems ? [] : Object.entries(price));
 // ATP is no item: all of the colony's pays for it (home.js)
 const ATP = { name: 'ATP', about: 'What every cell runs on. Whatever swims about pays with plankton. A base lives on ATP.', from: 'Powerhouses, 1 for 2 plankton. By hand it takes 10', uses: ['Protectors and their guards', 'Toxin glands', 'Ribosomes', 'every step of the cells in a base'], stacks: true };
 const infoOf = (kind) => (kind === 'atp' ? ATP : Landmarks.ITEMS[kind]);
-const paysFor = (tad, kind) => (kind === 'atp' ? Home.atp() : heldOf(tad, kind));
+const paysFor = (tad, kind) => (kind === 'atp' ? Home.atp(tad) : heldOf(tad, kind));
 const hasItems = (tad, price) => itemCost(price).every(([kind, n]) => paysFor(tad, kind) >= n);
 
 function changeItem(tad, kind, by) {
@@ -76,7 +76,7 @@ function makeRoom(tad, n, giver = null) {
   if (out > back) throwItem(tad, 'plankton', out - back);
 }
 function spendItems(tad, price) {
-  for (const [kind, n] of itemCost(price)) kind === 'atp' ? Home.spend(n) : changeItem(tad, kind, -n);
+  for (const [kind, n] of itemCost(price)) kind === 'atp' ? Home.spend(n, tad) : changeItem(tad, kind, -n);
 }
 
 const isBroken = (id) => !!objectStates[id]?.broken;
@@ -609,7 +609,7 @@ function creatureRow({ tad, number, isMain, selected, picked, pick, chain, items
   row.dataset.creatureId = tad.id;
   row.dataset.creatureIndex = number - 1;
   const isMixed = [...Object.entries(items), ...coming].some(([kind, n]) => n > 0 && !inStacks(kind)); // More than plankton
-  const atp = Structures.atpHeld(tad) ? `<img class="cost-icon" src="${itemIcon('atp')}" alt="ATP">${Math.floor(tad.atp || 0)}` : '';
+  const atp = Structures.atpHeld(tad) && !Home.isInBase(tad) ? `<img class="cost-icon" src="${itemIcon('atp')}" alt="ATP">${Math.floor(tad.atp || 0)}` : '';
   row.innerHTML = `<div class="creature-line"><span>${kindOf(tad).icon} ${titleOf(tad)}</span><span class="creature-notes">${atp && `<span>${atp}</span>`}</span></div>`;
   // How full it is. If there is only plankton in it, that says it all, and there is no second line.
   // Nor is there one for the selected creature: all that is in it can be seen (hold.js)

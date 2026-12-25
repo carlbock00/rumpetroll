@@ -165,7 +165,7 @@ function mirrorCreatures(list, time) {
 // ---------- What we tell about our own ----------
 // Where they are is told apart from the rest: as soon as others would be wrong about it
 const WRONG_BY = 1, TURNED = 0.1; // Pixels, and an angle
-const toldPlaces = new Map();     // creature id → { line, angle }: what the others go by. Also 'closest', see reportPosition
+const toldPlaces = new Map();     // creature id → { line, angle }: what the others go by. Also 'watched', see reportPosition
 const tenth = (n) => Math.round(n * 10) / 10, hundredth = (n) => Math.round(n * 100) / 100;
 const GAINS = 0.06;               // Speed a creature can gain in a step by swimming, as on the server
 const speeds = new WeakMap();     // creature → what it swam at in the last four steps
@@ -231,19 +231,11 @@ function tellAll() {
 }
 socket.on('reportAll', () => { tellAll(); report(); });
 
-// Wild creatures go by the one of ours that is closest to any of them
+// Where the player is: at the creature they look at. The sea is alive around the others as well (server.js)
 function reportPosition() {
-  let closest = myTadpoles[0], best = Infinity;
-  for (const npc of Object.values(npcs)) {
-    if (npc.isIdlePlayer) continue;
-    for (const tad of myTadpoles) {
-      const dist = Math.hypot(tad.x - npc.x, tad.y - npc.y);
-      if (dist < best) { best = dist; closest = tad; }
-    }
-  }
-  const time = clock.now(), told = toldPlaces.get('closest');
-  if (told && !Motion.isOff(told.line, closest.x, closest.y, time, WRONG_BY)) return;
-  const { angle, ...place } = placeNews('closest', closest, time);
+  const watched = shownCreature() || myTadpoles[0], time = clock.now(), told = toldPlaces.get('watched');
+  if (told && !Motion.isOff(told.line, watched.x, watched.y, time, WRONG_BY)) return;
+  const { angle, ...place } = placeNews('watched', watched, time);
   socket.emit('move', { s: Math.round(time), ...place });
 }
 

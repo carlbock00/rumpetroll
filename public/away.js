@@ -29,7 +29,7 @@ const Away = (() => {
   function idle(tad) {
     if (!isAway() || !canAct(tad) || tad.isTransforming || wasJustHit(tad, Date.now()) || tad.dash) return false;
     const at = centreOf(tad), mates = bodyOf(tad)?.mates || [tad];
-    if (!homes.has(tad)) homes.set(tad, Idling.settle({ ...tad, ...at }, mates, Structures.speedOf, (t) => t.hasProtector || Base.isOnGuard(t)));
+    if (!homes.has(tad)) homes.set(tad, Idling.settle({ ...tad, ...at }, mates, Structures.speedOf, (t) => t.hasProtector || Base.isOnGuard(t), Base.bubbleOf(tad, myTadpoles)));
     const home = homes.get(tad);
     if (!home.room || Idling.isFar(at, home)) return !homes.delete(tad); // It was led or carried away: that's its place now
     Object.assign(tad, Idling.drift({ ...at, vx: tad.vx, vy: tad.vy }, Idling.goalOf(home, clock.now()), IDLE_SPEED, 0.5));

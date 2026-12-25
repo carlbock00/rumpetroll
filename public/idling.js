@@ -19,11 +19,13 @@
   }
 
   // Where it stays: { x, y, room, pace, seed }. mates: all it is joined to, itself among them; they
-  // move as one, the more the less. speedOf: the share of a plain one's speed its job leaves it
-  function settle(c, mates, speedOf, isStill = () => false) {
+  // move as one, the more the less. speedOf: the share of a plain one's speed its job leaves it.
+  // bubble: { x, y, r } if it is in one: it doesn't swim out of there
+  function settle(c, mates, speedOf, isStill = () => false, bubble = null) {
+    const left = bubble ? max(0, bubble.r - max(...mates.map(o => hypot(o.x - bubble.x, o.y - bubble.y) + min(o.radius || 9, 30)))) : Infinity;
     const roomOf = (o) => (isStill(o) || speedOf(o) < 0.2 ? 0 : o.isFarming ? AT_WORK : ROOM[o.type] * sqrt(speedOf(o)));
     return {
-      x: c.x, y: c.y, room: min(...mates.map(roomOf)) / sqrt(sqrt(mates.length)), pace: min(...mates.map(o => PACE[o.type])),
+      x: c.x, y: c.y, room: min(left, min(...mates.map(roomOf)) / sqrt(sqrt(mates.length))), pace: min(...mates.map(o => PACE[o.type])),
       seed: seedOf(mates.length > 1 ? c.body.id : c.id)
     };
   }

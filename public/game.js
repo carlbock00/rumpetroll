@@ -1585,7 +1585,7 @@ function update(deltaTime = 1) {
           const dy = foodItem.y - collectArea.y;
           const distToDeathSpot = Math.sqrt(dx * dx + dy * dy);
 
-          if (distToDeathSpot < foodSearchRadius) {
+          if (distToDeathSpot < foodSearchRadius && !Home.isAcross(tad, foodItem)) { // It doesn't leave its bubble for that
             const distToTad = Math.sqrt(
               Math.pow(foodItem.x - tad.x, 2) + Math.pow(foodItem.y - tad.y, 2)
             );
@@ -1991,8 +1991,10 @@ function update(deltaTime = 1) {
       }
     }
 
+    const isKept = Home.isKept(tad); // In the bubble of a Protector nobody pushes it about: they have to give way (server.js)
+
     // Collision with other players' creatures
-    for (const other of Object.values(strangers)) {
+    for (const other of isKept ? [] : Object.values(strangers)) {
       const dx = tad.x - other.x;
       const dy = tad.y - other.y;
       const distance = Math.sqrt(dx * dx + dy * dy);
@@ -2018,7 +2020,7 @@ function update(deltaTime = 1) {
     }
 
     // Collision with NPCs
-    for (let npc of Object.values(npcs)) {
+    for (let npc of isKept ? [] : Object.values(npcs)) {
       const dx = tad.x - npc.x;
       const dy = tad.y - npc.y;
       const distance = Math.sqrt(dx * dx + dy * dy);
@@ -2169,6 +2171,7 @@ function update(deltaTime = 1) {
   if (!isSecondaryWindow) {
     updateBodies();
     blockBySolidCells();
+    Home.hold();
   }
 
   // Update camera to follow selected tadpole or main tadpole
@@ -2324,11 +2327,12 @@ function render() {
     // Spawn animation - pop effect
     let scale = 1;
     let glowAlpha = 0;
-    const spawnDuration = 300; // 300ms spawn animation
+    const spawnDuration = foodItem.sprouts ? 7000 : 300; // Beside somebody who stays it sprouts slowly, elsewhere it pops up
 
     if (foodItem.spawnTime) {
       const elapsed = Date.now() - foodItem.spawnTime;
-      if (elapsed < spawnDuration) {
+      if (elapsed < spawnDuration && foodItem.sprouts) scale = (elapsed / spawnDuration) ** 0.7;
+      else if (elapsed < spawnDuration) {
         const progress = elapsed / spawnDuration;
         // Pop: start at 0, overshoot to 1.4, settle to 1
         if (progress < 0.4) {
@@ -2826,6 +2830,8 @@ function drawTadpole(entity, isMe, isNPC, isSelected) {
   if (hasPerk(entity, 'guard')) Tadpoles.visor(effectiveRadius, !!entity.guards);
 
   ctx.restore();
+  if (entity.seams) Bubbles.fitJoined(entity, x, y);
+  else if (entity.tail?.length > 1) Tadpoles.dress(entity, x, y, effectiveRadius);
   Combat.drawWounds(entity, x, y, effectiveRadius);
 
   // Name (for players and idle players, not regular NPCs)

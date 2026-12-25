@@ -62,7 +62,6 @@
   const kindOf = (c) => c.job || (c.hasProtector && 'protector') || (c.hasSword && 'sword') || (c.hasCellTail && 'tail') || c.type; // In a word, for the story of who was lost
   const protects = (c, what) => (c.hasProtector ? PROTECTOR[what][Math.max(0, Math.min(3, c.cellHealthLevel || 0))] : 0);
   const atpHeld = (c) => grown(c, 'atp') || ATP_HELD[c.job] || protects(c, 'holds'); // How much ATP it can hold
-  const atpRoom = (c) => atpHeld(c) - (c.atp || 0);
   const planktonIn = (c) => c.food || 0; // Kept apart from the other items
   const itemsIn = (c) => Object.values(c.items || {}).reduce((n, k) => n + (k > 0 ? k : 0), 0);
 
@@ -70,15 +69,12 @@
   // How much more of something a cell would like at hand
   function wants(c, kind) {
     if (c.job === 'power' && kind === 'plankton') return 4 - planktonIn(c);
-    if (c.job === 'ribo' && kind === 'atp') return 6 - (c.atp || 0);
     if (c.job === 'ribo' && kind === 'nucleotide') return 1 - (c.items?.nucleotide || 0);
-    if ((c.job === 'gland' || c.hasProtector) && kind === 'atp') return atpRoom(c);
     return 0;
   }
-  // What a cell makes and can hand on
+  // What a cell makes and can hand on through a nanotube
   function spare(c, kind) {
     if (c.job === 'storage') return Math.floor(have(c, kind));
-    if (c.job === 'power' && kind === 'atp') return c.atp || 0; // What a Protector has, it keeps
     if (c.job === 'ribo' && kind === 'enzyme') return c.items?.enzyme || 0;
     if (c.type === 'bacteria' && c.isFarming && kind === 'plankton') return Math.floor(planktonIn(c));
     return 0;
@@ -93,14 +89,12 @@
     }
   }
   function storageRoom(c, kind) {
-    if (c.job !== 'storage') return 0;
-    if (kind === 'atp') return grown(c, 'atp') - (c.atp || 0);
-    return Math.max(0, grown(c, 'room') - planktonIn(c) - itemsIn(c) - (kind === 'plankton' ? KEPT_FREE : 0));
+    return c.job === 'storage' ? Math.max(0, grown(c, 'room') - planktonIn(c) - itemsIn(c) - (kind === 'plankton' ? KEPT_FREE : 0)) : 0;
   }
 
-  // Creatures that share what they have: joined into one body or linked by nanotubes, also through others
-  function networks(creatures) {
-    const groups = new Map(), ends = new Map(); // creature → its network, id of a line → the creature at its other end
+  // Sorts creatures into groups: those that have a key in common belong together, also through others
+  function groupsBy(creatures, keysOf) {
+    const groups = new Map(), ends = new Map(); // creature → its group, key → somebody who has it
     const unite = (a, b) => {
       const one = groups.get(a), other = groups.get(b);
       if (one === other) return;
@@ -108,28 +102,52 @@
     };
     for (const c of creatures) {
       groups.set(c, [c]);
-      for (const end of [...(c.body ? [`body ${c.body.id}`] : []), ...(c.lines || [])]) {
-        if (ends.has(end)) unite(ends.get(end), c);
-        else ends.set(end, c);
+      for (const key of keysOf(c)) {
+        if (ends.has(key)) unite(ends.get(key), c);
+        else ends.set(key, c);
       }
     }
     return [...new Set(groups.values())];
   }
-  // In which nothing would ever happen
-  const isIdle = (mates) => !mates.some(c => c.job === 'power' || c.job === 'ribo' || (mates.length > 1 && (c.job === 'storage' || (c.type === 'bacteria' && c.isFarming))));
+  // Who hands on plankton and items to whom: those linked by nanotubes. Being joined isn't enough
+  const networks = (creatures) => groupsBy(creatures, (c) => c.lines || []);
 
-  // One second of a network's work: its jobs work, and what they make goes round.
-  // The same code runs in the browser and, while the owner is away, on the server.
+  // ---------- ATP ----------
+  // A pool: creatures whose ATP belongs to all of them (poolsOf in base.js). Each keeps a share of it, and all are as full as the others
+  const total = (list, of) => list.reduce((n, c) => n + of(c), 0);
+  const atpOf = (pool) => total(pool, c => c.atp || 0);
+  const holdOf = (pool) => total(pool, c => atpHeld(c) || 0);
+  function level(pool) {
+    const hold = holdOf(pool), part = hold ? Math.min(1, atpOf(pool) / hold) : 0;
+    for (const c of pool) if (c.atp || atpHeld(c)) c.atp = (atpHeld(c) || 0) * part;
+  }
+  // Somebody uses some of it. Returns false if there isn't enough
+  function takeAtp(pool, n) {
+    const has = atpOf(pool);
+    if (has < n - 1e-6) return false;
+    for (const c of pool) if (c.atp) c.atp = has - n > 1e-9 ? c.atp * (1 - n / has) : 0;
+    return true;
+  }
+
+  // ---------- Work ----------
+  // Who has something to do every second, and with whom: it stays the same as long as they do. pools: see above
+  function shiftOf(creatures, pools) {
+    return {
+      nets: networks(creatures).filter(net => net.length > 1 && net.some(c => c.job === 'storage' || c.job === 'power' || c.job === 'ribo')),
+      pools: pools.filter(pool => pool.filter(c => atpHeld(c)).length > 1),
+      workers: pools.flatMap(pool => pool.filter(c => jobOf(c)?.makes).map(c => ({ c, pool })))
+    };
+  }
+  // One second of it: the jobs work, and what they make goes round. The same code runs in the browser
+  // and, while the owner is away, on the server.
   // made: counts what was made, for the "while you were away" note
   // atpPace(cell): how fast powerhouses work where it is
-  // passed(from, to, kind, n): hears of all that goes from one to another
-  function shareStep(mates, made, atpPace, passed) {
-    for (const c of mates) {
-      const job = jobOf(c);
-      if (!job || !job.makes) continue;
-      const full = Object.keys(job.makes).some(kind => (kind === 'atp' ? atpRoom(c) <= 0 : have(c, kind) >= 6));
-      if (!c.jobBusy && !full && Object.entries(job.takes).every(([kind, n]) => have(c, kind) >= n)) {
-        for (const [kind, n] of Object.entries(job.takes)) add(c, kind, -n);
+  // passed(from, to, kind, n): hears of all that goes from one to another. to: null for ATP, which is there for all
+  function workStep({ nets, pools, workers }, made, atpPace, passed) {
+    for (const { c, pool } of workers) {
+      const job = jobOf(c), full = Object.keys(job.makes).some(kind => (kind === 'atp' ? holdOf(pool) - atpOf(pool) < 0.01 : have(c, kind) >= 6));
+      if (!c.jobBusy && !full && Object.entries(job.takes).every(([kind, n]) => (kind === 'atp' ? atpOf(pool) : have(c, kind)) >= n)) {
+        for (const [kind, n] of Object.entries(job.takes)) kind === 'atp' ? takeAtp(pool, n) : add(c, kind, -n);
         c.jobBusy = true;
       }
       if (!c.jobBusy) continue;
@@ -140,15 +158,14 @@
       for (const [kind, n] of Object.entries(job.makes)) {
         add(c, kind, n);
         if (made) made[kind] = (made[kind] || 0) + n;
+        if (kind === 'atp') passed?.(c, null, kind, n);
       }
     }
-    if (mates.length < 2) return;
-    const rank = (c) => (c.job === 'gland' ? 2 : c.hasProtector ? 1 : 0), first = [...mates].sort((a, b) => rank(b) - rank(a)); // Defence before anything
-    for (const kind of ['plankton', 'atp', 'nucleotide', 'enzyme']) {
+    for (const net of nets) for (const kind of ['plankton', 'nucleotide', 'enzyme']) {
       // To whoever needs it, then into storage
-      for (const to of first) {
+      for (const to of net) {
         let need = Math.min(FLOW, wants(to, kind));
-        for (const from of mates) {
+        for (const from of net) {
           if (need <= 0) break;
           if (from === to) continue;
           const n = Math.min(need, spare(from, kind));
@@ -159,10 +176,10 @@
           need -= n;
         }
       }
-      for (const from of mates) {
+      for (const from of net) {
         if (from.job === 'storage') continue;
         let left = Math.min(FLOW, spare(from, kind));
-        for (const to of mates) {
+        for (const to of net) {
           if (left <= 0) break;
           const n = Math.min(left, storageRoom(to, kind));
           if (n <= 0) continue;
@@ -173,6 +190,7 @@
         }
       }
     }
+    for (const pool of pools) level(pool);
   }
 
   // Wild creatures are pushed out of solid cells. Returns the cell it touched
@@ -286,7 +304,7 @@
 
   const api = {
     JOBS, JOB_ORDER, STORAGE, PROTECTOR, GLAND_COOLDOWN, TOUGHER,
-    jobOf, speedOf, towedSpeedOf, tailGrowth, stingGrowth, healthTimes, grown, protects, stepsOf, isSolid, kindOf, atpHeld, atpRoom, itemsIn, wants, networks, isIdle, shareStep, pushOut,
+    jobOf, speedOf, towedSpeedOf, tailGrowth, stingGrowth, healthTimes, grown, protects, stepsOf, isSolid, kindOf, atpHeld, itemsIn, groupsBy, networks, atpOf, holdOf, level, takeAtp, shiftOf, workStep, pushOut,
     SIDES, SLOT, stepsApart, keepsFree, wayOut, toSquares, ARMOUR, guardOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -335,7 +335,7 @@ const Combat = (() => {
   }
   // One of ours is hit: how much it feels
   function feel(tad, from, damage, crit, angle = atan2(tad.y - from.y, tad.x - from.x)) {
-    const power = clamp(damage / maxHealthOf(tad) * 2.2), lead = anchorOf(tad), push = 0.22 * topSpeedOf(lead) / sqrt(matesOf(tad).length); // Slow ones are heavy
+    const power = clamp(damage / maxHealthOf(tad) * 2.2), lead = anchorOf(tad), push = Home.isKept(tad) ? 0 : 0.22 * topSpeedOf(lead) / sqrt(matesOf(tad).length); // Slow ones are heavy, and in a bubble nobody is shoved
     show(tad, angle, power, crit);
     lead.vx *= 0.4;
     lead.vy *= 0.4;

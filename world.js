@@ -30,10 +30,7 @@ module.exports = function createWorld(ctx) {
 
   function awakeLandmarks() {
     const seen = new Map();
-    for (const p of Object.values(ctx.players())) {
-      if (p.isInactive || p.isIdle) continue;
-      for (const l of Landmarks.landmarksNear(p.x || 0, p.y || 0, ACTIVE_RANGE)) seen.set(l.id, l);
-    }
+    for (const p of ctx.places()) for (const l of Landmarks.landmarksNear(p.x, p.y, ACTIVE_RANGE)) seen.set(l.id, l);
     return [...seen.values()];
   }
 
@@ -112,8 +109,7 @@ module.exports = function createWorld(ctx) {
     }
     // Whoever lives at the hearts of the great structures around the players
     const homes = new Set();
-    for (const p of Object.values(ctx.players())) {
-      if (p.isInactive || p.isIdle) continue;
+    for (const p of ctx.places()) {
       for (const h of Terrain.heartsNear(p.x, p.y, LAIR_WAKE)) {
         if (h.id === FIRST_HEART || h.kind === 'atoll') continue; // The first one is a gift, and only tadpoles fit into an atoll
         homes.add(h.id);

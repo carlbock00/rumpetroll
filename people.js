@@ -165,7 +165,7 @@ module.exports = function createPeople(ctx) {
       const id = `idle_${key}_${i}`, mates = c.body ? creatures.filter(o => o.body?.id === c.body.id) : [c];
       npcs[id] = {
         ...c, id, originalCreatureId: c.id, name, ownerName: name, isIdlePlayer: true, isGuest: !!isGuest, asleepSince: since,
-        home: Idling.settle(c, mates, Structures.speedOf, (o) => o.hasProtector), // Protectors stand still
+        home: Idling.settle(c, mates, Structures.speedOf, (o) => o.hasProtector, Base.bubbleOf(c, creatures)), // Protectors stand still
         health: Math.max(1, c.health), perks: c.perks || [], items: c.items || {},
         cellSpeedBonus: Creature.speedBonus(c), color: '#a0a0a0', vx: 0, vy: 0, lastHit: 0, lastAttack: 0, lastMoveTime: now,
         moveTarget: null, targetChangeTime: now, provoked: false, provokedBy: null, attackTarget: null,

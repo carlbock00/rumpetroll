@@ -80,8 +80,8 @@ const Badges = (() => {
     if (!isShown) return;
     const all = Object.assign(make('button', 'all-badges', make('span', '', 'All badges', make('span', 'key', ' (B)')), make('span', 'count', `${earned().length}/${Object.keys(BADGES).length}`)), { onclick: () => { toggle(false); showMenuPage('badges'); } });
     panel.replaceChildren(...(steps ? steps.map(([s, done]) => make('p', done ? 'done' : '', `${done ? '✓' : '○'} ${s.text}`, !done && helpOf(s, m))) : badge ? [make('p', '', text), bar(share)] : []),
-      make('p', 'note', !p ? 'While you are away others can attack your colony. In the circle of a Protector that does little harm.' : !hours ? 'Your Protector has no ATP, so it protects nobody.'
-        : `Your Protector goes on for ${Safety.inWords(hours)}.${outside.length ? ` ${outside.length === 1 ? 'One of yours is' : `${outside.length} of yours are`} outside its circle.` : ' Everybody is in its circle.'}`), all);
+      make('p', 'note', !p ? 'While you are away others can attack your colony. In the bubble of a Protector that does little harm.' : !hours ? 'Your Protector has no ATP, so it protects nobody.'
+        : `Your Protector goes on for ${Safety.inWords(hours)}.${outside.length ? ` ${outside.length === 1 ? 'One of yours is' : `${outside.length} of yours are`} outside its bubble.` : ' Everybody is in its bubble.'}`), all);
   }
   function toggle(open = panel.classList.contains('hidden')) {
     panel.classList.toggle('hidden', !open);

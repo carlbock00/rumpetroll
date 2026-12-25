@@ -196,5 +196,21 @@ const Tadpoles = (() => {
     }
     ctx.restore();
   }
-  return { draw, arms, visor };
+  // What a film of soap has to go round (bubbles.js): the head, and the tail almost to its end
+  function dress(entity, x, y, R) {
+    const line = [{ x, y }, ...entity.tail.slice(0, Math.max(3, Math.ceil(entity.tail.length * 0.7))).filter(p => Math.hypot(p.x - x, p.y - y) > R * 1.15)], n = line.length - 1, a = entity.angle || 0, sides = [[], []];
+    for (let i = 1; i <= n; i++) {
+      const p = line[i - 1], q = line[Math.min(n, i + 1)], long = Math.hypot(q.x - p.x, q.y - p.y) || 1, half = entity.radius * 0.75 * (1 - 0.8 * i / n) + 2.6;
+      sides[0].push(line[i].x - (q.y - p.y) / long * half - x, line[i].y + (q.x - p.x) / long * half - y);
+      sides[1].unshift(line[i].x + (q.y - p.y) / long * half - x, line[i].y - (q.x - p.x) / long * half - y);
+    }
+    const head = [], from = Math.PI * 0.68;
+    for (let k = 0; k <= 12; k++) { const b = from - 2 * from * k / 12, u = Math.cos(b) * (R * 1.2 + 3.4), v = Math.sin(b) * (R + 3.4); head.push(Math.cos(a) * u - Math.sin(a) * v, Math.sin(a) * u + Math.cos(a) * v); }
+    ctx.save();
+    ctx.translate(x, y);
+    Bubbles.fit(entity, [...head, ...sides[0], ...sides[1]], R + 3, { grow: 1 });
+    ctx.restore();
+  }
+
+  return { draw, arms, visor, dress };
 })();

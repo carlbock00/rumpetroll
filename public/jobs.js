@@ -6,8 +6,7 @@ let toxinShots = []; // { x, y, tx, ty, at }
 
 // ---------- Work ----------
 function workJobs() {
-  if (!isPlaying()) return;
-  for (const net of Structures.networks(myTadpoles)) if (!Structures.isIdle(net)) Structures.shareStep(net, null, (c) => Biomes.valueAt('atp', c.x, c.y), Home.passed);
+  if (isPlaying()) Structures.workStep(Structures.shiftOf(myTadpoles, Base.poolsOf(myTadpoles)), null, (c) => Biomes.valueAt('atp', c.x, c.y), Home.passed);
 }
 
 // Toxin glands shoot whatever wild thing comes for the colony, and other players' creatures that have just hurt one of ours
@@ -16,7 +15,7 @@ function fireGlands() {
   if (!isPlaying()) return;
   const now = Date.now(), attackers = strangersAtUs();
   for (const gland of myTadpoles) {
-    if (gland.job !== 'gland' || (gland.atp || 0) < 1 || now - (gland.shotAt || 0) < Structures.GLAND_COOLDOWN) continue;
+    if (gland.job !== 'gland' || now - (gland.shotAt || 0) < Structures.GLAND_COOLDOWN || Home.atp(gland) < 1) continue;
     let foe = null, best = Structures.grown(gland, 'range');
     for (const n of [...Object.values(npcs).filter(isFoe), ...attackers]) {
       const d = Math.hypot(n.x - gland.x, n.y - gland.y);
@@ -24,7 +23,7 @@ function fireGlands() {
     }
     if (!foe) continue;
     gland.shotAt = now;
-    gland.atp -= 1;
+    Home.spend(1, gland);
     socket.emit('glandShoot', { [npcs[foe.id] ? 'npcId' : 'preyId']: foe.id, gland: gland.id, x: gland.x, y: gland.y });
   }
 }

@@ -97,14 +97,15 @@ const Growth = (() => {
 
   function render(tad) {
     const limbs = tad ? treeOf(tad) : [];
-    const key = JSON.stringify([tad?.id, tad && titleOf(tad), tad?.items, Math.floor(tad?.food || 0), Home.atp(), Phone.isSmall, limbs]);
+    const key = JSON.stringify([tad?.id, tad && titleOf(tad), tad?.items, Math.floor(tad?.food || 0), tad && Home.atp(tad), tad && Home.isInBase(tad), Phone.isSmall, limbs]);
     if (box.dataset.key === key) return; // Rebuilding would swallow a click in progress
     box.dataset.key = key;
     box.replaceChildren();
     links = [];
     if (!tad) return;
     const purse = Object.entries(carriedBy(tad)).filter(([kind, n]) => n > 0 || kind === 'plankton').map(([kind, n]) => `<span data-item="${kind}"><img class="cost-icon" src="${itemIcon(kind)}" alt="${Landmarks.ITEMS[kind].name}">${n}</span>`).join('');
-    const atp = Home.atp() || tad.job || tad.hasProtector ? `<span data-item="atp" class="all-atp"><img class="cost-icon" src="${itemIcon('atp')}" alt="ATP">${Home.atp()}</span>` : '';
+    const isOut = !Home.isInBase(tad) && Home.atp() > Home.atp(tad); // There is some, but only for those in the bubble
+    const atp = Home.atp() || tad.job || tad.hasProtector ? `<span data-item="atp" class="all-atp"><img class="cost-icon" src="${itemIcon('atp')}" alt="ATP">${Home.atp(tad)}${isOut ? ' <small>in the bubble only</small>' : ''}</span>` : '';
     box.append(make('div', 'creature-head', `<strong>${titleOf(tad)}</strong><span class="purse">${purse}<small>${storedIn(tad)}/${storageOf(tad)}</small>${atp}</span>`));
 
     const tree = box.appendChild(make('div', 'growth')), root = tree.appendChild(make('div', 'growth-root')), crown = tree.appendChild(make('div', 'limbs'));

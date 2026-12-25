@@ -944,6 +944,7 @@ const Cells = (() => {
       const bulge = born && 0.02 * act.c * sin(clamp((act.p - 0.12) / 0.8) * PI) ** 2, tips = born ? Array.from({ length: act.b }, (_, i) => ({ a: act.a + i * PI, k: bulge, wide: 0.02 * act.c + 0.14 })) : pose.tips;
       const points = skinPoints(R, turn, { life, t, square: seams ? 1 : entity.calm || 0, ball: asleep, calm: asleep, tips }), path = life.path = loop(points);
       const walled = entity.job === 'wall' || entity.job === 'spikes';
+      Bubbles.fit(entity, points, R, { seams, knots: entity.knots, turn });
       drawGlow(0, 0, R * 1.75, tint.light.join(', '), (0.17 + (isMe ? min(0.3, levels * 0.03) : 0)) * (1 - fused));
       if (dream) sleepLight(R, dream.p, asleep, t, beat, life.seed);
       if (entity.variant === 'boss') tentacles(R, turn, life, t, Combat.whipOf(entity));
@@ -1213,8 +1214,10 @@ const Cells = (() => {
     }
     ctx.lineWidth = r * 0.12; ctx.strokeStyle = rgba(tint.light, 0.16); ctx.stroke();
     ctx.lineWidth = 1; ctx.strokeStyle = rgba(tint.skin, 0.75); ctx.stroke();
-    rod(r, t, seed, { tint, glow: farming ? 1 : 0, grown: farming || hasPerk(entity, 'chloro'), chosen: isMe && isSelected && myTadpoles.length > 1 });
+    const points = rod(r, t, seed, { tint, glow: farming ? 1 : 0, grown: farming || hasPerk(entity, 'chloro'), chosen: isMe && isSelected && myTadpoles.length > 1 });
+    if (!entity.seams) Bubbles.fit(entity, points, r * 0.72, { grow: 1.17 });
     ctx.restore();
+    if (entity.seams) Bubbles.fitJoined(entity, x, y);
     Combat.drawWounds(entity, x, y, r);
 
     drawNameTag(entity, x, y - r - 20, isMe);

@@ -34,13 +34,91 @@ const Home = (() => {
     }
     for (const tad of returning) if (!myTadpoles.includes(tad) || !isOnTheWay(tad)) { returning.delete(tad); if (tad.type === 'bacteria') tad.isFarming = true; }
   }
+  // ---------- Its wall ----------
+  // It holds back whoever drifts against it, from either side. One gets through with some speed, or by
+  // swimming on against it: then it stretches, tugs for a moment, and closes behind them
+  const GRIP = 0.55, SLACK = 0.9; // Share of its own top speed that takes a creature through at once: one that wants to, and any
+  const TUG = 300;               // Or so long it has to swim on, in ms
+  const GIVES = 9;               // Pixels it stretches meanwhile
+  const sides = new WeakMap();   // Who steers a creature → Map of Protector's id → { is: 1 in, -1 out, 0 in the wall, r, since }
+  const presses = new Map();     // Where somebody stretches a wall: key → { id, a, depth, wide, at, shown }
+  // Where it is bound for by an order, after a foe, or to fetch something. Not if it only makes room, or falls in
+  function boundFor(lead) {
+    if (isSteered(lead)) {
+      const to = (one, other) => (keys[one] || keys[other] ? 400 : 0);
+      return { x: lead.x + to('arrowright', 'd') - to('arrowleft', 'a'), y: lead.y + to('arrowdown', 's') - to('arrowup', 'w') };
+    }
+    const task = tasks.get(lead), dock = dockOf(lead);
+    return (isOnTheWay(lead) && goalOf(lead)) || sentAt(lead) || task?.foe || task?.find?.at || (dock && (anchorOf(dock.guest) === lead ? dock.host : dock.guest)) || posts.get(lead) || null;
+  }
+  const press = (p, lead, a, depth, wide) => { const key = `${p.id} ${lead.id}`; presses.set(key, { shown: 0, ...presses.get(key), id: p.id, a, depth, wide, at: performance.now() }); };
+  const ownerOf = (p) => p.ownerName || p.playerId || '';
+  // The last thing in every step, when everybody has moved, been carried and been pushed
+  function hold() {
+    if (isSecondaryWindow || isDead) return;
+    const now = performance.now(), open = [...myTadpoles, ...Object.values(strangers), ...Object.values(npcs)].filter(p => p.hasProtector && p.circle > 40);
+    if (!open.length) return;
+    for (const lead of unitsOf(myTadpoles)) {
+      const mates = matesOf(lead), speed = topSpeedOf(lead);
+      if (lead.bornFrom || Base.isOnGuard(lead)) continue; // Guards go in and out as they please
+      let known = sides.get(lead);
+      if (!known) sides.set(lead, known = new Map());
+      for (const p of open) {
+        if (mates.includes(p)) continue;
+        const { x, y } = npcs[p.id] || strangers[p.id] ? placeOf(p) : p, r = p.circle, rim = (t) => min(t.radius, 30) * 0.92;
+        let outer = null, inner = null, most = -Infinity, least = Infinity;
+        for (const t of mates) {
+          const d = hypot(t.x - x, t.y - y);
+          if (d + rim(t) > most) { most = d + rim(t); outer = t; }
+          if (d - rim(t) < least) { least = d - rim(t); inner = t; }
+        }
+        if (least > r + 60) { known.delete(p.id); continue; }
+        const side = most <= r ? 1 : least >= r ? -1 : 0;
+        let s = known.get(p.id);
+        if (!s) known.set(p.id, s = { is: side, r, since: 0 });
+        if (abs(s.r - r) > 0.5) { Object.assign(s, { is: side, r, since: 0 }); continue; } // The wall itself is on the move
+        const move = (dx, dy) => { for (const t of mates) { t.x += dx; t.y += dy; t.renderX += dx; t.renderY += dy; } };
+        if (!s.is) {
+          if (side) { s.is = side; wave(p, lead, 0.8); continue; }
+          if (most - least > r || boundFor(lead) || hypot(lead.vx, lead.vy) > speed * 0.4) continue; // On its way, or too large for it
+          const at = centreOf(lead), d = hypot(at.x - x, at.y - y) || 1, to = d < r ? -1 : 1; // Nobody rests in the wall: it closes, and slides off to the nearer side
+          move((at.x - x) / d * 0.35 * to, (at.y - y) / d * 0.35 * to);
+          continue;
+        }
+        const over = s.is > 0 ? most - r : r - least, t = s.is > 0 ? outer : inner;
+        if (over <= 0) { if (over < -3) s.since = 0; continue; }
+        // nx, ny: the way through
+        const d = hypot(t.x - x, t.y - y) || 1, nx = (t.x - x) / d * s.is, ny = (t.y - y) / d * s.is, v = lead.vx * nx + lead.vy * ny;
+        if (open.some(q => q !== p && ownerOf(q) === ownerOf(p) && hypot(t.x + nx * rim(t) - q.x, t.y + ny * rim(t) - q.y) < q.circle - 4)) { Object.assign(s, { is: side, since: 0 }); continue; } // Two bubbles that overlap are one base
+        const to = boundFor(lead), wants = !!to && (hypot(to.x - x, to.y - y) > r) === (s.is > 0), a = atan2(t.y - y, t.x - x);
+        s.since ||= now;
+        if (lead.dash || lead.slip || v > speed * (wants ? GRIP : SLACK) || (wants && now - s.since > TUG)) {
+          s.is = s.since = 0;
+          lead.vx *= 0.6;
+          lead.vy *= 0.6;
+          move(nx * 2, ny * 2);
+          press(p, lead, a, 15 * (hypot(t.x + nx - x, t.y + ny - y) > d ? 1 : -1), rim(t) + 16);
+          continue;
+        }
+        const give = min(over, GIVES) * 0.88;
+        move(-nx * (over - give), -ny * (over - give));
+        if (v > 0) { const lost = v * (wants ? 0.3 : 0.92); lead.vx -= nx * lost; lead.vy -= ny * lost; }
+        press(p, lead, a, give * s.is, rim(t) + 16);
+      }
+    }
+  }
+  // Nobody shoves about whoever is in it, nor what they are joined to
+  const isKept = (tad) => matesOf(tad).some(t => (t.hasProtector && t.circle > 0) || coverOf(t));
+  // Is there a wall between the two?
+  const isAcross = (tad, spot) => { const p = Base.coverOf(tad, myTadpoles); return !!p && hypot(spot.x - p.x, spot.y - p.y) > p.circle; };
+
   // Every second
   function live() {
     for (const p of protectors()) {
       const had = p.atp || 0;
       if (had && !p.open) continue; // On its way it needs none
       Base.live(p, Base.guardsOf(p, myTadpoles).length, 1);
-      if (had && !p.atp) announce('Your Protector has no ATP left. Its circle is fading', 'swarm');
+      if (had && !p.atp) announce('Your Protector has no ATP left. Its bubble is fading', 'swarm');
     }
   }
 
@@ -57,13 +135,13 @@ const Home = (() => {
   }
 
   // ---------- What it looks like ----------
-  const rings = new Map();       // Protector's id → { r, waves }: as wide as it is drawn by now, and the blows it has taken
+  const rings = new Map();       // Protector's id → { r, waves, … }: as wide as it is drawn by now, and what has struck or crossed it lately
   const pointed = new Map();     // The same → until when it is pointed out: whoever wants to get at the others has to break it first
   let drawnAt = 0;
   const placeOf = (c) => ({ x: c.easedX ?? c.renderX ?? c.x, y: c.easedY ?? c.renderY ?? c.y });
-  function wave(p, from) {
+  function wave(p, from, power = 1) {
     const ring = rings.get(p.id);
-    if (ring && ring.waves.length < 12) ring.waves.push({ a: atan2(from.y - p.y, from.x - p.x), at: performance.now() });
+    if (ring && ring.waves.length < 12) ring.waves.push({ a: atan2(from.y - p.y, from.x - p.x), at: performance.now(), power });
   }
   // A blow at somebody who sleeps in one: whoever struck it sees why that did so little
   let toldAt = 0;
@@ -75,73 +153,78 @@ const Home = (() => {
     if (by !== myId) return;
     pointed.set(p.id, now + 4000);
     spawnDamageText(npc.easedX ?? npc.x, (npc.easedY ?? npc.y) - npc.radius - 14, 0, 'Protected');
-    if (now - toldAt > 20000) announce('Its circle takes nine tenths of every blow. Break the Protector first', 'base');
+    if (now - toldAt > 20000) announce('Its bubble takes nine tenths of every blow. Break the Protector first', 'base');
     toldAt = now;
   }
+  // Under the creatures: the far side of every bubble. Each is worked out here for this picture, see drawFront()
+  let inSight = [];
   function draw() {
     const now = performance.now(), passed = min(0.1, (now - drawnAt) / 1000), ease = 1 - exp(-passed * 7);
     drawnAt = now;
     const all = [...myTadpoles.map(c => [c, true]), ...[...Object.values(strangers), ...Object.values(npcs)].map(c => [c, false])].filter(([c]) => c.hasProtector);
     const seen = new Set();
+    inSight = [];
+    for (const [key, w] of presses) {
+      w.shown += ((now - w.at < 90 ? w.depth : 0) - w.shown) * (1 - exp(-passed * 16));
+      if (now - w.at > 90 && abs(w.shown) < 0.2) presses.delete(key);
+    }
     for (const [p, isMine] of all) {
       const { x, y } = placeOf(p), full = Structures.protects(p, 'radius');
-      if (abs(x - camera.x) > view.width / 2 + full + 20 || abs(y - camera.y) > view.height / 2 + full + 20) continue;
+      if (abs(x - camera.x) > view.width / 2 + full + 40 || abs(y - camera.y) > view.height / 2 + full + 40) { seen.add(p.id); rings.delete(p.id); continue; }
       let ring = rings.get(p.id);
-      if (!ring) rings.set(p.id, ring = { r: p.circle || 0, waves: [] });
+      if (!ring) rings.set(p.id, ring = { r: p.circle || 0, waves: [], seed: (x * 0.013 + y * 0.007) % TAU });
       seen.add(p.id);
       ring.r += ((p.circle || 0) - ring.r) * ease;
-      ring.waves = ring.waves.filter(w => now - w.at < 700);
-      if (ring.r > 3) drawCircle(x, y, ring, isMine, isMine && !p.atp, now);
+      ring.waves = ring.waves.filter(w => now - w.at < 1500);
+      Object.assign(ring, { x, y, isMine });
+      if (ring.r > 3) {
+        const isFading = isMine && !p.atp, flicker = isFading ? 0.62 + 0.2 * sin(now / 210) * sin(now / 590) : 1, tone = isFading ? '255, 190, 104' : isMine ? '122, 240, 222' : '190, 176, 255';
+        const beat = (now / 2700 + ring.seed) % 1, out = isFading ? 1 : min(1, beat / 0.62), shown = { x, y, r: ring.r, path: Soap.outline(x, y, ring.r, ring.waves, now, ring.seed, [...presses.values()].filter(w => w.id === p.id)), tone, seed: ring.seed, now };
+        shown.alpha = flicker * min(1, ring.r / 40);
+        shown.glow = max(isFading || beat < 0.62 ? 0 : (1 - (beat - 0.62) / 0.38) ** 1.6 * 0.55, ...ring.waves.map(w => 0.9 * exp(-(now - w.at) / 260)));
+        shown.owner = isMine ? me.name : ownerOf(p);
+        inSight.push(shown);
+        if (out < 1 && ring.r > 60) pulse(x, y, 34 + (ring.r - 34) * (1 - (1 - out) ** 1.6), (1 - out) * shown.alpha); // Its heart beats: every beat runs out to the skin, and its colours light up
+      }
       if (isMine && !p.circle && selectedTadpoles.has(p.id)) drawPlan(x, y, full, now);
       if (pointed.get(p.id) > Date.now()) drawTargetRing(x, y, p.radius + 12 + 3 * sin(now / 130), '255, 190, 90');
     }
-    for (const id of rings.keys()) if (!seen.has(id)) rings.delete(id);
+    for (const shown of inSight) eachPart(shown, (alpha) => Soap.drawBack(shown.path, shown.x, shown.y, shown.r, shown.tone, shown.alpha * alpha));
+    for (const [id, ring] of rings) if (!seen.has(id)) { rings.delete(id); if (ring.r > 30) Bubbles.pop(ring, now); } // It has died: its bubble bursts
     drawFlights(now);
   }
   const abs = Math.abs;
-  // A skin of pearls, like that of a cell: two rows of them, which drift past each other
-  function drawCircle(x, y, { r, waves }, isMine, isFading, now) {
-    const tone = isFading ? '255, 196, 110' : isMine ? '128, 236, 222' : '176, 196, 255', t = now / 1000, k = isFading ? 0.65 + 0.35 * sin(t * 5) * sin(t * 1.7) : 1;
+  function pulse(x, y, r, alpha) {
+    const wide = 16, g = ctx.createRadialGradient(x, y, max(0, r - wide), x, y, r + wide);
+    g.addColorStop(0, 'rgba(255, 232, 160, 0)');
+    g.addColorStop(0.5, `rgba(255, 232, 160, ${0.2 * alpha})`);
+    g.addColorStop(1, 'rgba(255, 232, 160, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r + wide, 0, TAU); ctx.fill();
+  }
+  // Bubbles of one colony that overlap are one: what of a skin lies inside of another one is hardly there
+  function eachPart(shown, paint) {
+    const others = inSight.filter(o => o !== shown && o.owner === shown.owner && hypot(o.x - shown.x, o.y - shown.y) < o.r + shown.r);
+    if (!others.length) return paint(1);
     ctx.save();
-    const light = ctx.createRadialGradient(x, y, r * 0.55, x, y, r);
-    light.addColorStop(0, `rgba(${tone}, 0.015)`);
-    light.addColorStop(0.8, `rgba(${tone}, ${0.045 * k})`);
-    light.addColorStop(1, `rgba(${tone}, ${0.15 * k})`);
-    ctx.fillStyle = light;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = `rgba(${tone}, ${0.12 * k})`;
-    ctx.lineWidth = 9;
-    ctx.stroke();
-    const n = max(12, Math.round(r / 2.1)), gap = TAU * r / n;
-    for (const [far, size, alpha, speed] of [[0, 4.6, 0.62, 5], ...(r > 25 ? [[-7, 3.2, 0.36, -5]] : [])]) {
-      ctx.setLineDash([0.01, gap * (r + far) / r - 0.01]);
-      ctx.lineDashOffset = -t * speed;
-      ctx.strokeStyle = `rgba(${tone}, ${alpha * k})`;
-      ctx.lineWidth = size;
-      ctx.beginPath(); ctx.arc(x, y, r + far, 0, TAU); ctx.stroke();
+    for (const { path } of others) {
+      const outside = new Path2D();
+      outside.rect(shown.x - shown.r * 2, shown.y - shown.r * 2, shown.r * 4, shown.r * 4);
+      outside.addPath(path);
+      ctx.clip(outside, 'evenodd');
     }
-    ctx.setLineDash([]);
-    if (!isFading) { // Its heart beats: every beat runs out to the skin, and that lights up
-      const beat = (t / 2.7 + (x * 0.013 + y * 0.007) % 1 + 1) % 1, out = min(1, beat / 0.62), at = 34 + (r - 34) * (1 - (1 - out) ** 1.6), glow = beat < 0.62 ? 0 : 1 - (beat - 0.62) / 0.38;
-      if (out < 1 && r > 60) {
-        ctx.strokeStyle = `rgba(${isMine ? '255, 226, 130' : tone}, ${0.42 * (1 - out) + 0.06})`;
-        ctx.lineWidth = 5 - 3 * out;
-        ctx.beginPath(); ctx.arc(x, y, at, 0, TAU); ctx.stroke();
-      }
-      if (glow) {
-        ctx.strokeStyle = `rgba(${tone}, ${0.34 * glow ** 1.5})`;
-        ctx.lineWidth = 5 + 7 * (1 - glow);
-        ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
-      }
-    }
-    for (const { a, at } of waves) { // Where a blow came from it lights up, and that runs along the skin
-      const q = (now - at) / 700, wide = 0.12 + 0.75 * q;
-      ctx.strokeStyle = `rgba(235, 255, 252, ${0.8 * (1 - q) ** 2})`;
-      ctx.lineWidth = 7 * (1 - q) + 1;
-      ctx.beginPath(); ctx.arc(x, y, r, a - wide, a + wide); ctx.stroke();
-    }
+    paint(1);
     ctx.restore();
+    const inside = new Path2D();
+    for (const { path } of others) inside.addPath(path);
+    ctx.save();
+    ctx.clip(inside);
+    paint(0.14);
+    ctx.restore();
+  }
+  // Over everybody: the near side, with its colours and what it mirrors
+  function drawFront() {
+    for (const shown of inSight) { const { path, x, y, r, ...how } = shown; eachPart(shown, (alpha) => Soap.drawFront(path, x, y, r, { ...how, alpha: how.alpha * alpha })); }
   }
   // Where the circle of a selected one would be
   function drawPlan(x, y, r, now) {
@@ -155,26 +238,28 @@ const Home = (() => {
   }
 
   // ---------- ATP: the purse of the base ----------
-  const RANKS = ['storage', 'power', 'ribo', 'gland']; // Whose ATP pays first. A Protector's comes last
-  const rankOf = (t) => (RANKS.includes(t.job) ? RANKS.indexOf(t.job) : RANKS.length);
-  const atp = () => floor(myTadpoles.reduce((sum, t) => sum + (t.atp || 0), 0) + 1e-6);
-  function spend(n) {
-    for (const t of myTadpoles.filter(t => t.atp > 0).sort((a, b) => rankOf(a) - rankOf(b) || b.atp - a.atp)) {
-      const part = min(n, t.atp);
-      t.atp -= part;
-      if ((n -= part) < 1e-9) return;
-    }
+  // Whoever is in a base shares its ATP. Looked up a few times a second
+  let pools = { at: 0, list: [] };
+  function poolOf(tad) {
+    const now = performance.now();
+    if (now - pools.at > 150 || !pools.list.some(pool => pool.includes(tad))) pools = { at: now, list: Base.poolsOf(myTadpoles) };
+    return pools.list.find(pool => pool.includes(tad)) || [tad];
   }
+  const isInBase = (tad) => Base.isBase(poolOf(tad));
+  // What there is for this one, or in the whole colony
+  const atp = (tad) => floor(Structures.atpOf(tad ? poolOf(tad) : myTadpoles) + 1e-6);
+  const spend = (n, tad) => Structures.takeAtp(poolOf(tad), n);
 
   // By hand: those around give their plankton for it. What a Powerhouse has is worth more there
   const givers = (tad) => {
-    const net = Structures.networks(myTadpoles).find(n => n.includes(tad)) || [tad];
+    const net = poolOf(tad);
     return myTadpoles.filter(t => t.job !== 'power' && heldOf(t, 'plankton') > 0 && (net.includes(t) || distanceBetween(t, tad) < HAND_RANGE))
       .sort((a, b) => (b === tad) - (a === tad) || (a.job === 'storage') - (b.job === 'storage') || heldOf(b, 'plankton') - heldOf(a, 'plankton'));
   };
   const planktonAround = (tad) => givers(tad).reduce((sum, t) => sum + heldOf(t, 'plankton'), 0);
   const takesAtp = (tad) => Structures.atpHeld(tad) > 0 && tad.job !== 'power';
-  const whyNot = (tad) => (Structures.atpRoom(tad) < 0.5 ? 'Full' : planktonAround(tad) < BY_HAND ? `Needs ${BY_HAND} plankton close by` : '');
+  const roomIn = (pool) => Structures.holdOf(pool) - Structures.atpOf(pool);
+  const whyNot = (tad) => (roomIn(poolOf(tad)) < 0.5 ? 'Full' : planktonAround(tad) < BY_HAND ? `Needs ${BY_HAND} plankton close by` : '');
   function ferment(tad) {
     if (isDead || isSecondaryWindow || !tad || !takesAtp(tad) || whyNot(tad)) return false;
     let left = BY_HAND;
@@ -184,7 +269,8 @@ const Home = (() => {
       for (let i = 0; i < min(n, 5); i++) fly('plankton', giver, tad, i * 45);
       if (!(left -= n)) break;
     }
-    tad.atp = min(Structures.atpHeld(tad), (tad.atp || 0) + 1);
+    tad.atp = (tad.atp || 0) + 1;
+    Structures.level(poolOf(tad)); // It is there for all of them
     spawnDamageText(tad.x, tad.y - tad.radius - 14, 0, '+1 ATP');
     Sound.play('take');
     shownKey = '';
@@ -201,7 +287,7 @@ const Home = (() => {
     const came = new Map([[from, null]]);
     for (const t of came.keys()) {
       if (t === to) break;
-      for (const o of myTadpoles) if (!came.has(o) && (sameBody(t, o) || lineBetween(t, o))) came.set(o, t);
+      for (const o of myTadpoles) if (!came.has(o) && lineBetween(t, o)) came.set(o, t);
     }
     const way = [];
     for (let t = to; came.get(t); t = came.get(t)) if (lineBetween(t, came.get(t))) way.unshift([came.get(t), t]);
@@ -209,6 +295,11 @@ const Home = (() => {
   }
   const trickles = new Map();    // 'from>to kind' → what has gone that way and hasn't been shown yet
   function passed(from, to, kind, n) {
+    if (!to) { // ATP is for the whole base: from the Powerhouse it goes to where that has its heart
+      const p = poolOf(from).filter(t => t.hasProtector && t.circle > 0).sort((a, b) => distanceBetween(a, from) - distanceBetween(b, from))[0];
+      if (p) for (let i = 0; i < 3; i++) fly('atp', from, p, i * 110);
+      return;
+    }
     const key = `${from.id}>${to.id} ${kind}`, sum = (trickles.get(key) || 0) + n;
     if (trickles.size > 300) trickles.clear();
     trickles.set(key, sum < 0.25 ? sum : 0);
@@ -258,7 +349,7 @@ const Home = (() => {
       Object.assign(t, { attackTarget: null, collectFoodAt: null, reachedTarget: null, moveTarget: { ...spot } });
     }
     moveTarget = attackTarget = null;
-    if (without) announce(`There is no room in the circle for ${without} more. The next step of the Protector makes it wider`, 'base');
+    if (without) announce(`There is no room in the bubble for ${without} more. The next step of the Protector makes it wider`, 'base');
     syncCreaturesToServer();
     updateSelectionCount();
     return without;
@@ -329,7 +420,8 @@ const Home = (() => {
   let shownKey = '', shownAt = 0;
   // Looked at every frame, so the page is only touched where something has changed
   function show(tad) {
-    const holds = tad ? Structures.atpHeld(tad) : 0;
+    // What there is in its base. Out there, what it has itself
+    const pool = tad ? poolOf(tad) : [], holds = tad && Structures.atpHeld(tad) ? Structures.holdOf(pool) : 0;
     const status = tad && Works.statusFor(tad);
     bar.classList.toggle('hidden', !holds && !status);
     bar.firstElementChild.classList.toggle('hidden', !holds);
@@ -339,13 +431,13 @@ const Home = (() => {
     const seconds = isInside && left ? `${Math.ceil(left / 1000)} s` : '';
     if ((typeStat.dataset.left || '') !== seconds) typeStat.dataset.left = seconds;
     if (!holds && !status) return;
-    const has = tad.atp || 0, says = status?.text || '', key = [tad.id, holds, floor(has * 10), says, status?.is].join();
+    const has = Structures.atpOf(pool), says = status?.text || '', key = [tad.id, holds, floor(has * 10), says, status?.is].join();
     if (key === shownKey && Date.now() - shownAt < 1000) return;
     shownKey = key;
     shownAt = Date.now();
     const why = takesAtp(tad) ? whyNot(tad) : '', text = `${has > 0 && has < 1 ? '<1' : floor(has + 1e-6)}`;
     bar.style.setProperty('--share', min(1, has / holds).toFixed(3));
-    bar.classList.toggle('low', !!tad.hasProtector && has < 0.25 * holds && !why.startsWith('Full'));
+    bar.classList.toggle('low', !!tad.hasProtector && status?.is === 'lacks');
     if (number.textContent !== `${text}/${holds}`) number.innerHTML = `${text}<small>/${holds}</small>`;
     if (note.textContent !== says) note.textContent = says;
     note.className = status?.is || '';
@@ -385,7 +477,7 @@ const Home = (() => {
   }
 
   return {
-    init, update, draw, show, isRooted, coverOf, softness, strikesAt, wave, sleeperHit, atp, spend, takesAtp, ferment, whyNot, passed, state, hours, strays, callAll,
+    init, update, hold, isKept, isAcross, draw, drawFront, show, isRooted, coverOf, softness, strikesAt, wave, sleeperHit, poolOf, isInBase, roomIn, atp, spend, takesAtp, ferment, whyNot, passed, state, hours, strays, callAll,
     canGuard, toggleGuard, postFor, guardDuty, updateButtons, isLit: () => !button.classList.contains('hidden') && !button.classList.contains('lack'), get button() { return button; }
   };
 })();

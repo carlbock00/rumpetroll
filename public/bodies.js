@@ -563,6 +563,10 @@ function findSeams(mates) {
     const n = slotNeighbour(t.body, side);
     return taken.has(`${n.col},${n.row}`);
   });
+  for (const t of mates) t.knots = Structures.SIDES.map((_, side) => { // Where four of them meet
+    const { col, row } = t.body, n = slotNeighbour(t.body, side), o = slotNeighbour(t.body, (side + 1) % 4);
+    return t.seams[side] && t.seams[(side + 1) % 4] && taken.has(`${n.col + o.col - col},${n.row + o.row - row}`);
+  });
 }
 
 // The slow rocking and swelling of a creature; joined cells all share their body's
@@ -861,22 +865,23 @@ function tubePoint(ax, ay, bx, by, s) {
   const m = bendOf(ax, ay, bx, by), a = (1 - s) ** 2, b = 2 * s * (1 - s), c = s * s;
   return { x: a * ax + b * m.x + c * bx, y: a * ay + b * m.y + c * by };
 }
+function drawTubeSkin(ax, ay, bx, by, alpha, wide = 1) {
+  const m = bendOf(ax, ay, bx, by);
+  ctx.lineCap = 'round';
+  for (const [width, style] of [[11, `rgba(150, 206, 232, ${0.34 * alpha})`], [7.6, `rgba(9, 30, 48, ${0.62 * alpha})`]]) {
+    ctx.lineWidth = width * wide;
+    ctx.strokeStyle = style;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.quadraticCurveTo(m.x, m.y, bx, by);
+    ctx.stroke();
+  }
+}
 function drawLines() {
-  const tube = (ax, ay, bx, by, alpha) => {
-    const m = bendOf(ax, ay, bx, by);
-    ctx.lineCap = 'round';
-    for (const [width, style] of [[11, `rgba(150, 206, 232, ${0.34 * alpha})`], [7.6, `rgba(9, 30, 48, ${0.62 * alpha})`]]) {
-      ctx.lineWidth = width;
-      ctx.strokeStyle = style;
-      ctx.beginPath();
-      ctx.moveTo(ax, ay);
-      ctx.quadraticCurveTo(m.x, m.y, bx, by);
-      ctx.stroke();
-    }
-  };
+  const tube = drawTubeSkin;
   const draw = (creatures) => {
     for (const [i, a] of creatures.entries()) for (const b of creatures.slice(i + 1)) {
-      if (!lineBetween(a, b)) continue;
+      if (!lineBetween(a, b) || (a.seams && b.seams && sameBody(a, b))) continue; // Inside of a joined creature it runs over the cells, see Works.draw()
       const [ax, ay, bx, by] = [a, b].flatMap(c => [c.easedX ?? c.renderX ?? c.x, c.easedY ?? c.renderY ?? c.y]);
       tube(ax, ay, bx, by, 1);
       if (creatures === myTadpoles) Works.drawTube(a, b); // What flows in it (works.js)

@@ -38,6 +38,11 @@
   // p.circle: as reachOf() says, kept up to date by whoever looks after it
   const covers = (p, c) => p.circle > 0 && c !== p && !c.hasProtector && hypot(c.x - p.x, c.y - p.y) <= p.circle;
   const coverOf = (c, creatures) => creatures.find(p => covers(p, c)) || null;
+  // Which bubble it is in, also right after its owner has left: { x, y, r }, or null
+  function bubbleOf(c, creatures) {
+    const p = creatures.find(o => o !== c && !c.hasProtector && o.hasProtector && hypot(c.x - o.x, c.y - o.y) <= reachOf(o));
+    return p ? { x: p.x, y: p.y, r: reachOf(p) } : null;
+  }
   // How much of a blow gets through to one of them
   const softness = (c, creatures) => (c.hasProtector ? Structures.ARMOUR : coverOf(c, creatures) ? SOFTENS : 1);
 
@@ -59,18 +64,42 @@
     p.ebb = p.atp > 0 ? max(0, ebb - seconds / GROWS_IN) : min(1, ebb + seconds / FADES_IN);
     return ebb < 1 && p.ebb >= 1;
   }
-  // ATP within its reach: its own, and what the network it is in has to give
-  const holdsForIt = (c) => c.hasProtector || c.job === 'storage' || c.job === 'power';
-  const networkOf = (p, creatures) => Structures.networks(creatures).find(net => net.includes(p)) || [p];
-  const fuelOf = (net) => sum(net, c => (holdsForIt(c) ? c.atp || 0 : 0));
-  // How many hours it goes on with that, and with what is made meanwhile. farms: a bacterium's plankton an hour,
-  // pace: how fast a Powerhouse works where it is
+
+  // ---------- One base ----------
+  // All in reach of a Protector that has settled somewhere belong to its base, whether it has ATP just now or not. Where
+  // the bubbles of several overlap, they are one base. Its ATP is there for everybody in it
+  const isSettled = (p) => !!p.hasProtector && !(p.health <= 0) && (p.open ?? 1) > 0;
+  const reaches = (p) => Structures.protects(p, 'radius');
+  // Every creature is in exactly one pool. Out of all bubbles only nanotubes connect it to others
+  function poolsOf(creatures) {
+    const homes = creatures.filter(isSettled), names = new Map(homes.map((p, i) => [p, i]));
+    for (const p of homes) for (const q of homes) {
+      if (names.get(p) === names.get(q) || hypot(p.x - q.x, p.y - q.y) >= reaches(p) + reaches(q)) continue;
+      const old = names.get(q);
+      for (const [o, name] of names) if (name === old) names.set(o, names.get(p));
+    }
+    return Structures.groupsBy(creatures, (c) => {
+      const p = names.has(c) ? c : homes.find(o => hypot(c.x - o.x, c.y - o.y) <= reaches(o));
+      return [...(p ? [`base ${names.get(p)}`] : []), ...(c.lines || [])];
+    });
+  }
+  const poolOf = (c, creatures) => poolsOf(creatures).find(pool => pool.includes(c)) || [c];
+  const isBase = (pool) => pool.some(isSettled);
+  // How many hours a base goes on with the ATP it has, and with what is made meanwhile. farms: a bacterium's plankton an
+  // hour, pace: how fast a Powerhouse works where it is
   function hoursOf(p, creatures, farms = () => 0, pace = () => 1) {
-    const net = networkOf(p, creatures), power = net.filter(c => c.job === 'power'), burns = sum(net, c => (c.hasProtector ? burnsOf(c, guardsOf(c, creatures).length) : 0));
-    const works = sum(power, c => HOUR * 1000 / Structures.grown(c, 'time') * pace(c)), makes = min(works, sum(net, c => (isBacterium(c) && c.isFarming ? farms(c) : 0)) / 2);
+    const pool = poolOf(p, creatures), has = Structures.atpOf(pool), burns = sum(pool, c => (c.hasProtector ? burnsOf(c, guardsOf(c, creatures).length) : 0));
+    let works = 0, makes = 0, stored = 0;
+    for (const net of Structures.networks(creatures)) { // Each Powerhouse lives on what comes through its tubes
+      const can = sum(net.filter(c => c.job === 'power' && pool.includes(c)), c => HOUR * 1000 / Structures.grown(c, 'time') * pace(c));
+      if (!can) continue;
+      works += can;
+      makes += min(can, sum(net, c => (isBacterium(c) && c.isFarming ? farms(c) : 0)) / 2);
+      stored += sum(net, c => (c.job === 'storage' ? c.food || 0 : 0)) / 2;
+    }
     if (makes >= burns) return Infinity;
-    const stored = power.length ? sum(net, c => (c.job === 'storage' ? c.food || 0 : 0)) / 2 : 0, long = (fuelOf(net) + stored) / (burns - makes);
-    return works < burns ? min(long, fuelOf(net) / (burns - works)) : long;
+    const long = (has + stored) / (burns - makes);
+    return works < burns ? min(long, has / (burns - works)) : long;
   }
   // The Protector a colony is at home with: the one that has most of them around it, then the one with more ATP
   function homeOf(creatures) {
@@ -91,7 +120,7 @@
 
   const api = {
     SOFTENS, OUTLAW, BY_HAND, HAND_RANGE, NIGHT, DEFENDERS, BEGINNER_HOURS, GUARDS, GUARD_BURNS, GUARD_RANGE,
-    idOf, canFight, reachOf, covers, coverOf, softness, leftAlone, isOnGuard, guardsOf, burnsOf, live, networkOf, fuelOf, hoursOf, homeOf, patrolAt, isTooClose
+    idOf, canFight, reachOf, covers, coverOf, bubbleOf, softness, leftAlone, isOnGuard, guardsOf, burnsOf, live, isSettled, poolsOf, poolOf, isBase, hoursOf, homeOf, patrolAt, isTooClose
   };
   if (isServer) module.exports = api;
   else root.Base = api;

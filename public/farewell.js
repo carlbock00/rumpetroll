@@ -76,11 +76,11 @@ const Farewell = (() => {
 
   // What would have made the difference
   function adviceOf({ story, hours, isHere }) {
-    if (isHere) return ['Leave everybody in the circle of a ', bold('Protector'), ' before you go. There a blow does only a tenth of the damage.'];
-    if (!hours) return ['Grow a ', bold('Protector'), ' and give it ATP. Whoever sleeps in its circle takes only a tenth of the damage.'];
+    if (isHere) return ['Leave everybody in the bubble of a ', bold('Protector'), ' before you go. There a blow does only a tenth of the damage.'];
+    if (!hours) return ['Grow a ', bold('Protector'), ' and give it ATP. Whoever sleeps in its bubble takes only a tenth of the damage.'];
     if (story.some(c => c.faded) && !story.some(c => c.broke)) return ['Give your Protector more ', bold('ATP'), `, or a Powerhouse that makes it. Yours had enough for ${span(hours * HOUR)}.`];
     if (story.some(c => c.broke)) return ['Nothing protects the Protector itself. Put ', bold('walls'), ' around it, and let ', bold('guards'), ' swim there.'];
-    return ['Leave everybody in the ', bold('circle'), ' of your Protector. There a blow does only a tenth of the damage.'];
+    return ['Leave everybody in the ', bold('bubble'), ' of your Protector. There a blow does only a tenth of the damage.'];
   }
 
   // ---------- The page ----------

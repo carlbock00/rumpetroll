@@ -92,13 +92,13 @@ module.exports = function createColonies(ctx) {
   // What there is to be done every second by these: it stays the same as long as they do
   function shiftOf(cells) {
     const paces = new Map(), pace = (c) => { if (!paces.has(c)) paces.set(c, atpPace(c)); return paces.get(c); };
-    return { n: cells.length, farmers: cells.filter(isAtFarm).map(c => ({ c, rate: farmsOf(c) / 3600 })), nets: Structures.networks(cells).filter(net => !Structures.isIdle(net)), pace };
+    return { n: cells.length, farmers: cells.filter(isAtFarm).map(c => ({ c, rate: farmsOf(c) / 3600 })), work: Structures.shiftOf(cells, Base.poolsOf(cells)), pace };
   }
   function workAway(owner, cells, now = Date.now(), shift = shiftOf(cells)) {
     const away = awayOf(owner);
     if (night.step(owner, cells, now, 1)) Absence.faded(away, now);
     for (const { c, rate } of shift.farmers) if ((c.food || 0) < Creature.roomForFood(c)) c.food = Math.min(Creature.roomForFood(c), (c.food || 0) + rate);
-    for (const net of shift.nets) Structures.shareStep(net, away.made, shift.pace);
+    Structures.workStep(shift.work, away.made, shift.pace);
   }
 
   // cells: those who are left
@@ -154,13 +154,12 @@ module.exports = function createColonies(ctx) {
     .filter(({ d }) => d < Structures.grown(gland, 'range')).sort((a, b) => a.d - b.d).find(({ foe }) => Terrain.sees(gland, foe))?.foe;
   // Glands of idle colonies shoot by themselves: at wild foes, and at the player who attacks them
   setInterval(() => {
-    const now = Date.now(), glands = idleCells().filter(c => c.job === 'gland' && (c.atp || 0) >= 1 && now - (shotAt.get(c.id) || 0) >= Structures.GLAND_COOLDOWN);
+    const now = Date.now(), glands = idleCells().filter(c => c.job === 'gland' && c.atp > 0 && now - (shotAt.get(c.id) || 0) >= Structures.GLAND_COOLDOWN);
     if (!glands.length) return;
     const foes = Object.values(ctx.npcs()).filter(isFoe);
     for (const gland of glands) {
       const attacker = gland.provoked && gland.provokedBy && ctx.playerOf(gland.provokedBy), foe = nearestTo(gland, foes), prey = !foe && attacker && !attacker.isDead && nearestTo(gland, creaturesOf(attacker));
-      if (!foe && !prey) continue;
-      gland.atp -= 1;
+      if ((!foe && !prey) || !Structures.takeAtp(Base.poolOf(gland, ctx.sleepersOf(gland.ownerName)), 1)) continue;
       foe ? shoot(gland, foe, null) : shootAt(gland, attacker, prey);
     }
   }, 200);
@@ -227,14 +226,7 @@ module.exports = function createColonies(ctx) {
       threat -= 25;
       hurtIdle(spikes, 40, owner);
     }
-    for (const gland of cells.filter(c => c.job === 'gland')) {
-      const poison = Structures.grown(gland, 'poison');
-      while (threat > 0 && gland.atp >= 1) { gland.atp--; threat -= poison; }
-      // Its body's stores feed it
-      for (const store of cells.filter(c => c.job === 'storage' && c.body?.id && c.body.id === gland.body?.id)) {
-        while (threat > 0 && store.atp >= 1) { store.atp--; threat -= poison; }
-      }
-    }
+    for (const pool of Base.poolsOf(cells)) for (const gland of pool.filter(c => c.job === 'gland')) while (threat > 0 && Structures.takeAtp(pool, 1)) threat -= Structures.grown(gland, 'poison');
     if (threat <= 0) return;
     // From the outside in: whatever sticks out takes the bites
     const at = centreOf(cells);

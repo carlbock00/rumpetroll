@@ -168,7 +168,7 @@ const guards = createGuards({
   cellResistance: CELL_DAMAGE_RESISTANCE
 });
 const world = createWorld({
-  guards,
+  guards, places: () => livePlaces(),
   items,
   reefStands: items.reefStands,
   io: crowd,
@@ -684,21 +684,19 @@ function updateNPC(npc) {
 
   pushApart(npc);
 
-  // Collision with players
-  for (const player of present) {
-    const dx = npc.x - player.x;
-    const dy = npc.y - player.y;
-    const distance = Math.sqrt(dx * dx + dy * dy);
-    const playerRadius = player.radius || 8;
-    const minDistance = npc.radius + playerRadius;
-
-    if (distance < minDistance && distance > 0 && !npc.isCovered && !npc.circle) {
-      const angle = Math.atan2(dy, dx);
-      const overlap = minDistance - distance;
-      npc.x += Math.cos(angle) * overlap * 0.5;
-      npc.y += Math.sin(angle) * overlap * 0.5;
-      npc.vx += Math.cos(angle) * 0.3;
-      npc.vy += Math.sin(angle) * 0.3;
+  // Collision with players' creatures. Those in a bubble stand firm: there it is the wild one that gives way, all of it
+  if (!npc.isCovered && !npc.circle) for (const player of present) {
+    if (player.isInactive || player.isDead || !isInRealm(npc, player)) continue;
+    for (const c of player.creatures) {
+      const dx = npc.x - c.x, dy = npc.y - c.y, room = npc.radius + (c.radius || 8);
+      if (Math.abs(dx) >= room || Math.abs(dy) >= room) continue;
+      const distance = Math.hypot(dx, dy);
+      if (distance >= room || !distance) continue;
+      const share = player.safe?.has(c.id) ? 0.8 : 0.5;
+      npc.x += dx / distance * (room - distance) * share;
+      npc.y += dy / distance * (room - distance) * share;
+      npc.vx += dx / distance * 0.3;
+      npc.vy += dy / distance * 0.3;
     }
   }
 
@@ -774,6 +772,24 @@ function handleNPCDeath(npc) {
 const HOLDS_GRUDGE = 6000; // ms
 const leavesAlone = (npc, player, id, now = Date.now()) => !!player.safe?.has(id) && !(npc.provokedBy === player.id && now - (npc.lastHit || 0) < HOLDS_GRUDGE);
 
+// The wall of a bubble holds back whoever has no business in there: all wild creatures but raiders, the Leviathan, and
+// those that one from inside has just struck. Whoever is inside already may leave
+let bubbles = []; // As of this step: { x, y, r, by, owner }
+function keepOut(npc, now) {
+  if (npc.isIdlePlayer || npc.variant === 'raider' || npc.variant === 'boss') return;
+  for (const { x, y, r, by, owner } of bubbles) {
+    const dx = npc.x - x, dy = npc.y - y, far = r + Math.min(npc.radius, 40) * 0.8;
+    if (Math.abs(dx) > far || Math.abs(dy) > far) continue;
+    const d = Math.hypot(dx, dy);
+    if (d >= far || d < r - 40) continue;
+    if (now - (npc.lastHit || 0) < HOLDS_GRUDGE && (npc.provokedBy === by || owner)) continue;
+    const nx = dx / d, ny = dy / d, v = npc.vx * nx + npc.vy * ny, back = Math.min(1.6, (far - d) * 0.25);
+    npc.x += nx * back;
+    npc.y += ny * back;
+    if (v < 0) { npc.vx -= nx * v * 1.2; npc.vy -= ny * v * 1.2; }
+  }
+}
+
 // The water in which wild creatures may notice a player's creatures
 const NOTICE = 700;
 const ON_SCREEN = 1300; // What the widest screens show around them
@@ -795,6 +811,8 @@ function stepSea(time) {
     player.realm = realmOf(player);
     player.safe = Base.leftAlone(player.creatures);
   }
+  bubbles = present.filter(p => !p.isInactive && !p.isDead).flatMap(p => p.creatures.filter(c => c.hasProtector && c.circle > 40).map(c => ({ x: c.x, y: c.y, r: c.circle, by: p.id })));
+  for (const id in npcs) if (npcs[id].circle > 40) bubbles.push({ x: npcs[id].x, y: npcs[id].y, r: npcs[id].circle, owner: npcs[id].ownerName });
   sortIntoSquares();
   const bodies = bodiesAsleep();
 
@@ -828,6 +846,7 @@ function stepSea(time) {
     combat.step(npc);
     letRest(npc, now, x, y);
     if (npc.variant !== 'raider') colonies.block(npc);
+    if (bubbles.length) keepOut(npc, now);
     // Rock stops everyone. Whoever was just strolling picks another way
     if (Terrain.collide(npc, Math.min(npc.radius, 70)) && !npc.isIdlePlayer) npc.moveTarget = null;
   }
@@ -847,17 +866,27 @@ function keepTime() {
   setTimeout(keepTime, Math.max(0, due - performance.now()));
 }
 
-// Players whose surroundings are kept alive
-const wanderers = () => Object.values(players).filter(p => !p.isInactive && !p.isIdle);
+// Where the sea is kept alive: wherever a player's creatures are. Somebody may have a base here and a
+// scout far over there, and each of these places counts by itself. The one the player looks at comes first
+const APART = 1200, MOST_PLACES = 3;
+function placesOf({ x, y, name, creatures }) {
+  const places = [{ x, y, name, creatures: [] }];
+  for (const c of creatures) {
+    const home = places.find(p => Math.hypot(p.x - c.x, p.y - c.y) < APART);
+    if (home) home.creatures.push(c);
+    else if (places.length < MOST_PLACES) places.push({ x: c.x, y: c.y, name, creatures: [c] });
+  }
+  return places;
+}
+const livePlaces = () => Object.values(players).filter(p => !p.isInactive && !p.isIdle && Number.isFinite(p.x) && Number.isFinite(p.y)).flatMap(placesOf);
 const nearestOf = (list, x, y) => list.reduce((best, p) => Math.min(best, Math.hypot(p.x - x, p.y - y)), Infinity);
 
 // Where wild creatures died lately. Nobody takes their place until the time is up, so an
 // emptied stretch of water stays empty and it pays to swim on
 const graves = []; // { type, x, y, until }
 
-// Spawn a single NPC around one player: out of view, unless the player has only just got here
-function spawnNPCNear(center, isCell, arriving) {
-  const activePlayers = Object.values(players).filter(p => !p.isInactive && !p.isIdle);
+// Spawn a single NPC around one of the live places: out of view, unless they have only just got here
+function spawnNPCNear(center, isCell, arriving, places) {
   const id = `npc_${npcIdCounter++}`;
   const nearest = arriving ? (isCell ? CELL_MIN_DIST_FROM_PLAYERS : 320) : OUT_OF_VIEW;
 
@@ -870,7 +899,7 @@ function spawnNPCNear(center, isCell, arriving) {
     const dist = nearest + Math.random() * (SPAWN_RADIUS - nearest);
     ({ x: spawnX, y: spawnY } = Terrain.clearSpot(center.x + Math.cos(angle) * dist, center.y + Math.sin(angle) * dist, room));
     attempts++;
-  } while (attempts < maxAttempts && (isTaken(spawnX, spawnY, room) || nearestOf(activePlayers.filter(p => p !== center), spawnX, spawnY) < (arriving && !isCell ? 320 : Math.min(nearest, OUT_OF_VIEW))));
+  } while (attempts < maxAttempts && (isTaken(spawnX, spawnY, room) || nearestOf(places.filter(p => p !== center), spawnX, spawnY) < (arriving && !isCell ? 320 : Math.min(nearest, OUT_OF_VIEW))));
 
   const npc = {
     id,
@@ -898,10 +927,11 @@ function spawnNPCNear(center, isCell, arriving) {
   return npc;
 }
 
+let lived = []; // The places of the last time
 // Maintain NPC density around players - despawn far NPCs, spawn new ones nearby
 function tendNeighbourhoods() {
-  const activePlayers = Object.values(players).filter(p => !p.isInactive && !p.isIdle);
-  if (activePlayers.length === 0) return;
+  const places = livePlaces();
+  if (places.length === 0) return;
 
   const wild = [];
   // Remove NPCs too far from all players
@@ -917,19 +947,8 @@ function tendNeighbourhoods() {
     // Raiders go for colonies, with or without anyone there
     if (npc.variant === 'raider') continue;
 
-    // Find distance to nearest player
-    let nearestDist = Infinity;
-    for (let player of activePlayers) {
-      const dx = npc.x - player.x;
-      const dy = npc.y - player.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist < nearestDist) {
-        nearestDist = dist;
-      }
-    }
-
-    // If too far from all players, remove this NPC
-    if (nearestDist > DESPAWN_RADIUS) {
+    // If too far from everybody, remove this NPC
+    if (nearestOf(places, npc.x, npc.y) > DESPAWN_RADIUS) {
       delete npcs[npcId];
       continue;
     }
@@ -937,39 +956,41 @@ function tendNeighbourhoods() {
     // Event creatures are extra, they don't fill normal slots
     if (!npc.variant) wild.push(npc);
   }
-  // Every player gets a living neighbourhood of their own; players close together share one
+  // Every place gets a living neighbourhood of its own; those close together share one
   const now = Date.now();
   for (let i = graves.length - 1; i >= 0; i--) if (graves[i].until < now) graves.splice(i, 1);
-  const arriving = new Set(activePlayers.filter(p => !p.lived || Math.hypot(p.lived.x - p.x, p.lived.y - p.y) > 1500));
+  const arriving = new Set(places.filter(p => nearestOf(lived, p.x, p.y) > 1500));
   for (const type of ['tadpole', 'cell']) {
     const near = (p) => wild.filter(n => n.type === type && Math.hypot(n.x - p.x, n.y - p.y) <= DESPAWN_RADIUS);
     const target = (p) => Math.round(Biomes.valueAt(type === 'cell' ? 'cells' : 'tadpoles', p.x, p.y));
-    for (const p of activePlayers) {
+    for (const p of places) {
       const resting = graves.filter(g => g.type === type && Math.hypot(g.x - p.x, g.y - p.y) <= DESPAWN_RADIUS).length;
-      for (let missing = target(p) - near(p).length - resting; missing > 0; missing--) wild.push(spawnNPCNear(p, type === 'cell', arriving.has(p)));
+      for (let missing = target(p) - near(p).length - resting; missing > 0; missing--) wild.push(spawnNPCNear(p, type === 'cell', arriving.has(p), places));
     }
     // Where a biome holds fewer, some leave while nobody sees them
-    for (const n of wild.filter(n => n.type === type && nearestOf(activePlayers, n.x, n.y) > 1100)) {
-      const around = activePlayers.filter(p => Math.hypot(n.x - p.x, n.y - p.y) <= DESPAWN_RADIUS);
+    for (const n of wild.filter(n => n.type === type && nearestOf(places, n.x, n.y) > 1100)) {
+      const around = places.filter(p => Math.hypot(n.x - p.x, n.y - p.y) <= DESPAWN_RADIUS);
       if (!around.every(p => near(p).length > target(p))) continue;
       wild.splice(wild.indexOf(n), 1);
       delete npcs[n.id];
     }
   }
-  wildlife.tend(activePlayers, arriving);
-  for (const p of activePlayers) p.lived = { x: p.x, y: p.y };
+  wildlife.tend(places, arriving);
+  lived = places;
 }
 setInterval(tendNeighbourhoods, 5000);
 
 // ---------- Plankton ----------
 // Plankton belongs to the water, not to players. The sea is a grid of patches that
 // each hold so much and no more. What is eaten grows back slowly, never in front of
-// anyone. Patches far from everybody sleep: they keep their plankton and catch up later.
+// anyone, unless they stay: then it sprouts beside them, so slowly that one hardly notices.
+// Patches far from everybody sleep: they keep their plankton and catch up later.
 const PATCH = 600;
 const PATCH_PLANKTON = 1.25;    // Average a patch holds, times how fertile its biome is
 const PATCH_REGROW = 120000;    // One comes back in a patch per this long
 const PATCH_WAKE = 1900, PATCH_SLEEP = 2400; // Distance to the nearest player
-const GROW_CLEARANCE = 600;     // Nothing grows closer to a player than this
+const GROW_CLEARANCE = 600;     // Nothing grows closer to a player than this,
+const PATCH_PATIENCE = 45000;   // or it has waited for so long that they leave
 const PLANKTON_ADRIFT = 500;    // Carried this far by a current, it no longer belongs to its patch
 const patches = new Map();      // "column,row" → { x, y, full, items, awake, growAt }
 
@@ -1007,7 +1028,7 @@ function newPatch(x, y) {
 
 function tendPatches() {
   const now = Date.now();
-  const near = wanderers();
+  const near = livePlaces();
   for (const p of near) {
     const reach = Math.ceil(PATCH_WAKE / PATCH), col = Math.round(p.x / PATCH), row = Math.round(p.y / PATCH);
     if (!Number.isFinite(col) || !Number.isFinite(row)) continue;
@@ -1042,7 +1063,11 @@ function tendPatches() {
     else if (!patch.growAt) patch.growAt = now + PATCH_REGROW;
     while (patch.growAt && now >= patch.growAt) {
       const item = planktonIn(patch);
-      if (nearestOf(near, item.x, item.y) < GROW_CLEARANCE) break; // Waits until nobody is around
+      if (nearestOf(near, item.x, item.y) < GROW_CLEARANCE) {
+        if (now < patch.growAt + PATCH_PATIENCE) break; // Waits until nobody is around
+        item.sprouts = true;
+        patch.growAt = now;
+      }
       patch.items.push(item);
       patch.growAt = patch.items.length < patch.full ? patch.growAt + PATCH_REGROW : 0;
       if (patch.awake) {
@@ -1067,7 +1092,7 @@ setInterval(tendPatches, 1000);
 const FOOD_LEFT_BEHIND = 2400;
 setInterval(() => {
   const now = Date.now();
-  const near = wanderers();
+  const near = livePlaces();
   for (const [id, item] of Object.entries(food)) {
     if (item.rooted) continue; // Its patch looks after it
     const expired = item.ttl && now - item.spawnTime > item.ttl;

@@ -16,7 +16,7 @@
         { of: 'protectors', want: 1, text: 'Grow a Protector' },
         { of: 'fuel', want: Base.NIGHT, text: `Give it ${Base.NIGHT} ATP` },
         { of: 'fighters', want: Base.DEFENDERS, text: `${Base.DEFENDERS} creatures that can fight` },
-        { of: 'home', want: 1, text: 'Everybody in its circle' }
+        { of: 'home', want: 1, text: 'Everybody in its bubble' }
       ]
     },
     power: {
@@ -24,7 +24,7 @@
       steps: [
         { of: 'farmers', want: 1, text: 'A bacterium that farms' },
         { of: 'powerhouses', want: 1, text: 'A Powerhouse' },
-        { of: 'supplied', want: 1, text: 'Connect both with your Protector' }
+        { of: 'supplied', want: 1, text: 'Link both with a nanotube, in the bubble' }
       ]
     },
     nights: { icon: '🌙', name: 'Good night', group: 'Home', of: 'nights', want: [1, 7, 30], about: (n) => `Be away for ${NIGHT} hours and find everybody alive${n > 1 ? `, ${n} times` : ''}` },
@@ -65,10 +65,10 @@
     const isFarmer = (c) => c.type === 'bacteria' && !!c.isFarming, home = Base.homeOf(creatures);
     return {
       nights: 0, held: 0, kills: 0, golden: 0, leviathans: 0, eaten: 0, ...n,
-      protectors: creatures.filter(c => c.hasProtector).length, fuel: home ? Math.floor(Base.fuelOf(Base.networkOf(home, creatures))) : 0, fighters: creatures.filter(Base.canFight).length,
+      protectors: creatures.filter(c => c.hasProtector).length, fuel: home ? Math.floor(Structures.atpOf(Base.poolOf(home, creatures)) + 1e-6) : 0, fighters: creatures.filter(Base.canFight).length,
       home: Number(!!home?.circle && creatures.every(c => c.hasProtector || Base.coverOf(c, creatures))),
       farmers: creatures.filter(isFarmer).length, powerhouses: creatures.filter(c => c.job === 'power').length,
-      supplied: Number(!!home && Structures.networks(creatures).some(net => net.some(c => c.hasProtector) && net.some(isFarmer) && net.some(c => c.job === 'power'))),
+      supplied: Number(!!home && Structures.networks(creatures).some(net => net.some(isFarmer) && net.some(c => c.job === 'power' && Base.poolOf(home, creatures).includes(c)))),
       cells: creatures.filter(c => c.type === 'cell').length, creatures: creatures.length, body: max(0, ...Object.values(bodies)), roles: roles.size,
       research: (colony?.tech || []).length + Object.values(colony?.mutations || {}).filter(k => k > 0).length, level: colony?.level || 1,
       biomes: found('biome'), places: found('place'), strands: found('strand'), species: found('creature'), items: kinds.length

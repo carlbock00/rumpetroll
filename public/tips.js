@@ -41,7 +41,7 @@ const Tips = (() => {
       isDue: () => Home.isLit() && !!shownCreature()?.hasProtector, isDone: () => myTadpoles.some(t => t.hasProtector && t.atp >= 1)
     },
     {
-      id: 'home', text: 'Call everybody into the circle', button: byId('goalBtn'),
+      id: 'home', text: 'Call everybody into the bubble', button: byId('goalBtn'),
       isDue: () => { const { hours, outside } = Home.state(); return hours > 0 && outside.length > 0; }, isDone: () => Badges.hasDone('sleep')
     },
     {

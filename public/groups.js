@@ -581,8 +581,9 @@ function stayNear(tad, members) {
 
   // Room to the others: a little more is wanted to stop than to stay
   let pushX = 0, pushY = 0;
+  const isAtRest = Home.isKept(tad);
   for (const other of members) {
-    if (other === tad) continue;
+    if (other === tad || (isAtRest && isBusy(other))) continue; // In its bubble it lets the others pass, and stays
     const p = centreOf(other), ox = at.x - p.x, oy = at.y - p.y, gap = Math.hypot(ox, oy) || 1;
     const lack = mine + girthOf(other) + (stay.isResting ? 3 : 12) - gap;
     if (lack <= 0) continue;
@@ -603,7 +604,7 @@ const isOpen = (from, p, girth) => Terrain.distanceAt(p.x, p.y) >= girth - 3 && 
 
 // One of ours wants through here: just far enough to the side
 function stepAside(tad) {
-  if (Home.isRooted(tad)) return null;
+  if (Home.isRooted(tad) || Home.isKept(tad)) return null;
   const at = centreOf(tad), mine = girthOf(tad);
   for (const other of unitsOf(myTadpoles)) {
     const speed = Math.hypot(other.vx, other.vy);
@@ -622,14 +623,17 @@ function stepAside(tad) {
 // Two of ours touch: how much of the way apart does the first one go? Whoever has something to
 // do slips past, and the other makes room for it. Only a whole body doesn't budge for a single one
 function wayApart(tad, other) {
-  const isGoing = (t) => canAct(unitOf(t)) && isBusy(unitOf(t));
+  const isGoing = (t) => canAct(unitOf(t)) && isBusy(unitOf(t)), rests = isAtHome(tad), restsToo = isAtHome(other);
+  if (rests !== restsToo) return rests ? 0 : 1;
   if (!canAct(tad) || !canAct(other)) return canAct(tad) ? 1 : canAct(other) ? 0 : 0.5;
   if (isGoing(tad) !== isGoing(other)) return isGoing(tad) || (tad.body && !other.body) ? 0 : 1;
   const mine = girthOf(tad), its = girthOf(other);
   return mine < its * 0.6 ? 1 : its < mine * 0.6 ? 0 : 0.5; // The small one round the big one
 }
+// At rest in the bubble of a Protector: nobody pushes it out of there
+const isAtHome = (tad) => !isBusy(unitOf(tad)) && Home.isKept(tad);
 // Who won't make room, or not in time: one much slower, a whole body for a single one, one that sleeps or farms
-const staysPut = (other, tad) => !canAct(other) || topSpeedOf(other) < topSpeedOf(tad) * 0.6 || (!!other.body && !tad.body);
+const staysPut = (other, tad) => !canAct(other) || isAtHome(other) || topSpeedOf(other) < topSpeedOf(tad) * 0.6 || (!!other.body && !tad.body);
 
 // Out of a fight: where no foe is near, but not far from home. The others see to the foes
 function wayOut(tad, foes) {
