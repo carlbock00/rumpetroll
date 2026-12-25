@@ -33,9 +33,11 @@ body {
   height: 100vh;
 }
 
-/* Until the sea is there: an egg, and your creature swimming in it. Only what the browser can move
-   without any script. In the end the egg opens, just where your creature is */
+/* Until the sea is there: an egg, your creature swimming in it, and then what one can build later
+   (loading.js). Only what the browser can move without any script. In the end the egg opens, just
+   where your creature is */
 .loading {
+  --egg: min(224px, 46vh);
   position: fixed;
   inset: 0;
   z-index: 8000;
@@ -47,9 +49,9 @@ body {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 132px;
-  height: 132px;
-  margin: -66px 0 0 -66px;
+  width: var(--egg);
+  height: var(--egg);
+  margin: calc(var(--egg) / -2) 0 0 calc(var(--egg) / -2);
   border-radius: 50%;
   background: radial-gradient(circle at 36% 28%, rgba(200, 255, 240, 0.34), rgba(120, 220, 215, 0.12) 42%, rgba(90, 190, 210, 0.2) 74%, rgba(170, 245, 235, 0.5));
   box-shadow: 0 0 0 1.5px rgba(190, 250, 238, 0.55), 0 0 46px rgba(110, 225, 215, 0.35), inset 0 0 24px rgba(160, 245, 230, 0.25);
@@ -57,7 +59,7 @@ body {
   will-change: transform;
 }
 @keyframes egg { from { transform: scale(0.97); } to { transform: scale(1.035); } }
-.swim { position: absolute; inset: 0; animation: swim 5.2s linear infinite; will-change: transform; }
+.swim { position: absolute; inset: calc(50% - 66px); animation: swim 5.2s linear infinite; will-change: transform; }
 @keyframes swim { to { transform: rotate(1turn); } }
 .swim .head {
   position: absolute;
@@ -85,7 +87,9 @@ body {
 .speck:nth-child(2) { top: 58px; left: 70px; width: 6px; height: 6px; background: radial-gradient(circle at 35% 30%, #fff, rgb(215, 255, 170) 45%, rgba(215, 255, 170, 0.5)); animation-duration: 4.3s; animation-direction: alternate-reverse; }
 .speck:nth-child(3) { top: 82px; left: 74px; width: 5px; height: 5px; background: radial-gradient(circle at 35% 30%, #fff, rgb(165, 225, 255) 45%, rgba(165, 225, 255, 0.5)); animation-duration: 2.8s; }
 @keyframes speck { from { transform: translate(-7px, 5px); } to { transform: translate(8px, -7px); } }
-.loading-words { position: absolute; top: calc(50% + 92px); left: 0; right: 0; text-align: center; }
+.later { position: absolute; inset: 7%; }
+.later img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; will-change: transform, opacity; }
+.loading-words { position: absolute; top: calc(50% + var(--egg) / 2 + 24px); left: 0; right: 0; text-align: center; }
 .loading-words strong { font-size: 23px; letter-spacing: 0.5px; }
 .loading-words p { margin: 7px 0 14px; min-height: 20px; color: var(--muted); font-size: 15px; line-height: 20px; }
 .beads { display: flex; justify-content: center; gap: 5px; }
@@ -93,7 +97,7 @@ body {
 .beads .full { background: radial-gradient(circle at 36% 30%, #fff, rgb(150, 255, 225) 42%, rgb(86, 178, 160)); box-shadow: 0 0 8px rgba(150, 255, 225, 0.5); animation: bead 0.45s cubic-bezier(0.3, 1.9, 0.5, 1); }
 .loading.gone { opacity: 0; pointer-events: none; }
 .loading.gone .egg { animation: hatch 1s ease-in forwards; }
-.loading.gone :is(.loading-words, .swim, .speck) { opacity: 0; transition: opacity 0.22s; }
+.loading.gone :is(.loading-words, .swim, .speck, .later) { opacity: 0; transition: opacity 0.22s; }
 @keyframes hatch { to { transform: scale(9); } }
 @media (prefers-reduced-motion: reduce) {
   .egg, .swim, .swim .tail, .speck, .beads .full, .loading.gone .egg { animation: none; }
