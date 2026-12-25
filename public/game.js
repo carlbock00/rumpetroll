@@ -1269,12 +1269,13 @@ function handleEvolutionAction(actionId) {
   if (actionId === 'techHibernate') {
     toggleHibernation(selectedTad);
     upgradeMenu.classList.add('hidden');
-  } else if (actionId === 'techSplit' || actionId === 'techGrow') { // The new cell swims off, or stays joined
-    const price = { plankton: SPLIT_COST, nucleotide: 1 }, stays = actionId === 'techGrow', room = stays && canJoin(selectedTad) && roomBeside(selectedTad);
-    if (selectedTad.isSplitting || selectedTad.isHibernating || !hasItems(selectedTad, price) || (stays && !room)) return;
+  } else if (actionId === 'techSplit') {
+    const price = { plankton: SPLIT_COST, nucleotide: 1 };
+    if (selectedTad.isSplitting || selectedTad.isHibernating || !hasItems(selectedTad, price)) return;
     spendItems(selectedTad, price);
+    const room = bodyOf(selectedTad) && roomBeside(selectedTad); // In a joined creature the new cell stays joined as well, if there is a free side
     Object.assign(selectedTad, {
-      isSplitting: true, splitStartTime: Date.now(), splitStays: stays, splitSide: stays ? room.side : Cells.splitSide(selectedTad),
+      isSplitting: true, splitStartTime: Date.now(), splitStays: !!room, splitSide: room ? room.side : Cells.splitSide(selectedTad),
       splitChild: `cell_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
     });
     upgradeMenu.classList.add('hidden');
@@ -1352,7 +1353,6 @@ function updateEvolution() {
   const techBacteria = document.getElementById('techBacteria');
   const techHibernate = document.getElementById('techHibernate');
   const techSplit = document.getElementById('techSplit');
-  const techGrow = document.getElementById('techGrow');
 
   if (isCell) {
     // Hide Mitosis and Bacteria for cells, show Hibernate and Split
@@ -1368,12 +1368,6 @@ function updateEvolution() {
       techSplit.classList.remove('hidden');
       showEvolutionNeeds(techSplit, [planktonNeed(selectedTad, SPLIT_COST), nucleotideNeed(nucleotides)]);
     }
-    techGrow.classList.remove('hidden');
-    const hasRoom = !!roomBeside(selectedTad), isFull = matesOf(selectedTad).length >= BODY_MAX;
-    showEvolutionNeeds(techGrow, [
-      techNeed('adhesion'), planktonNeed(selectedTad, SPLIT_COST), nucleotideNeed(nucleotides),
-      ...(hasRoom ? [] : [{ text: isFull ? `At most ${BODY_MAX} cells` : 'Free side', met: false, about: isFull ? null : 'Others are all around it: choose a cell at the edge' }])
-    ]);
   } else {
     // Show Mitosis for tadpoles, hide Hibernate, Split, and Bacteria
     // Bacteria (Prokaryosis) is only available during cell hibernation
@@ -1388,7 +1382,6 @@ function updateEvolution() {
     if (techBacteria) techBacteria.classList.add('hidden'); // Prokaryosis only via hibernation
     if (techHibernate) techHibernate.classList.add('hidden');
     if (techSplit) techSplit.classList.add('hidden');
-    techGrow.classList.add('hidden');
   }
 
   const possible = document.querySelector('.evolution-option.ready:not(.hidden)');
