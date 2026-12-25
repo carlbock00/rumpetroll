@@ -296,12 +296,25 @@ document.getElementById('biomeSigns').addEventListener('click', (e) => {
 const coordinates = document.getElementById('coordinates');
 const steps = (n) => String(Math.round(n / 10) || 0).replace('-', '−');
 
+let lookedUnderAt = 0;
+// Are there anemones under the words at the edge? They stand beyond the forest's border as well, and lean over
+function isOverForest() {
+  const left = camera.x - view.width / 2, top = camera.y - view.height / 2, reach = 50;
+  const words = ['colonyHud', 'biomeMark'].map(id => document.getElementById(id).getBoundingClientRect());
+  const isUnder = ({ x, y }) => words.some(r => x - left > r.left - reach && x - left < r.right + reach && y - top > r.top - reach && y - top < r.bottom + reach);
+  return Anemones.shown.some(({ tufts }) => tufts.some(isUnder));
+}
+
 function updateBiome(now) {
   const tad = activeCreature() || myTadpoles[0];
   if (!tad) return;
   const where = `${steps(tad.x)}, ${steps(-tad.y)}`;
   if (coordinates.textContent !== where) coordinates.textContent = where;
   const id = Biomes.idAt(tad.x, tad.y);
+  if (now - lookedUnderAt > 400) {
+    lookedUnderAt = now;
+    document.body.classList.toggle('over-forest', isOverForest());
+  }
   if (!markedBiome || (id === currentBiome && markedBiome !== id)) markBiome(id);
   if (id === currentBiome) {
     biomeCandidate = null;

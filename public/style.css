@@ -1910,9 +1910,9 @@ body.dragging * { cursor: grabbing !important; }
   animation: ranks-in 0.24s ease-out;
 }
 .ranks.hidden { display: none; }
-/* The anemone forest is bright and busy: there these words need something dark behind them */
+/* The anemone forest is bright and busy: wherever it lies under these words, they need something dark behind them */
 .biome-mark, .colony-hud { border-radius: 8px; transition: background 0.8s, box-shadow 0.8s; }
-.biome-mark.biome-anemones, body:has(.biome-mark.biome-anemones) .colony-hud { background: rgba(6, 17, 30, 0.62); box-shadow: 0 0 0 8px rgba(6, 17, 30, 0.62); }
+.over-forest :is(.biome-mark, .colony-hud) { background: rgba(6, 17, 30, 0.62); box-shadow: 0 0 0 8px rgba(6, 17, 30, 0.62); }
 body:has(.ranks:not(.hidden)) :is(.colony-hud, .biome-mark) { visibility: hidden; } /* Behind it, or sticking out from under it */
 .overlay-top:has(#chatInput:focus) { z-index: 1600; } /* Who writes sees what, on a narrow screen too */
 @keyframes ranks-in { from { opacity: 0; transform: translateX(-24px); } }
