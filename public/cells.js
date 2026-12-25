@@ -449,7 +449,7 @@ const Cells = (() => {
     ctx.lineCap = ctx.lineJoin = 'round';
     if (entity.job === 'storage') {
       // A great drop of sap, as full as it looks
-      const share = clamp(((entity.food || 0) + Structures.itemsIn(entity)) / Structures.STORAGE.room), r = R * 0.62, top = lerp(r * 0.98, -r, share);
+      const share = clamp(((entity.food || 0) + Structures.itemsIn(entity)) / (Structures.grown(entity, 'room') || 150)), r = R * 0.62, top = lerp(r * 0.98, -r, share);
       ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU);
       ctx.fillStyle = 'rgba(8, 40, 66, 0.55)'; ctx.fill();
       ctx.save();

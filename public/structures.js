@@ -6,28 +6,55 @@
   // cost: in items (plankton is one), tech: colony research it needs.
   // speed: share of a plain cell's speed. health: times a plain cell's.
   // takes/makes: per round of `time` ms. solid: wild creatures can't swim through it.
+  // A cell gets better at its job in three steps, and at nothing else. grows: what it is worth without
+  // any of them, after the first, and so on. steps: what each costs. better: in a word
   const JOBS = {
-    storage: { name: 'Vacuole', icon: '🫙', effect: 'Stores 150 plankton and items, and 60 ATP, for its body', tech: 'differentiation', cost: { plankton: 10, lipid: 1 }, speed: 0.35, health: 2 },
-    wall: { name: 'Cell wall', icon: '🧱', effect: '3× health, and nothing wild swims through it. Barely moves', tech: 'differentiation', cost: { plankton: 6 }, speed: 0.1, health: 3, solid: true },
-    spikes: { name: 'Spine cell', icon: '🌵', effect: 'A wall that hurts whatever touches it', tech: 'spines', cost: { plankton: 10, silica: 1 }, speed: 0.1, health: 2.5, solid: true },
-    power: { name: 'Powerhouse', icon: '⚡', effect: 'Burns 2 plankton into 1 ATP every 30 s', tech: 'powerhouse', cost: { plankton: 12, pyrite: 1 }, speed: 0.3, health: 1.2, takes: { plankton: 2 }, makes: { atp: 1 }, time: 30000 },
-    ribo: { name: 'Ribosome', icon: '🧶', effect: 'Makes 2 enzymes from 3 ATP and a nucleotide', tech: 'ribosome', cost: { plankton: 15, pyrite: 1, lipid: 1 }, speed: 0.3, health: 1.2, takes: { atp: 3, nucleotide: 1 }, makes: { enzyme: 2 }, time: 20000 },
-    gland: { name: 'Toxin gland', icon: '🧪', effect: 'Shoots enemies nearby, 1 ATP a shot', tech: 'toxinGland', cost: { plankton: 15, sulfur: 1 }, speed: 0.3, health: 1.4 }
+    storage: {
+      name: 'Vacuole', icon: '🫙', effect: 'Stores 150 plankton and items, and 60 ATP, for its body', tech: 'differentiation', cost: { plankton: 10, lipid: 1 }, speed: 0.35, health: 2,
+      better: 'Roomier', grows: { room: [150, 200, 260, 330], atp: [60, 80, 100, 130] }, steps: [{ plankton: 25, lipid: 1 }, { plankton: 50, lipid: 2 }, { plankton: 90, lipid: 3 }]
+    },
+    wall: {
+      name: 'Cell wall', icon: '🧱', effect: '3× health, and nothing wild swims through it. Barely moves', tech: 'differentiation', cost: { plankton: 6 }, speed: 0.1, health: 3, solid: true,
+      better: 'Thicker', grows: { health: [3, 3.5, 4.1, 4.8] }, steps: [{ plankton: 8 }, { plankton: 14, lime: 1 }, { plankton: 22, lime: 2 }]
+    },
+    spikes: {
+      name: 'Spine cell', icon: '🌵', effect: 'A wall that hurts whatever touches it', tech: 'spines', cost: { plankton: 10, silica: 1 }, speed: 0.1, health: 2.5, solid: true,
+      better: 'Sharper', grows: { spikes: [8, 12, 17, 24] }, steps: [{ plankton: 10 }, { plankton: 16, silica: 1 }, { plankton: 22, silica: 2 }]
+    },
+    power: {
+      name: 'Powerhouse', icon: '⚡', effect: 'Burns 2 plankton into 1 ATP every 30 s', tech: 'powerhouse', cost: { plankton: 12, pyrite: 1 }, speed: 0.3, health: 1.2, takes: { plankton: 2 }, makes: { atp: 1 }, time: 30000,
+      better: 'Hotter', grows: { time: [30000, 24000, 19000, 15000] }, steps: [{ plankton: 10 }, { plankton: 16, pyrite: 1 }, { plankton: 22, pyrite: 2 }]
+    },
+    ribo: {
+      name: 'Ribosome', icon: '🧶', effect: 'Makes 2 enzymes from 3 ATP and a nucleotide', tech: 'ribosome', cost: { plankton: 15, pyrite: 1, lipid: 1 }, speed: 0.3, health: 1.2, takes: { atp: 3, nucleotide: 1 }, makes: { enzyme: 2 }, time: 20000,
+      better: 'Quicker', grows: { time: [20000, 16000, 12500, 10000] }, steps: [{ plankton: 12 }, { plankton: 18, lipid: 1 }, { plankton: 22, lipid: 2 }]
+    },
+    gland: {
+      name: 'Toxin gland', icon: '🧪', effect: 'Shoots enemies nearby, 1 ATP a shot', tech: 'toxinGland', cost: { plankton: 15, sulfur: 1 }, speed: 0.3, health: 1.4,
+      better: 'Further', grows: { range: [330, 370, 410, 460], poison: [15, 19, 24, 30] }, steps: [{ plankton: 12, sulfur: 1 }, { plankton: 18, sulfur: 1 }, { plankton: 22, sulfur: 2 }]
+    }
   };
   const JOB_ORDER = ['storage', 'wall', 'spikes', 'power', 'ribo', 'gland'];
-  const STORAGE = { room: 150, atp: 60 }; // room: for plankton and items alike, as in every creature
+  const STORAGE = { room: 330, atp: 130 }; // The most a vacuole can ever hold. room: for plankton and items alike, as in every creature
+  const TOUGHER = 20;                      // Health that every step in what it does gives a cell
   const KEPT_FREE = 10;                   // Room a body's plankton leaves in there for what else it makes
-  const ATP_HELD = { power: 3, ribo: 6, gland: 8, storage: STORAGE.atp };
-  const GLAND_RANGE = 330, GLAND_DAMAGE = 15, GLAND_COOLDOWN = 1200;
-  const SPIKE_DAMAGE = 8;        // A second, to whatever touches a spine cell
+  const ATP_HELD = { power: 3, ribo: 6, gland: 8 };
+  const GLAND_COOLDOWN = 1200;
   const FLOW = 2;                // Of each thing, per cell and second, through a body
 
   const jobOf = (c) => (c && c.job && Object.prototype.hasOwnProperty.call(JOBS, c.job) ? JOBS[c.job] : null);
   const speedOf = (c) => jobOf(c)?.speed ?? 1;
-  const healthTimes = (c) => jobOf(c)?.health ?? 1;
+  // What it is worth at its job, as far as it has come there. what: a name in `grows`
+  function grown(c, what) {
+    const steps = jobOf(c)?.grows?.[what];
+    return steps && steps[Math.max(0, Math.min(steps.length - 1, c.jobLevel || 0))];
+  }
+  const healthTimes = (c) => grown(c, 'health') ?? jobOf(c)?.health ?? 1;
+  // How far a cell has come in what it does: its job, or its way of fighting
+  const stepsOf = (c) => Math.max(0, (c.job && c.jobLevel) || 0, (c.hasSword && c.cellStrengthLevel) || 0, (c.hasProtector && c.cellHealthLevel) || 0, (c.hasCellTail && c.cellSpeedLevel) || 0);
   const isSolid = (c) => !!jobOf(c)?.solid;
   const kindOf = (c) => c.job || (c.hasProtector && 'protector') || (c.hasSword && 'sword') || (c.hasCellTail && 'tail') || c.type; // In a word, for the story of who was lost
-  const atpRoom = (c) => (ATP_HELD[c.job] || 0) - (c.atp || 0);
+  const atpRoom = (c) => (grown(c, 'atp') || ATP_HELD[c.job] || 0) - (c.atp || 0);
   const planktonIn = (c) => c.food || 0; // Kept apart from the other items
   const itemsIn = (c) => Object.values(c.items || {}).reduce((n, k) => n + (k > 0 ? k : 0), 0);
 
@@ -59,8 +86,8 @@
   }
   function storageRoom(c, kind) {
     if (c.job !== 'storage') return 0;
-    if (kind === 'atp') return STORAGE.atp - (c.atp || 0);
-    return Math.max(0, STORAGE.room - planktonIn(c) - itemsIn(c) - (kind === 'plankton' ? KEPT_FREE : 0));
+    if (kind === 'atp') return grown(c, 'atp') - (c.atp || 0);
+    return Math.max(0, grown(c, 'room') - planktonIn(c) - itemsIn(c) - (kind === 'plankton' ? KEPT_FREE : 0));
   }
 
   // One second of a body's work: its jobs work, and what they make goes round.
@@ -78,7 +105,7 @@
       }
       if (!c.jobBusy) continue;
       c.jobWork = (c.jobWork || 0) + 1000 * (job.makes.atp && atpPace ? atpPace(c) : 1);
-      if (c.jobWork < job.time) continue;
+      if (c.jobWork < grown(c, 'time')) continue;
       c.jobWork = 0;
       c.jobBusy = false;
       for (const [kind, n] of Object.entries(job.makes)) {
@@ -155,8 +182,8 @@
   }
 
   const api = {
-    JOBS, JOB_ORDER, STORAGE, ATP_HELD, GLAND_RANGE, GLAND_DAMAGE, GLAND_COOLDOWN, SPIKE_DAMAGE,
-    jobOf, speedOf, healthTimes, isSolid, kindOf, itemsIn, wants, shareStep, pushOut,
+    JOBS, JOB_ORDER, STORAGE, ATP_HELD, GLAND_COOLDOWN, TOUGHER,
+    jobOf, speedOf, healthTimes, grown, stepsOf, isSolid, kindOf, itemsIn, wants, shareStep, pushOut,
     SIDES, ring, ARMOUR, guardOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

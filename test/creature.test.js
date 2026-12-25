@@ -28,6 +28,8 @@ test('plankton and items share one room', () => {
   assert.equal(report(swapped, { food: 30 }).food, 28, 'but no more comes in');
   assert.equal(Creature.roomOf(clean({ cellCapacityLevel: 2 })), 60);
   assert.equal(Creature.roomOf(clean({ type: 'tadpole', capacityLevel: 3 })), 30);
+  assert.equal(Creature.roomOf(clean({ type: 'bacteria', capacityLevel: 2 })), 50);
+  assert.equal(Creature.roomOf(clean({ job: 'storage', jobLevel: 2, cellCapacityLevel: 3 })), 260);
   assert.equal(Creature.roomOf(clean({ job: 'storage' })), 150);
 });
 
@@ -68,4 +70,25 @@ test('saves of older versions', () => {
   assert.equal(list[0].items.nucleotide, 1);
   assert.equal(list[0].health, list[0].maxHealth);
   assert.notEqual(list[0].id, list[1].id);
+});
+
+test('a cell grows in what it does, and what it had learnt before that still counts', () => {
+  const plain = clean({}), health = (more) => clean({ ...more }).maxHealth;
+  assert.equal(plain.maxHealth, 120);
+  assert.deepEqual([1, 2, 3].map(jobLevel => health({ job: 'wall', jobLevel })), [490, 656, 864]); // Tougher, and that many times
+  assert.equal(health({ jobLevel: 3 }), 120, 'nothing without a job');
+  assert.equal(health({ hasSword: true, cellStrengthLevel: 4 }), 200);
+  assert.equal(health({ cellStrengthLevel: 4 }), 120);
+  assert.equal(health({ cellHealthLevel: 2 }), 180, 'learnt before');
+  assert.equal(health({ job: 'power', jobLevel: 1, cellHealthLevel: 3 }), 252, 'the better of both');
+  assert.equal(Creature.damage(clean({ cellStrengthLevel: 2 })), 66);
+  assert.equal(clean({ job: 'gland', jobLevel: 99 }).jobLevel, 3);
+  const Structures = require('../public/structures');
+  assert.deepEqual([undefined, 1, 7].map(jobLevel => Structures.grown({ job: 'gland', jobLevel }, 'range')), [330, 370, 460]);
+});
+
+test('bacteria have levels like tadpoles', () => {
+  const c = clean({ type: 'bacteria', healthLevel: 5, strengthLevel: 1, perks: ['capsule'] });
+  assert.equal(c.maxHealth, 60 + 75 + 60); // There are three of them
+  assert.equal(Creature.damage(c), 22);
 });

@@ -10,6 +10,7 @@ const TYPES = {
 };
 // As in the browser (game.js); test/rules.test.js compares them
 const HEALTH = [25, 55, 95, 145, 200], STRENGTH = [8, 18, 32, 50, 75], CAPACITY = [6, 12, 18];
+const BACTERIA_HEALTH = [20, 45, 75], BACTERIA_CAPACITY = [10, 20, 35];
 const CELL_HEALTH = [30, 60, 90], CELL_STRENGTH = [15, 30, 50, 75], CELL_CAPACITY = [15, 30, 50], CELL_SPEED = [0.15, 0.25, 0.4];
 const BASE_DAMAGE = 14, SWORD_DAMAGE = 25;
 const MOST_CREATURES = 80;
@@ -59,23 +60,23 @@ const FIELDS = {
   job: (v) => (typeof v === 'string' && Object.hasOwn(Structures.JOBS, v) ? v : null),
   healthLevel: whole(HEALTH.length), strengthLevel: whole(STRENGTH.length), capacityLevel: whole(CAPACITY.length),
   cellHealthLevel: whole(CELL_HEALTH.length), cellStrengthLevel: whole(CELL_STRENGTH.length),
-  cellCapacityLevel: whole(CELL_CAPACITY.length), cellSpeedLevel: whole(CELL_SPEED.length),
+  cellCapacityLevel: whole(CELL_CAPACITY.length), cellSpeedLevel: whole(CELL_SPEED.length), jobLevel: whole(3),
   hasProtector: flag, hasSword: flag, hasCellTail: flag, canHibernate: flag, isFarming: flag
 };
 const PASSING = ['vx', 'vy', 'act']; // Of the moment, not worth saving
 
-const bonus = (table, level) => (level > 0 ? table[level - 1] : 0);
+const bonus = (table, level) => (level > 0 ? table[Math.min(level, table.length) - 1] : 0);
 const has = (c, perk) => !!c.perks?.includes(perk);
 
 function maxHealth(c) {
-  if (c.type === 'cell') return Math.round((TYPES.cell.health + bonus(CELL_HEALTH, c.cellHealthLevel)) * Structures.healthTimes(c));
-  if (c.type === 'bacteria') return TYPES.bacteria.health + (has(c, 'capsule') ? 60 : 0);
+  if (c.type === 'cell') return Math.round((TYPES.cell.health + Math.max(bonus(CELL_HEALTH, c.cellHealthLevel), Structures.TOUGHER * Structures.stepsOf(c))) * Structures.healthTimes(c));
+  if (c.type === 'bacteria') return TYPES.bacteria.health + bonus(BACTERIA_HEALTH, c.healthLevel) + (has(c, 'capsule') ? 60 : 0);
   return TYPES.tadpole.health + bonus(HEALTH, c.healthLevel);
 }
 // How many things it can hold. Every item takes as much room as one plankton
 function roomOf(c) {
-  if (c.job === 'storage') return Structures.STORAGE.room;
-  return TYPES[c.type].room + (c.type === 'cell' ? bonus(CELL_CAPACITY, c.cellCapacityLevel) : c.type === 'tadpole' ? bonus(CAPACITY, c.capacityLevel) : 0);
+  if (c.job === 'storage') return Structures.grown(c, 'room');
+  return TYPES[c.type].room + (c.type === 'cell' ? bonus(CELL_CAPACITY, c.cellCapacityLevel) : bonus(c.type === 'tadpole' ? CAPACITY : BACTERIA_CAPACITY, c.capacityLevel));
 }
 const roomForFood = (c) => Math.max(0, roomOf(c) - Structures.itemsIn(c));
 function damage(c) {
@@ -140,4 +141,4 @@ function forSaving(creature) {
   return out;
 }
 
-module.exports = { TYPES, FIELDS, MOST_CREATURES, clean, cleanAll, forSaving, maxHealth, roomOf, roomForFood, damage, speedBonus, tables: { HEALTH, STRENGTH, CAPACITY, CELL_HEALTH, CELL_STRENGTH, CELL_CAPACITY, CELL_SPEED } };
+module.exports = { TYPES, FIELDS, MOST_CREATURES, clean, cleanAll, forSaving, maxHealth, roomOf, roomForFood, damage, speedBonus, tables: { HEALTH, STRENGTH, CAPACITY, BACTERIA_HEALTH, BACTERIA_CAPACITY, CELL_HEALTH, CELL_STRENGTH, CELL_CAPACITY, CELL_SPEED } };

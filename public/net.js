@@ -118,7 +118,7 @@ socket.on('diedWhileInactive', (died) => showDeath(died));
 const LOOKS = { tadpole: '#FFFFFF', cell: '#4a5f7f', bacteria: '#7fbf7f' };
 const plain = () => ({ // What the server leaves out because there is nothing to say
   angle: 0, food: 0, atp: 0, items: {}, perks: [], lines: [], body: null, group: null, job: null,
-  healthLevel: 0, strengthLevel: 0, capacityLevel: 0, cellHealthLevel: 0, cellStrengthLevel: 0, cellCapacityLevel: 0, cellSpeedLevel: 0,
+  healthLevel: 0, strengthLevel: 0, capacityLevel: 0, cellHealthLevel: 0, cellStrengthLevel: 0, cellCapacityLevel: 0, cellSpeedLevel: 0, jobLevel: 0,
   hasProtector: false, hasSword: false, hasCellTail: false, isFarming: false, isHibernating: false, isSplitting: false, isTransforming: false
 });
 function wakeUpWith(records) {
@@ -192,7 +192,7 @@ function isWrong(id, tad, time) {
 }
 
 const TOLD = ['type', 'radius', 'health', 'food', 'atp', 'act', 'items', 'perks', 'body', 'lines', 'group', 'job',
-  'healthLevel', 'strengthLevel', 'capacityLevel', 'cellHealthLevel', 'cellStrengthLevel', 'cellCapacityLevel', 'cellSpeedLevel',
+  'healthLevel', 'strengthLevel', 'capacityLevel', 'cellHealthLevel', 'cellStrengthLevel', 'cellCapacityLevel', 'cellSpeedLevel', 'jobLevel',
   'hasProtector', 'hasSword', 'hasCellTail', 'canHibernate', 'isFarming'];
 const serverKnows = new Map(); // creature id → what the server knows of it
 let knownOrder = '';

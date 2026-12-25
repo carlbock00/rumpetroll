@@ -16,6 +16,7 @@ test('what upgrades and types of creatures are worth', () => {
   const game = source('public/game.js'), { tables: t, TYPES } = Creature;
   const same = (value, name) => assert.deepEqual(value, constant(game, name), name);
   same(t.HEALTH, 'HEALTH_BONUSES'); same(t.STRENGTH, 'STRENGTH_BONUSES'); same(t.CAPACITY, 'CAPACITY_BONUSES');
+  same(t.BACTERIA_HEALTH, 'BACTERIA_HEALTH_BONUSES'); same(t.BACTERIA_CAPACITY, 'BACTERIA_CAPACITY_BONUSES');
   same(t.CELL_HEALTH, 'CELL_HEALTH_BONUSES'); same(t.CELL_STRENGTH, 'CELL_STRENGTH_BONUSES'); same(t.CELL_CAPACITY, 'CELL_CAPACITY_BONUSES'); same(t.CELL_SPEED, 'CELL_SPEED_BONUSES');
   same(TYPES.tadpole.health, 'MAX_HEALTH'); same(TYPES.cell.health, 'CELL_MAX_HEALTH'); same(TYPES.bacteria.health, 'BACTERIA_MAX_HEALTH');
   same(TYPES.tadpole.radius, 'TADPOLE_RADIUS'); same(TYPES.cell.radius, 'CELL_RADIUS'); same(TYPES.bacteria.radius, 'BACTERIA_RADIUS');
@@ -26,10 +27,9 @@ test('what upgrades and types of creatures are worth', () => {
 // Plankton and items share one room, so a price is only fair if all of it fits in at once
 test('whatever there is to buy, a creature can hold the price', () => {
   const game = source('public/game.js'), expansion = source('public/expansion.js'), { tables: t, TYPES } = Creature, Structures = require('../public/structures');
-  const abilities = constant(expansion, 'CREATURE_ABILITIES'), bonuses = { HEALTH: t.HEALTH, STRENGTH: t.STRENGTH };
-  const tracks = new Function('HEALTH_BONUSES', 'STRENGTH_BONUSES', 'CAPACITY_BONUSES', 'CELL_HEALTH_BONUSES', 'CELL_STRENGTH_BONUSES', 'CELL_CAPACITY_BONUSES', 'CELL_SPEED_BONUSES',
-    `${/function creatureTracks\(tad\) \{[\s\S]*?\n\}/.exec(expansion)[0]}; return creatureTracks`)(bonuses.HEALTH, bonuses.STRENGTH, t.CAPACITY, t.CELL_HEALTH, t.CELL_STRENGTH, t.CELL_CAPACITY, t.CELL_SPEED);
-  const sum = (price) => Object.values(price).reduce((a, b) => a + b, 0), most = { tadpole: TYPES.tadpole.room + t.CAPACITY.at(-1), cell: TYPES.cell.room + t.CELL_CAPACITY.at(-1), bacteria: TYPES.bacteria.room };
+  const abilities = constant(expansion, 'CREATURE_ABILITIES'), found = (name) => new RegExp(`function ${name}\\([a-z]+\\) \\{[\\s\\S]*?\\n\\}`).exec(expansion)[0];
+  const tracks = new Function('Structures', 'ownsAbility', `${['creatureTracks', 'fighterLevels', 'jobTrack'].map(found).join('\n')}; return creatureTracks`)(Structures, () => true);
+  const sum = (price) => Object.values(price).reduce((a, b) => a + b, 0), most = { tadpole: TYPES.tadpole.room + t.CAPACITY.at(-1), cell: TYPES.cell.room + t.CELL_CAPACITY.at(-1), bacteria: TYPES.bacteria.room + t.BACTERIA_CAPACITY.at(-1) };
   for (const type in TYPES) {
     const prices = [...abilities[type].map(a => [a.name, a.cost]), ...tracks({ type }).flatMap(track => track.costs.map((cost, i) => [`${track.name} ${i + 1}`, cost]))];
     if (type === 'cell') prices.push(['Splitting', { plankton: constant(game, 'SPLIT_COST'), nucleotide: 1 }], ...Object.values(Structures.JOBS).map(job => [job.name, job.cost]));
@@ -38,6 +38,16 @@ test('whatever there is to buy, a creature can hold the price', () => {
     // Storage itself, and the first step of everything, without any Storage upgrade
     for (const [name, price] of prices) if (/ 1$/.test(name)) assert.ok(sum(price) <= TYPES[type].room, `${type}: ${name}`);
     for (const a of abilities[type]) if (!a.needs && !a.needsAny) assert.ok(sum(a.cost) <= TYPES[type].room, `${type}: ${a.name}`);
+  }
+  // As many levels as there are bonuses for
+  const levels = { healthLevel: t.HEALTH, strengthLevel: t.STRENGTH, capacityLevel: t.CAPACITY, cellHealthLevel: t.CELL_HEALTH, cellStrengthLevel: t.CELL_STRENGTH, cellCapacityLevel: t.CELL_CAPACITY, cellSpeedLevel: t.CELL_SPEED };
+  for (const type of ['tadpole', 'cell']) for (const { field, costs } of tracks({ type })) assert.equal(costs.length, levels[field].length, `${type}: ${field}`);
+  assert.deepEqual(tracks({ type: 'bacteria' }).map(({ costs }) => costs.length), [t.BACTERIA_HEALTH.length, 3, t.BACTERIA_CAPACITY.length]);
+  // A cell with a job has no other levels, so what it holds has to do
+  for (const [job, { steps, grows }] of Object.entries(Structures.JOBS)) {
+    assert.deepEqual(tracks({ type: 'cell', job }).map(({ field }) => field), ['jobLevel']);
+    steps.forEach((cost, jobLevel) => assert.ok(sum(cost) <= Creature.roomOf({ type: 'cell', job, jobLevel }), `${job} ${jobLevel + 1}`));
+    for (const worth of Object.values(grows)) assert.equal(worth.length, steps.length + 1, job);
   }
 });
 

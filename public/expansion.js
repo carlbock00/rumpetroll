@@ -60,7 +60,7 @@ const CREATURE_ABILITIES = {
   cell: [
     { id: 'mito', perk: 'mito', icon: '🔆', name: 'Mitochondria', effect: 'Heal 2.5× faster', cost: { plankton: 14, enzyme: 1 } },
     // One of three callings: the first step down any closes the others
-    { id: 'motorTail', track: 'Swimmer', flag: 'hasCellTail', icon: '🚤', name: 'Motor Tail', effect: 'A tail, and a 3rd speed level', cost: { plankton: 15, enzyme: 1 } },
+    { id: 'motorTail', track: 'Swimmer', flag: 'hasCellTail', icon: '🚤', name: 'Motor Tail', effect: 'A tail: swims 3× as fast', cost: { plankton: 15, enzyme: 1 } },
     { id: 'twin', track: 'Swimmer', perk: 'twin', needs: 'motorTail', icon: '🌀', name: 'Twin Flagella', effect: '+15% speed, drives a joined body harder', cost: { plankton: 30, enzyme: 1, flavin: 1 } },
     { id: 'sword', track: 'Stinger', flag: 'hasSword', icon: '⚔️', name: 'Stinger', effect: '+37 damage, 2× head-on', cost: { plankton: 25, silica: 1, pyrite: 2 } },
     { id: 'phago', track: 'Stinger', perk: 'phago', needs: 'sword', icon: '👄', name: 'Phagocytosis', effect: 'Kills: +40 health, +3 plankton', cost: { plankton: 30, enzyme: 1, flavin: 1 } },
@@ -137,46 +137,58 @@ function buyAbility(tad, ability) {
 }
 
 // ---------- Creature levels ----------
-// Each creature levels up its own body, paying with its own items. Bonuses come
-// from game.js's tables, so these are looked up when needed.
-//   costs        - what each level costs
-//   needsAbility - this creature's ability required before the last level
+// Paid by each creature with its own items. Bonuses come from game.js's tables, so these are
+// looked up when needed. costs: what each level costs. of: whose they are, for what is written about them
+
+// Tadpoles and bacteria have the same three. A cell gets better at what it does, and at nothing else: in
+// its way of fighting, or in its job (see structures.js). Besides that it only needs room, as long as it
+// has something to save up for. What cells had learnt before that was so still counts
 function creatureTracks(tad) {
   if (tad.type === 'tadpole') return [
-    { field: 'healthLevel', icon: '❤️', name: 'Health', max: HEALTH_BONUSES.length, costs: [{ plankton: 4 }, { plankton: 6 }, { plankton: 9, lime: 1 }, { plankton: 13, lime: 1 }, { plankton: 18, lime: 2 }] },
-    { field: 'strengthLevel', icon: '⚡', name: 'Damage', max: STRENGTH_BONUSES.length, costs: [{ plankton: 4 }, { plankton: 6 }, { plankton: 9, pyrite: 1 }, { plankton: 13, pyrite: 1 }, { plankton: 18, pyrite: 2 }] },
-    { field: 'capacityLevel', icon: '🥚', name: 'Storage', max: CAPACITY_BONUSES.length, costs: [{ plankton: 3 }, { plankton: 5 }, { plankton: 8 }] }
+    { field: 'healthLevel', icon: '❤️', name: 'Health', costs: [{ plankton: 4 }, { plankton: 6 }, { plankton: 9, lime: 1 }, { plankton: 13, lime: 1 }, { plankton: 18, lime: 2 }] },
+    { field: 'strengthLevel', icon: '⚡', name: 'Damage', costs: [{ plankton: 4 }, { plankton: 6 }, { plankton: 9, pyrite: 1 }, { plankton: 13, pyrite: 1 }, { plankton: 18, pyrite: 2 }] },
+    { field: 'capacityLevel', icon: '🥚', name: 'Storage', costs: [{ plankton: 3 }, { plankton: 5 }, { plankton: 8 }] }
   ];
-  if (tad.type === 'cell') return [
-    { field: 'cellHealthLevel', icon: '❤️', name: 'Health', max: CELL_HEALTH_BONUSES.length, costs: [{ plankton: 8 }, { plankton: 12, lipid: 1 }, { plankton: 18, lipid: 2, flavin: 1 }] },
-    { field: 'cellStrengthLevel', icon: '⚡', name: 'Damage', max: CELL_STRENGTH_BONUSES.length, costs: [{ plankton: 8 }, { plankton: 12 }, { plankton: 18, silica: 1 }, { plankton: 25, silica: 2, ribozyme: 1 }] },
-    { field: 'cellCapacityLevel', icon: '💧', name: 'Storage', max: CELL_CAPACITY_BONUSES.length, costs: [{ plankton: 6 }, { plankton: 10 }, { plankton: 15 }] },
-    { field: 'cellSpeedLevel', icon: '🌊', name: 'Speed', max: CELL_SPEED_BONUSES.length, costs: [{ plankton: 8 }, { plankton: 12 }, { plankton: 18, flavin: 1 }], needsAbility: 'motorTail' }
+  if (tad.type === 'bacteria') return [
+    { field: 'healthLevel', icon: '❤️', name: 'Health', costs: [{ plankton: 6 }, { plankton: 10, lime: 1 }, { plankton: 15, lime: 1 }] },
+    { field: 'strengthLevel', icon: '⚡', name: 'Damage', costs: [{ plankton: 6 }, { plankton: 10, pyrite: 1 }, { plankton: 15, pyrite: 1 }] },
+    { field: 'capacityLevel', icon: '🥚', name: 'Storage', costs: [{ plankton: 5 }, { plankton: 9 }, { plankton: 14 }] }
   ];
-  return [];
+  if (tad.job) return [jobTrack(tad.job)];
+  return [{ field: 'cellCapacityLevel', icon: '💧', name: 'Storage', costs: [{ plankton: 6 }, { plankton: 10 }, { plankton: 15 }] }, ...['motorTail', 'sword', 'protector'].filter(id => ownsAbility(tad, id)).map(fighterLevels)];
+}
+function fighterLevels(id) {
+  return {
+    motorTail: { of: 'Swimmer', field: 'cellSpeedLevel', icon: '🌊', name: 'Speed', costs: [{ plankton: 8 }, { plankton: 12 }, { plankton: 18, flavin: 1 }] },
+    sword: { of: 'Stinger', field: 'cellStrengthLevel', icon: '⚡', name: 'Damage', costs: [{ plankton: 8 }, { plankton: 12 }, { plankton: 18, silica: 1 }, { plankton: 25, silica: 2, ribozyme: 1 }] },
+    protector: { of: 'Protector', field: 'cellHealthLevel', icon: '❤️', name: 'Health', costs: [{ plankton: 8 }, { plankton: 12, lipid: 1 }, { plankton: 18, lipid: 2, flavin: 1 }] }
+  }[id];
+}
+function jobTrack(id) {
+  const { name, icon, better, steps } = Structures.JOBS[id];
+  return { of: name, field: 'jobLevel', icon, name: better, costs: steps };
 }
 
-// What one more level of a track gives, measured with the real formulas
-function trackGain(tad, track) {
-  const measure = {
-    Health: () => maxHealthOf(tad),
-    Damage: () => attackDamageOf(tad),
-    Storage: () => storageOf(tad),
-    Speed: () => (tad.cellSpeedLevel ? CELL_SPEED_BONUSES[tad.cellSpeedLevel - 1] : 0) * 100
-  }[track.name];
-  const before = measure();
-  tad[track.field] = (tad[track.field] || 0) + 1;
-  const after = measure();
-  tad[track.field] -= 1;
-  const unit = { Health: 'health', Damage: 'damage', Storage: 'storage', Speed: '% speed' }[track.name];
-  return `+${Math.round(after - before)}${unit.startsWith('%') ? '' : ' '}${unit}`;
+// What the next level of a track gives, or the one after that many, measured with the real formulas
+function trackGain(tad, track, level = tad[track.field] || 0) {
+  const [before, after] = [level, level + 1].map(n => ({ ...tad, [track.field]: n })), grown = (what) => Structures.grown(after, what), gains = [];
+  const gain = (of) => Math.round(of(after) - of(before));
+  if (track.name === 'Damage') gains.push(`+${gain(attackDamageOf)} damage`);
+  if (track.name === 'Storage') gains.push(`+${gain(storageOf)} storage`);
+  if (track.name === 'Speed') gains.push(`+${gain(t => (t.cellSpeedLevel ? CELL_SPEED_BONUSES[t.cellSpeedLevel - 1] : 0) * 100)}% speed`);
+  if (track.field === 'jobLevel') {
+    if (grown('room')) gains.push(`Holds ${grown('room')}, and ${grown('atp')} ATP`);
+    if (grown('spikes')) gains.push(`Hurts for ${grown('spikes')} a second`);
+    if (grown('time')) gains.push(`${Object.entries(Structures.JOBS[tad.job].makes).map(([kind, n]) => (kind === 'atp' ? `${n} ATP` : countText(kind, n))).join(', ')} every ${grown('time') / 1000} s`);
+    if (grown('range')) gains.push(`Shoots ${Math.round((grown('range') / Structures.grown(before, 'range') - 1) * 100)}% further, ${grown('poison')} damage`);
+  }
+  if (gain(maxHealthOf)) gains.push(`+${gain(maxHealthOf)} health`);
+  return gains.join(', ');
 }
 
 function buyCreatureLevel(tad, track) {
-  const level = tad[track.field] || 0;
-  const cost = track.costs[level];
-  if (isDead || isSecondaryWindow || level >= track.max || !hasItems(tad, cost)) return;
-  if (track.needsAbility && level === track.max - 1 && !ownsAbility(tad, track.needsAbility)) return;
+  const level = tad[track.field] || 0, cost = track.costs[level];
+  if (isDead || isSecondaryWindow || !cost || !hasItems(tad, cost)) return;
   const healthBefore = maxHealthOf(tad);
   spendItems(tad, cost);
   tad[track.field] = level + 1;
@@ -185,110 +197,6 @@ function buyCreatureLevel(tad, track) {
   syncCreaturesToServer();
   updateSelectionCount();
   updateUpgradeMenu();
-}
-
-// The upgrades page. On the left the creature's levels, on the right its abilities:
-// gold for what it has, green for what it can get next. The rest shows up in its turn.
-function renderCreatureUpgrades(tad) {
-  const box = document.getElementById('creatureUpgrades');
-  const tracks = tad ? creatureTracks(tad) : [];
-  const abilities = tad ? CREATURE_ABILITIES[tad.type] || [] : [];
-  const key = JSON.stringify([tad?.id, tad && titleOf(tad), tad?.items, Math.floor(tad?.food || 0), tracks.map(t => tad[t.field] || 0), abilities.map(a => ownsAbility(tad, a.id)), tad?.job, colony.tech, colony.mutations]);
-  if (box.dataset.key === key) return; // Rebuilding would swallow a click in progress
-  box.dataset.key = key;
-  box.replaceChildren();
-  if (!tad) return;
-
-  const add = (parent, className, html = '') => parent.appendChild(Object.assign(document.createElement('div'), { className, innerHTML: html }));
-  const job = Structures.jobOf(tad)?.name || fighterTrack(tad);
-  add(box, 'creature-head', `<strong>${titleOf(tad)}</strong><span class="purse">${Object.entries(carriedBy(tad)).filter(([kind, n]) => n > 0 || kind === 'plankton')
-    .map(([kind, n]) => `<span data-item="${kind}"><img class="cost-icon" src="${itemIcon(kind)}" alt="${Landmarks.ITEMS[kind].name}">${n}</span>`).join('')}<small>${storedIn(tad)}/${storageOf(tad)}</small></span>`);
-
-  const levels = add(box, 'creature-levels');
-  for (const track of tracks) if (track.name !== 'Storage' || tad.job !== 'storage') levels.append(levelRow(tad, track)); // A vacuole holds as much as it can
-  const mito = abilities.find(a => a.id === 'mito'); // For every cell, whatever its job
-  if (mito && (ownsAbility(tad, mito.id) || !missingStep(tad, mito))) levels.append(abilityRow(tad, mito));
-
-  // A cell has one job for good: one of the three fighters, or work for the colony
-  const jobless = tad.type === 'cell' && !job;
-  const cards = [];
-  for (const ability of abilities) {
-    const owned = ownsAbility(tad, ability.id);
-    if (ability === mito || (!owned && (closedBy(tad, ability) || missingStep(tad, ability)))) continue;
-    const card = abilityCard(tad, jobless ? { ...ability, name: ability.track } : ability, owned, () => buyAbility(tad, ability));
-    if (jobless) card.title = abilities.filter(a => a.track === ability.track && a !== ability).map(a => `Leads to ${a.name}: ${a.effect}`).join('\n');
-    cards.push(card);
-  }
-  for (const id of jobless ? Structures.JOB_ORDER.filter(id => hasTech(Structures.JOBS[id].tech)) : tad.job ? [tad.job] : []) {
-    cards.push(abilityCard(tad, Structures.JOBS[id], !jobless, () => takeJob(tad, id)));
-  }
-  // What the colony tree still has for it: jobs, or the way on for a fighter
-  const more = jobless ? Structures.JOB_ORDER.some(id => !hasTech(Structures.JOBS[id].tech)) && 'Jobs'
-    : fighterTrack(tad) && !hasTech('adaptation') && 'Abilities';
-  box.classList.toggle('single', !tracks.length || !(cards.length || more));
-  if (!cards.length && !more) {
-    // A bacterium has no levels, so its page would be empty
-    if (!tracks.length) box.append(linkToResearch(Object.assign(document.createElement('button'), { className: 'need' }), 'adaptation'));
-    return;
-  }
-  const side = add(box, 'creature-side');
-  add(side, 'creature-subhead', jobless ? 'Give it a job <small>one per cell, for good</small>' : 'Abilities');
-  const grid = add(side, 'ability-grid');
-  grid.style.setProperty('--columns', cards.length === 4 ? 2 : Math.min(3, cards.length));
-  grid.append(...cards);
-  if (!more) return;
-  const link = Object.assign(document.createElement('button'), { className: 'need need-link', textContent: `${cards.length ? `More ${more.toLowerCase()}` : more} are researched in the colony tree →` });
-  link.addEventListener('click', openColonyTree);
-  side.append(link);
-}
-
-// One level row: what it is, how far it has come, and a button for the next step
-function trackRow({ icon, name }, level, max) {
-  const row = Object.assign(document.createElement('div'), { className: 'creature-track' });
-  const pips = Array.from({ length: max }, (_, i) => `<i class="${i < level ? 'on' : ''}"></i>`).join('');
-  row.innerHTML = `<span class="track-icon">${icon}</span><span class="track-name">${name}</span><span class="track-pips">${pips}</span>`;
-  const button = Object.assign(document.createElement('button'), { className: 'track-buy', textContent: 'Max', disabled: level >= max });
-  row.append(button);
-  return { row, button };
-}
-
-function levelRow(tad, track) {
-  const level = tad[track.field] || 0;
-  const { row, button } = trackRow(track, level, track.max);
-  if (level >= track.max) return row;
-  if (track.needsAbility && level === track.max - 1 && !ownsAbility(tad, track.needsAbility)) {
-    button.textContent = `${allAbilities().find(a => a.id === track.needsAbility).track}s only`;
-    button.disabled = true;
-    button.classList.add('gated');
-    return row;
-  }
-  offer(tad, button, trackGain(tad, track), track.costs[level], () => buyCreatureLevel(tad, track));
-  return row;
-}
-
-// An ability that every creature of its kind can have, shown like a level
-function abilityRow(tad, ability) {
-  const owned = ownsAbility(tad, ability.id);
-  const { row, button } = trackRow(ability, owned ? 1 : 0, 1);
-  if (!owned) offer(tad, button, ability.effect, ability.cost, () => buyAbility(tad, ability));
-  return row;
-}
-
-function offer(tad, button, gain, cost, buy) {
-  button.innerHTML = `${gain}<small>${costHtml(tad, cost)}</small>`;
-  button.classList.add(hasItems(tad, cost) ? 'ready' : 'poor');
-  button.addEventListener('click', buy);
-}
-
-// Something the creature has, or can get next
-function abilityCard(tad, { icon, name, effect, cost }, owned, buy) {
-  const card = document.createElement('button');
-  card.className = `ability ${owned ? 'owned' : hasItems(tad, cost) ? 'ready' : 'poor'}`;
-  card.innerHTML = `<span class="ability-icon">${icon}</span><span class="ability-name">${name}</span>
-    <span class="ability-effect">${effect}</span>
-    <span class="ability-cost">${owned ? '✓' : costHtml(tad, cost)}</span>`;
-  if (!owned) card.addEventListener('click', buy);
-  return card;
 }
 
 // ---------- Jobs ----------
@@ -351,9 +259,9 @@ function maxHealthOf(tad) {
   const extra = 0;
   if (tad.type === 'cell') {
     const level = tad.cellHealthLevel || 0;
-    return Math.round((CELL_MAX_HEALTH + (level > 0 ? CELL_HEALTH_BONUSES[level - 1] : 0) + extra) * Structures.healthTimes(tad));
+    return Math.round((CELL_MAX_HEALTH + Math.max(level > 0 ? CELL_HEALTH_BONUSES[level - 1] : 0, Structures.TOUGHER * Structures.stepsOf(tad)) + extra) * Structures.healthTimes(tad));
   }
-  if (tad.type === 'bacteria') return BACTERIA_MAX_HEALTH + (hasPerk(tad, 'capsule') ? 60 : 0) + extra;
+  if (tad.type === 'bacteria') return BACTERIA_MAX_HEALTH + (tad.healthLevel ? BACTERIA_HEALTH_BONUSES[Math.min(tad.healthLevel, BACTERIA_HEALTH_BONUSES.length) - 1] : 0) + (hasPerk(tad, 'capsule') ? 60 : 0) + extra;
   const level = tad.healthLevel || 0;
   return MAX_HEALTH + (level > 0 ? HEALTH_BONUSES[level - 1] : 0) + extra;
 }

@@ -149,7 +149,7 @@ module.exports = function createColonies(ctx) {
     shotAt.set(gland.id, Date.now());
     io.emit('glandShot', { x: gland.x, y: gland.y, tx: foe.x, ty: foe.y });
     setTimeout(() => {
-      if (ctx.npcs()[foe.id] && foe.health > 0) ctx.damageNPC(foe, Structures.GLAND_DAMAGE, sid || null);
+      if (ctx.npcs()[foe.id] && foe.health > 0) ctx.damageNPC(foe, Structures.grown(gland, 'poison') || 15, sid || null);
     }, 250);
   }
   // Glands of idle colonies shoot by themselves
@@ -158,7 +158,7 @@ module.exports = function createColonies(ctx) {
     if (!foes.length) return;
     for (const gland of idleCells()) {
       if (gland.job !== 'gland' || (gland.atp || 0) < 1 || now - (shotAt.get(gland.id) || 0) < Structures.GLAND_COOLDOWN) continue;
-      let foe = null, best = Structures.GLAND_RANGE;
+      let foe = null, best = Structures.grown(gland, 'range');
       for (const n of foes) {
         const d = Math.hypot(n.x - gland.x, n.y - gland.y);
         if (d < best && Terrain.sees(gland, n)) { best = d; foe = n; }
@@ -186,7 +186,7 @@ module.exports = function createColonies(ctx) {
     const touched = Structures.pushOut(npc, cells.map(s => s.c));
     if (touched?.job === 'spikes' && Date.now() - (npc.spikedAt || 0) > 1000) {
       npc.spikedAt = Date.now();
-      ctx.damageNPC(npc, Structures.SPIKE_DAMAGE, cells.find(s => s.c === touched).sid);
+      ctx.damageNPC(npc, Structures.grown(touched, 'spikes'), cells.find(s => s.c === touched).sid);
     }
   }
 
@@ -240,10 +240,11 @@ module.exports = function createColonies(ctx) {
       hurtIdle(spikes, 40, owner);
     }
     for (const gland of cells.filter(c => c.job === 'gland')) {
-      while (threat > 0 && gland.atp >= 1) { gland.atp--; threat -= Structures.GLAND_DAMAGE; }
+      const poison = Structures.grown(gland, 'poison');
+      while (threat > 0 && gland.atp >= 1) { gland.atp--; threat -= poison; }
       // Its body's stores feed it
       for (const store of cells.filter(c => c.job === 'storage' && c.body?.id && c.body.id === gland.body?.id)) {
-        while (threat > 0 && store.atp >= 1) { store.atp--; threat -= Structures.GLAND_DAMAGE; }
+        while (threat > 0 && store.atp >= 1) { store.atp--; threat -= poison; }
       }
     }
     if (threat <= 0) return;
@@ -353,9 +354,9 @@ module.exports = function createColonies(ctx) {
       if (!p || !foe || !isFoeOrWild(foe) || typeof data.gland !== 'string') return;
       const gland = creaturesOf(p).find(c => c.id === data.gland && c.job === 'gland');
       if (!gland || !(Math.hypot(gland.x - data.x, gland.y - data.y) < 300)) return;
-      if (!(Math.hypot(foe.x - data.x, foe.y - data.y) < Structures.GLAND_RANGE + 80) || !Terrain.sees(gland, foe)) return;
+      if (!(Math.hypot(foe.x - data.x, foe.y - data.y) < Structures.grown(gland, 'range') + 80) || !Terrain.sees(gland, foe)) return;
       if (Date.now() - (shotAt.get(gland.id) || 0) < Structures.GLAND_COOLDOWN * 0.8) return;
-      shoot({ id: gland.id, x: data.x, y: data.y }, foe, p.id);
+      shoot({ ...gland, x: data.x, y: data.y }, foe, p.id);
     });
   }
   const isFoeOrWild = (n) => !n.isIdlePlayer && !n.calm && n.variant !== 'golden' && n.health > 0;

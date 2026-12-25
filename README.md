@@ -103,6 +103,7 @@ A browser is only told about what its creatures could see, and only what it can'
 | `safety.js`, `tips.js` | The clock of new colonies, how long a shield lasts and how it looks; the first steps |
 | `sound.js` | The music and all sounds, made by the browser as it goes. `M` turns them off |
 | `phone.js` | Where things are on a small screen: what one looks at at the top, what one taps at the bottom |
+| `growth.js`, `growth.css` | The upgrades page: a creature as the root of a tree of all that it can grow into |
 | `lasso.js` | The box one drags around several creatures to select them |
 | `badges.js` | The next goal, the page with all badges, the moment one is earned. What there is to earn is in `goals.js`, `medal.css` is how they look |
 | `farewell.js`, `portraits.js` | The page for creatures that died while their player was away; living pictures of creatures, for it and the ranks |

@@ -87,7 +87,7 @@ function paceOf(tad) {
   if (tad.type === 'tadpole') return 1;
   if (tad.type === 'bacteria') return 0.18; // Always the same, see update()
   const bonus = tad.cellSpeedBonus || 0;
-  const swim = tad.hasCellTail ? 1.3 * (1 + bonus * 0.5) * (hasPerk(tad, 'twin') ? 1.15 : 1) : 0.4 * (1 + bonus);
+  const swim = tad.hasCellTail ? 1.3 * (1 + bonus) * (hasPerk(tad, 'twin') ? 1.15 : 1) : 0.4 * (1 + bonus);
   return swim * Structures.speedOf(tad); // A wall barely moves
 }
 const nimbleness = (tad) => paceOf(tad) / matesOf(tad).length;

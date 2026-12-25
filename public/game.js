@@ -307,6 +307,8 @@ const STRENGTH_BONUSES = [8, 18, 32, 50, 75];  // +8, +10, +14, +18, +25
 // changes this: every price has to fit in (test/rules.test.js looks)
 const ROOM = { tadpole: 12, cell: 30, bacteria: 30 };
 const CAPACITY_BONUSES = [6, 12, 18];
+const BACTERIA_HEALTH_BONUSES = [20, 45, 75];
+const BACTERIA_CAPACITY_BONUSES = [10, 20, 35];
 const MITOSIS_COST = 20;
 const SPLIT_COST = 15;
 
@@ -383,9 +385,9 @@ function claimSpoils(foeId, x, y) {
 
 // How many things a creature can hold. Every item takes as much room as one plankton
 function storageOf(tad) {
-  if (tad.job === 'storage') return Structures.STORAGE.room;
-  const [bonuses, level] = tad.type === 'cell' ? [CELL_CAPACITY_BONUSES, tad.cellCapacityLevel] : [CAPACITY_BONUSES, tad.type === 'tadpole' && tad.capacityLevel];
-  return ROOM[tad.type] + (level ? bonuses[level - 1] : 0);
+  if (tad.job === 'storage') return Structures.grown(tad, 'room');
+  const [bonuses, level] = tad.type === 'cell' ? [CELL_CAPACITY_BONUSES, tad.cellCapacityLevel] : [tad.type === 'tadpole' ? CAPACITY_BONUSES : BACTERIA_CAPACITY_BONUSES, tad.capacityLevel];
+  return ROOM[tad.type] + (level ? bonuses[Math.min(level, bonuses.length) - 1] : 0);
 }
 // How much plankton it can hold beside its items
 const getFoodCapacity = (tad) => Math.max(0, storageOf(tad) - itemCount(tad));
@@ -1343,7 +1345,7 @@ function updateUpgradeMenu() {
 
 // The upgrades page, and the button that leads there
 function updateUpgrades() {
-  renderCreatureUpgrades(selectedCreature());
+  Growth.render(selectedCreature());
   upgradeBtn.classList.toggle('ready', !!document.querySelector('#creatureUpgrades .ready'));
 }
 

@@ -1736,13 +1736,13 @@ body:not(.may-cheat) .only-cheats { display: none; }
 .node-cost { grid-area: cost; font-size: 12px; font-weight: 700; color: #ff9d8a; white-space: nowrap; }
 .node-effect { grid-area: effect; font-size: 11px; line-height: 1.25; text-wrap: balance; color: rgba(230, 242, 251, 0.75); }
 
-/* In the tree and on the upgrades page: green can be had next, gold is yours */
-:is(.colony-node, .ability, .track-buy).poor { background: linear-gradient(#14382f, #0e2825); border-color: rgba(111, 224, 160, 0.4); }
-:is(.colony-node, .ability, .track-buy, .evolution-option).ready { background: linear-gradient(#1f7a51, #135039); border-color: #7df0b4; cursor: pointer; }
+/* In the colony tree, and in that of a creature (growth.css): green can be had next, gold is yours */
+:is(.colony-node, .bud).poor { background: linear-gradient(#14382f, #0e2825); border-color: rgba(111, 224, 160, 0.4); }
+:is(.colony-node, .bud, .evolution-option).ready { background: linear-gradient(#1f7a51, #135039); border-color: #7df0b4; cursor: pointer; }
 .colony-node.ready { box-shadow: 0 0 16px rgba(110, 240, 170, 0.3); }
-:is(.colony-node, .ability, .track-buy, .evolution-option).ready:hover { background: linear-gradient(#289463, #186146); }
+:is(.colony-node, .bud, .evolution-option).ready:hover { background: linear-gradient(#289463, #186146); }
 .colony-node.ready .node-cost { color: #ffe07a; }
-:is(.colony-node, .ability).owned { background: linear-gradient(#5f4c20, #3c3015); border-color: #d8b04a; }
+:is(.colony-node, .bud).owned { background: linear-gradient(#5f4c20, #3c3015); border-color: #d8b04a; }
 .colony-node.owned .node-name { color: #ffe9b8; }
 .colony-node.owned .node-icon { border-color: #d8b04a; }
 .colony-node.full .node-cost { color: #ffd54a; }
@@ -1760,12 +1760,6 @@ body:not(.may-cheat) .only-cheats { display: none; }
 .need.go { color: #ffd54a; font-weight: bold; }
 .need-link { cursor: pointer; text-decoration: underline; }
 
-/* Creature levels (Creature tab) */
-.creature-upgrades { max-width: 100%; display: grid; grid-template-columns: 410px minmax(0, auto); align-items: start; gap: 12px 34px; }
-.creature-upgrades.single { width: 410px; grid-template-columns: minmax(0, 1fr); }
-@media (max-width: 1000px) {
-  .creature-upgrades { grid-template-columns: minmax(0, 1fr); }
-}
 /* Which cell of a body the page is about */
 .body-plan { display: flex; justify-content: center; margin: -8px 0 4px; }
 .body-plan.hidden { display: none; }
@@ -1779,45 +1773,11 @@ body:not(.may-cheat) .only-cheats { display: none; }
 .body-plan .plan-number { fill: rgba(220, 230, 240, 0.75); font-size: 12px; font-weight: bold; }
 .body-plan .chosen .plan-number { fill: #ffd54a; }
 
-.creature-head { grid-column: 1 / -1; }
-.creature-levels, .creature-side { display: flex; flex-direction: column; gap: 8px; }
-.creature-levels:empty { display: none; }
 .creature-head { display: flex; justify-content: space-between; align-items: baseline; color: #fff; font-size: 18px; margin-bottom: 4px; }
 .creature-head span { color: #ffd54a; font-size: 14px; }
 .purse { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 2px 12px; font-variant-numeric: tabular-nums; }
 .purse .cost-icon { width: 17px; height: 17px; vertical-align: -4px; margin-right: 3px; }
 .purse small { margin-left: 2px; color: var(--muted); font-size: 13px; }
-.creature-note { color: rgba(220, 230, 240, 0.7); margin: 4px 0; }
-.creature-track { display: grid; grid-template-columns: 26px 92px 1fr 152px; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 14px; background: var(--tile); border: 1px solid transparent; }
-.track-icon { font-size: 18px; text-align: center; }
-.track-name { color: #e8eef5; font-weight: bold; font-size: 14px; }
-.track-pips { display: flex; gap: 4px; }
-.track-pips i { width: 14px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.15); }
-.track-pips i.on { background: #ffd54a; }
-.track-buy { display: flex; flex-direction: column; align-items: center; padding: 5px 8px; border-radius: 11px; border: 1.5px solid; color: #fff; font: inherit; font-size: 13px; font-weight: bold; cursor: default; }
-.track-buy small { font-weight: normal; color: #ffd54a; font-size: 11px; }
-.track-buy small .lack { color: #ff9d8a; }
-.track-buy small span { white-space: nowrap; }
-.track-buy:disabled { border-color: transparent; background: none; color: #ffd54a; }
-.creature-subhead { color: #fff; font-size: 15px; font-weight: bold; }
-.creature-subhead small { margin-left: 6px; color: var(--muted); font-size: 12px; font-weight: normal; }
-.track-buy.gated { font-size: 12px; font-weight: normal; color: var(--muted); }
-@media (max-width: 500px) { /* No room for four side by side: the pips go under the name */
-  .creature-track { grid-template: auto auto / 26px minmax(92px, 1fr) minmax(0, 152px); gap: 4px 8px; }
-  .track-icon, .track-buy { grid-row: 1 / 3; }
-  .track-buy { grid-column: 3; }
-  .track-pips { grid-area: 2 / 2; }
-}
-.ability-grid { width: calc(var(--columns) * 218px - 8px); max-width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr)); gap: 8px; }
-.ability { display: grid; grid-template: "icon name" auto "icon effect" 1fr "icon cost" auto / 26px 1fr; column-gap: 9px; padding: 9px 11px; text-align: left; color: #fff; font: inherit; border: 1.5px solid; border-radius: 14px; cursor: default; }
-.ability-icon { grid-area: icon; font-size: 21px; align-self: center; }
-.ability-name { grid-area: name; font-weight: bold; font-size: 13px; }
-.ability-effect { grid-area: effect; font-size: 11px; line-height: 1.3; color: rgba(230, 242, 251, 0.75); }
-.ability-cost { grid-area: cost; font-size: 11px; color: #ffd54a; margin-top: 3px; }
-.ability-cost .lack { color: #ff9d8a; }
-.ability-cost span { white-space: nowrap; }
-.ability.owned .ability-name { color: #ffe9b8; }
-
 .menu-title { color: #fff; font-size: 21px; text-align: center; text-transform: none; letter-spacing: 0; margin: 0 0 14px; font-weight: 700; }
 
 /* Items in a creature's row */

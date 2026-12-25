@@ -23,7 +23,7 @@ function fireGlands() {
   const now = Date.now();
   for (const gland of myTadpoles) {
     if (gland.job !== 'gland' || (gland.atp || 0) < 1 || now - (gland.shotAt || 0) < Structures.GLAND_COOLDOWN) continue;
-    let foe = null, best = Structures.GLAND_RANGE;
+    let foe = null, best = Structures.grown(gland, 'range');
     for (const n of Object.values(npcs)) {
       const d = Math.hypot(n.x - gland.x, n.y - gland.y);
       if (d < best && isFoe(n) && Terrain.sees(gland, n)) { best = d; foe = n; }

@@ -493,8 +493,10 @@ function showItemTip(el) {
   if (!el) return;
   const kind = el.dataset.item, info = Landmarks.ITEMS[kind];
   // Plankton pays for everything, so its own list says enough
-  const levels = inStacks(kind) ? [] : ['tadpole', 'cell'].flatMap(type => creatureTracks({ type })
+  const levels = inStacks(kind) ? [] : ['tadpole', 'bacteria'].flatMap(type => creatureTracks({ type })
     .filter(track => track.costs.some(cost => cost[kind])).map(track => `higher ${type} ${track.name} levels`));
+  if (!inStacks(kind)) for (const id of ['motorTail', 'sword', 'protector']) if (hasTech('differentiation') && fighterLevels(id).costs.some(cost => cost[kind])) levels.push(`better ${fighterLevels(id).of}s`);
+  if (!inStacks(kind)) for (const { name, tech, cost, steps } of Object.values(Structures.JOBS)) if ([cost, ...steps].some(c => c[kind])) levels.push(hasTech(tech) ? name : 'jobs');
   // What isn't researched yet is only hinted at
   const abilities = inStacks(kind) ? [] : allAbilities().filter(a => a.cost[kind]).map(a => (hasTech(techFor(a)) ? (isJob(a) ? a.track : a.name) : isJob(a) ? 'jobs' : 'abilities'));
   const uses = [...new Set([...(info.uses || []), ...levels, ...abilities])].join(', ');
