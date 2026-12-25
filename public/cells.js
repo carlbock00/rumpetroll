@@ -257,7 +257,7 @@ const Cells = (() => {
   // creatures it is carried on from what was last heard about it
   function ownAct(entity) {
     if (entity.isHibernating) return ['sleep', entity.hibernationStartTime, hibernationDuration(entity), entity.offspring === 'bacteria' ? 1 : 0, hasTech('twins') ? 2 : 1];
-    if (entity.isSplitting) return ['split', entity.splitStartTime, SPLIT_TIME, entity.splitAxis, entity.splitChild];
+    if (entity.isSplitting) return ['split', entity.splitStartTime, SPLIT_TIME, axisOf(entity), entity.splitChild, entity.splitStays ? 1 : 0];
     if (entity.isTransforming) return ['turn', entity.transformationStartTime, TRANSFORMATION_DURATION];
     const now = Date.now(), birth = entity.gaveBirth;
     if (birth && now - birth.at < BIRTH_TIME) return ['birth', birth.at, BIRTH_TIME, birth.angle, birth.count, birth.size];
@@ -720,18 +720,20 @@ const Cells = (() => {
     });
   }
 
-  // Which way a cell divides. The new one goes behind it, or to the nearest side with room
-  function splitAxis(cell) {
+  // On which side the new cell comes out: behind it, or the nearest with room. Sides are counted as in structures.js
+  function splitSide(cell) {
     const turn = cell.angle || 0, far = APART * cell.radius * cellSizeOf(cell), open = [2, 1, 3, 0].filter(side => !cell.seams?.[side]);
     const free = (side) => {
       const x = cell.x + cos(turn + side * QUARTER) * far, y = cell.y + sin(turn + side * QUARTER) * far;
       return Terrain.freeLine(cell.x, cell.y, x, y, cell.radius) && myTadpoles.every(t => t === cell || hypot(t.x - x, t.y - y) > t.radius + cell.radius);
     };
-    return turn + (open.find(free) ?? open[0] ?? 2) * QUARTER + PI;
+    return open.find(free) ?? open[0] ?? 2;
   }
-  // The new cell, exactly where the drawing leaves it
+  // Away from there. It turns along with what the cell is joined to
+  const axisOf = (cell) => round(((cell.angle || 0) + cell.splitSide * QUARTER + PI) * 100) / 100;
+  // The new cell, exactly where the drawing leaves it. One that stays joined has come back into the slot beside
   const childPlace = (cell) => {
-    const far = APART * cell.radius * cellSizeOf(cell), away = cell.splitAxis + PI;
+    const far = cell.splitStays ? Structures.SLOT : APART * cell.radius * cellSizeOf(cell), away = axisOf(cell) + PI;
     return { x: cell.x + cos(away) * far, y: cell.y + sin(away) * far, angle: (cell.angle || 0) + PI, wiggleOffset: wiggleOf(cell.splitChild) };
   };
   const wiggleOf = (id) => hashOf(id) % 628 / 100;
@@ -739,8 +741,9 @@ const Cells = (() => {
   // A cell dividing. It stands at (0, 0); the new one parts from it against `axis`
   function divide(entity, act, R, turn, tint, life, t) {
     const p = act.p, r = BALL * R, axis = act.a ?? turn, ux = cos(axis), uy = sin(axis), childId = act.b || `${entity.id}+`, childSeed = hashOf(childId);
-    const half = clamp((p - 0.36) / (SNAP - 0.36)) ** 1.35 * Math.SQRT2 * r, mid = { x: -ux * half, y: -uy * half }, back = { x: mid.x * 2, y: mid.y * 2 };
-    const over = clamp((p - SNAP) / (1 - SNAP)), rest = rise(0.25, 1, over);
+    const half = clamp((p - 0.36) / (SNAP - 0.36)) ** 1.35 * Math.SQRT2 * r, mid = { x: -ux * half, y: -uy * half };
+    const over = clamp((p - SNAP) / (1 - SNAP)), rest = rise(0.25, 1, over), far = act.c ? lerp(1, Structures.SLOT / (APART * R), rise(0.2, 1, over)) : 1; // One that stays joined comes back
+    const back = { x: mid.x * 2 * far, y: mid.y * 2 * far };
     if (life.child?.seed !== childSeed) life.child = { ...life, seed: childSeed, inside: insideOf(childSeed), lagX: 0, lagY: 0, child: null };
     const child = life.child, breath = breathOf({ wiggleOffset: wiggleOf(childId) });
     child.beat = life.beat;
@@ -1326,7 +1329,7 @@ const Cells = (() => {
   }
 
   return {
-    toneOf, mito, SPLIT_TIME, BIRTH_TIME, draw, drawSkins, drawBacterium, drawTurning, outline, newborn, emerge, birthAngle, splitAxis, childPlace, report,
+    toneOf, mito, SPLIT_TIME, BIRTH_TIME, draw, drawSkins, drawBacterium, drawTurning, outline, newborn, emerge, birthAngle, splitSide, childPlace, report,
     actOf: (entity) => actOf(entity, lifeOf(entity, entity.renderX || entity.x, entity.renderY || entity.y)),
     tools: { SUN, clamp, lerp, rise, rgba, lifeOf, loop, jelly, rim, nucleus, stamp, sheen, plasma, bubble, shine, sparks } // For wildlife.js
   };

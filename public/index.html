@@ -65,7 +65,8 @@
       <div class="menu-item hidden" id="supportBtn">Group</div>
       <div class="menu-item hidden" id="farmBtn">Farm</div>
       <div class="menu-item hidden" id="joinBtn">Join</div>
-      <div class="menu-item hidden" id="unjoinBtn">Split up</div>
+      <div class="menu-item hidden" id="splitOffBtn" title="Only the picked cells leave. The others stay joined">Split off</div>
+      <div class="menu-item hidden" id="unjoinBtn" title="Every cell goes its own way">Split up</div>
       <div class="menu-item hidden" id="lineBtn">Nanotube</div>
       <div class="menu-item hidden" id="hibernateBtn">Hibernate</div>
     </div>
@@ -237,12 +238,7 @@
               <div class="evolution-icon">❋</div>
               <div class="evolution-content">
                 <div class="evolution-name">Mitosis</div>
-                <div class="evolution-desc">Transform into a Cell</div>
-                <div class="evolution-stats">
-                  <span>• Larger body</span>
-                  <span>• Health regeneration</span>
-                  <span>• Can join groups</span>
-                </div>
+                <div class="evolution-desc">Become a cell: larger, and its wounds heal</div>
                 <div class="evolution-needs"></div>
               </div>
             </div>
@@ -255,12 +251,7 @@
               <div class="evolution-icon">💤</div>
               <div class="evolution-content">
                 <div class="evolution-name">Hibernate</div>
-                <div class="evolution-desc">Enter deep sleep to birth a new tadpole</div>
-                <div class="evolution-stats">
-                  <span>• Immobile during hibernation</span>
-                  <span>• Creates offspring after 30s</span>
-                  <span>• Can be cancelled</span>
-                </div>
+                <div class="evolution-desc">Sleep for 30 s, then give birth to a tadpole</div>
                 <div class="evolution-needs"></div>
               </div>
             </div>
@@ -270,12 +261,17 @@
               <div class="evolution-icon">✂</div>
               <div class="evolution-content">
                 <div class="evolution-name">Split</div>
-                <div class="evolution-desc">Divide into two smaller cells</div>
-                <div class="evolution-stats">
-                  <span>• Creates a copy of yourself</span>
-                  <span>• Both cells start at half health</span>
-                  <span>• Both have all colony tech</span>
-                </div>
+                <div class="evolution-desc">Divide in two, for half its health</div>
+                <div class="evolution-needs"></div>
+              </div>
+            </div>
+
+            <!-- The same, but the new cell stays where it is -->
+            <div class="evolution-option hidden" id="techGrow" data-type="split">
+              <div class="evolution-icon">❖</div>
+              <div class="evolution-content">
+                <div class="evolution-name">Split and stay joined</div>
+                <div class="evolution-desc">The same, but the new cell stays joined</div>
                 <div class="evolution-needs"></div>
               </div>
             </div>

@@ -1269,12 +1269,12 @@ function handleEvolutionAction(actionId) {
   if (actionId === 'techHibernate') {
     toggleHibernation(selectedTad);
     upgradeMenu.classList.add('hidden');
-  } else if (actionId === 'techSplit') {
-    const price = { plankton: SPLIT_COST, nucleotide: 1 };
-    if (selectedTad.isSplitting || selectedTad.isHibernating || !hasItems(selectedTad, price)) return;
+  } else if (actionId === 'techSplit' || actionId === 'techGrow') { // The new cell swims off, or stays joined
+    const price = { plankton: SPLIT_COST, nucleotide: 1 }, stays = actionId === 'techGrow', room = stays && canJoin(selectedTad) && roomBeside(selectedTad);
+    if (selectedTad.isSplitting || selectedTad.isHibernating || !hasItems(selectedTad, price) || (stays && !room)) return;
     spendItems(selectedTad, price);
     Object.assign(selectedTad, {
-      isSplitting: true, splitStartTime: Date.now(), splitAxis: Cells.splitAxis(selectedTad),
+      isSplitting: true, splitStartTime: Date.now(), splitStays: stays, splitSide: stays ? room.side : Cells.splitSide(selectedTad),
       splitChild: `cell_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
     });
     upgradeMenu.classList.add('hidden');
@@ -1290,11 +1290,19 @@ function finishSplit(cell) {
     radius: cell.radius, color: cell.color, name: cell.name, type: 'cell',
     health: CELL_MAX_HEALTH, maxHealth: CELL_MAX_HEALTH, food: 0, lastHit: 0, lastAttack: 0 // Colony tech applies to it on the next step
   };
+  const room = cell.splitStays && roomBeside(cell, cell.splitSide); // Unless somebody else has taken it meanwhile
+  if (room) {
+    const heading = headingOf(cell);
+    cell.body ||= { id: newBodyId(), col: 0, row: 0, turn: 0 };
+    cell.heading = heading;
+    Object.assign(newCell, { body: { id: cell.body.id, ...room.slot, turn: quarters((cell.body.turn || 0) + 2) }, heading, joinedAt: Date.now(), group: cell.group });
+  }
   cell.health = Math.floor((cell.health || CELL_MAX_HEALTH) / 2);
   cell.isSplitting = false;
   Sound.play('born');
   myTadpoles.push(newCell);
   selectedTadpoles.add(newCell.id);
+  if (room) refreshBodies();
   syncCreaturesToServer(); // Immediately sync new creature
   updateSelectionCount();
 }
@@ -1344,6 +1352,7 @@ function updateEvolution() {
   const techBacteria = document.getElementById('techBacteria');
   const techHibernate = document.getElementById('techHibernate');
   const techSplit = document.getElementById('techSplit');
+  const techGrow = document.getElementById('techGrow');
 
   if (isCell) {
     // Hide Mitosis and Bacteria for cells, show Hibernate and Split
@@ -1359,6 +1368,12 @@ function updateEvolution() {
       techSplit.classList.remove('hidden');
       showEvolutionNeeds(techSplit, [planktonNeed(selectedTad, SPLIT_COST), nucleotideNeed(nucleotides)]);
     }
+    techGrow.classList.remove('hidden');
+    const hasRoom = !!roomBeside(selectedTad), isFull = matesOf(selectedTad).length >= BODY_MAX;
+    showEvolutionNeeds(techGrow, [
+      techNeed('adhesion'), planktonNeed(selectedTad, SPLIT_COST), nucleotideNeed(nucleotides),
+      ...(hasRoom ? [] : [{ text: isFull ? `At most ${BODY_MAX} cells` : 'Free side', met: false, about: isFull ? null : 'Others are all around it: choose a cell at the edge' }])
+    ]);
   } else {
     // Show Mitosis for tadpoles, hide Hibernate, Split, and Bacteria
     // Bacteria (Prokaryosis) is only available during cell hibernation
@@ -1373,6 +1388,7 @@ function updateEvolution() {
     if (techBacteria) techBacteria.classList.add('hidden'); // Prokaryosis only via hibernation
     if (techHibernate) techHibernate.classList.add('hidden');
     if (techSplit) techSplit.classList.add('hidden');
+    techGrow.classList.add('hidden');
   }
 
   const possible = document.querySelector('.evolution-option.ready:not(.hidden)');

@@ -24,6 +24,7 @@ const slotPlace = ({ col, row }) => ({ x: Structures.SLOT * col, y: Structures.S
 const slotsTouch = (a, b) => Structures.stepsApart(a, b) === 1;
 
 // Cells once the colony has Cell Adhesion; tadpoles and bacteria too with Endosymbiosis
+const newBodyId = () => `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const canStay = (t) => !t.isHibernating && !t.isTransforming && t.health > 0; // Research is only needed to make a join
 const canJoin = (t) => hasTech('adhesion') && (t.type === 'cell' || hasTech('endosymbiosis')) && canStay(t);
 
@@ -71,7 +72,7 @@ function joinAt(a, sideA, b, sideB) {
   if (why) return why;
   const heading = headingOf(b), joinedAt = Date.now();
   if (!b.body) {
-    b.body = { id: `b${joinedAt.toString(36)}${Math.random().toString(36).slice(2, 6)}`, col: 0, row: 0, turn: 0 };
+    b.body = { id: newBodyId(), col: 0, row: 0, turn: 0 };
     b.heading = heading;
   }
   for (const { tad, body } of places) Object.assign(tad, { body: { id: b.body.id, ...body }, joinedAt, heading });
@@ -134,7 +135,7 @@ function dockDuty(tad) {
 }
 
 // Own creatures bump into each other, unless they are one body or sliding together to become one
-const slidesPast = (a, b) => sameBody(a, b) || dockings.some(d => d.lined &&
+const slidesPast = (a, b) => sameBody(a, b) || isLeaving(a, b) || isLeaving(b, a) || dockings.some(d => d.lined &&
   [[d.guest, d.host], [d.host, d.guest]].some(([p, q]) => anchorOf(p) === anchorOf(a) && anchorOf(q) === anchorOf(b)));
 
 // From where a guest can slide into its slots: the free side closest to where it comes from, or right
@@ -304,6 +305,72 @@ function noWayOut(tad, { flag }) {
   return Structures.wayOut({ ...tad, [flag]: true }, matesOf(tad)) === null ? 'Needs a side without a neighbour' : '';
 }
 
+// Where a cell that divides can keep the new one: { side, slot }. In the water rather than in rock, then where
+// it touches most of the others, then behind it. Only that side, if one is given. null if there is no room
+function roomBeside(cell, only) {
+  const mates = matesOf(cell), at = slotOf(cell);
+  const isIt = (slot) => ({ col, row }) => col === slot.col && row === slot.row;
+  const isFree = (slot) => !mates.some(t => isIt(slot)(slotOf(t)) || Structures.keepsFree(t).some(side => isIt(slot)(slotNeighbour(slotOf(t), side))));
+  const inWater = (side) => {
+    const a = (cell.angle || 0) + side * QUARTER;
+    return Terrain.distanceAt(cell.x + Math.cos(a) * Structures.SLOT, cell.y + Math.sin(a) * Structures.SLOT) > BODY_CELL - 4;
+  };
+  const worth = ({ side, slot }) => 10 * inWater(side) + mates.filter(t => slotsTouch(slotOf(t), slot)).length;
+  const rooms = (only === undefined ? [2, 1, 3, 0] : [only]).map(side => ({ side, slot: slotNeighbour(at, side) })).filter(({ slot }) => isFree(slot));
+  return mates.length < BODY_MAX && rooms.length ? rooms.reduce((a, b) => (worth(b) > worth(a) ? b : a)) : null;
+}
+
+// Cells that hang together, each lot by itself
+function partsOf(cells) {
+  const parts = [];
+  for (let left = [...cells]; left.length;) {
+    const part = [left.shift()];
+    for (const t of part) {
+      part.push(...left.filter(o => slotsTouch(o.body, t.body)));
+      left = left.filter(o => !part.includes(o));
+    }
+    parts.push(part);
+  }
+  return parts;
+}
+
+// The picked cells of each body that isn't picked as a whole: those can leave the others. Of two cells one can't
+const leavers = () => [...bodyMap.values()].map(({ mates }) => [mates.filter(isPicked), mates.length]).filter(([some, all]) => all > 2 && some.length && some.length < all).map(([some]) => some);
+// They let go of the others. Whatever still hangs together stays in one piece, on both sides
+function splitOff(leaving) {
+  const staying = matesOf(leaving[0]).filter(t => !leaving.includes(t)), [main, ...rest] = partsOf(staying).sort((a, b) => b.length - a.length), now = Date.now();
+  const middle = middleOf(main), heading = headingOf(leaving[0]);
+  // Out by the side with the fewest others in the way, best away from their middle. If they are all around, right past them
+  const plans = [...partsOf(leaving), ...rest].map((part) => {
+    const at = middleOf(part), others = [...leaving, ...staying].filter(t => !part.includes(t));
+    const inWay = ([dc, dr]) => part.reduce((n, { body: a }) => n + others.filter(({ body: b }) => (dc ? b.row === a.row && (b.col - a.col) * dc > 0 : b.col === a.col && (b.row - a.row) * dr > 0)).length, 0);
+    const ways = Structures.SIDES.map((step, side) => ({ side, n: inWay(step), out: step[0] * (at.x - middle.x) + step[1] * (at.y - middle.y) })).sort((a, b) => a.n - b.n || b.out - a.out);
+    return { part, others, ...ways[0] };
+  });
+  for (const { part, others, side, n } of plans) {
+    const way = heading + side * QUARTER, id = part.length > 1 ? newBodyId() : null;
+    for (const t of part) {
+      Object.assign(t, { attackTarget: null, reachedTarget: null, moveTarget: null, vx: Math.cos(way) * 1.8, vy: Math.sin(way) * 1.8 });
+      if (n) { // It swims there
+        const far = (n + 1) * Structures.SLOT + 20;
+        t.moveTarget = { x: t.x + Math.cos(way) * far, y: t.y + Math.sin(way) * far };
+        t.leaves = { ids: new Set(others.map(o => o.id)), until: now + 6000 };
+      }
+    }
+    for (const t of part) t.body = id && { ...t.body, id };
+  }
+  moveTarget = attackTarget = null;
+  refreshBodies();
+  syncCreaturesToServer();
+}
+// On its way out past the others
+const isLeaving = (tad, other) => !!tad.leaves?.ids.has(other.id);
+function updateLeavers() {
+  for (const t of myTadpoles) {
+    if (t.leaves && (Date.now() > t.leaves.until || !myTadpoles.some(o => isLeaving(t, o) && Math.hypot(o.x - t.x, o.y - t.y) < o.radius + t.radius))) t.leaves = null;
+  }
+}
+
 function splitBody(tad) {
   for (const mate of matesOf(tad)) {
     const a = Math.random() * Math.PI * 2;
@@ -329,15 +396,7 @@ function refreshBodies() {
   bodyMap = new Map();
   for (const [id, mates] of groups) {
     // A cell that lost its link when another died swims off by itself
-    let left = [...mates], best = [];
-    while (left.length) {
-      const part = [left.shift()];
-      for (const t of part) {
-        for (const o of left.filter(o => slotsTouch(o.body, t.body))) part.push(o);
-        left = left.filter(o => !part.includes(o));
-      }
-      if (part.length > best.length) best = part;
-    }
+    const best = partsOf(mates).reduce((a, b) => (b.length > a.length ? b : a));
     for (const t of mates) if (!best.includes(t) || best.length < 2) { t.body = null; anyLeft = true; }
     if (best.length < 2) continue;
     // The cell closest to the middle steers, though never one still on its way in
@@ -468,6 +527,7 @@ function centreOf(tad) {
 function updateBodies() {
   refreshBodies();
   updateDockings();
+  updateLeavers();
   updateLines();
   for (const t of myTadpoles) if (t.calm) t.calm = Math.max(0, t.calm - 0.02);
   const now = Date.now(), time = now / 1000;
@@ -563,6 +623,9 @@ function updateJoinButton() {
   joinBtn.classList.toggle('active', !!joining);
   joinBtn.textContent = !joining ? 'Join cells' : joining.cell ? 'Click the edge to join' : 'Click an edge (Esc: cancel)';
   document.getElementById('unjoinBtn').classList.toggle('hidden', !!joining || !picked?.body);
+  const leaving = joining ? 0 : leavers().flat().length, splitOffBtn = document.getElementById('splitOffBtn');
+  splitOffBtn.classList.toggle('hidden', !leaving);
+  splitOffBtn.textContent = leaving > 1 ? `Split off ${leaving}` : 'Split off';
 }
 
 // The body as it lies in the water, over a creature's upgrades: which cell they are for.
@@ -759,5 +822,11 @@ function initBodies() {
   document.getElementById('unjoinBtn').addEventListener('click', () => {
     const picked = myTadpoles.find(t => selectedTadpoles.has(t.id));
     if (picked) splitBody(picked);
+  });
+  document.getElementById('splitOffBtn').addEventListener('click', () => {
+    const leaving = leavers();
+    leaving.forEach(splitOff);
+    selectThose(leaving.flat());
+    updateSelectionCount();
   });
 }

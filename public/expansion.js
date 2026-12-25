@@ -899,12 +899,13 @@ function renderColonyTree() {
 }
 
 // Evolution checklist: what an option needs and whether you have it
-const techNeed = (id) => ({ text: `${COLONY_TREE[id].name} tech`, met: hasTech(id), tech: id });
+// hint: a word or two behind it. about: more, for whoever points at it
+const techNeed = (id) => ({ text: COLONY_TREE[id].name, met: hasTech(id), tech: id, about: 'Research it in the colony tree' });
 const planktonNeed = (tad, n) => ({
   text: `Plankton ${Math.min(heldOf(tad, 'plankton'), n)}/${n}`, met: hasItems(tad, { plankton: n }),
-  hint: storageOf(tad) < n ? `this ${tad.type} holds ${storageOf(tad)}: upgrade its Storage first (U)` : getFoodCapacity(tad) < n ? 'its items take up the room: drop some, or upgrade its Storage' : null
+  ...(storageOf(tad) < n ? { hint: `holds ${storageOf(tad)}`, about: 'Upgrade its Storage first (U)' } : getFoodCapacity(tad) < n && { hint: `room for ${getFoodCapacity(tad)}`, about: 'Its items take up the room: drop some, or upgrade its Storage' })
 });
-const nucleotideNeed = (count) => ({ text: `Nucleotide ${Math.min(count, 1)}/1`, met: count >= 1 || freeItems, hint: 'dropped by cells you kill' });
+const nucleotideNeed = (count) => ({ text: `Nucleotide ${Math.min(count, 1)}/1`, met: count >= 1 || freeItems, hint: 'from cells', about: 'Cells drop it when you kill them' });
 
 function showEvolutionNeeds(option, needs) {
   const ready = needs.every(n => n.met);
@@ -921,13 +922,14 @@ function showEvolutionNeeds(option, needs) {
     row.textContent = `${need.met ? '✓' : '✗'} ${need.text}`;
     if (need.met) return row;
     if (need.hint) row.textContent += ` (${need.hint})`;
+    if (need.about) row.title = need.about;
     if (need.tech) {
       row.classList.add('need-link');
-      row.textContent += ': research it in the colony tree →';
+      row.textContent += ' →';
       row.addEventListener('click', () => showTreeNode(need.tech));
     }
     return row;
-  }), ...(needs.length && ready ? [Object.assign(document.createElement('div'), { className: 'need go', textContent: 'Ready! Click to start' })] : []));
+  }), ...(needs.length && ready ? [Object.assign(document.createElement('div'), { className: 'need go', textContent: 'Click to start' })] : []));
 }
 
 // Makes a button lead to a research that is still missing

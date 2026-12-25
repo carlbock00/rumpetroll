@@ -45,7 +45,7 @@ function body(v) {
 // Other browsers draw by these numbers, so nothing else gets through
 const about = (lo, hi) => (v) => (Number.isFinite(v) ? clamp(v, lo, hi) : lo);
 const direction = (v) => (Number.isFinite(v) ? clamp(v, -1000, 1000) : 0);
-const ACTS = { sleep: [about(0, 1), about(1, 2)], split: [direction, name], turn: [], birth: [direction, about(1, 4), about(1, 45)], grown: [] };
+const ACTS = { sleep: [about(0, 1), about(1, 2)], split: [direction, name, about(0, 1)], turn: [], birth: [direction, about(1, 4), about(1, 45)], grown: [] };
 function act(v) {
   if (!Array.isArray(v) || !Object.hasOwn(ACTS, v[0])) return null;
   return [v[0], about(0, 1)(v[1]), about(100, 1e6)(v[2]), ...ACTS[v[0]].map((as, i) => as(v[i + 3]))];
