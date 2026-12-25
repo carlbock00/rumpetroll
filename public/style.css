@@ -808,6 +808,7 @@ body {
 .tip.outside[data-tip="danger"]::before { background: radial-gradient(circle, rgba(255, 90, 70, 0.4), transparent 70%); }
 .tip[data-tip="danger"] > div { transform: translate(-50%, calc(var(--ring, 90px) / 2 + 8px)); }
 .tip.outside[data-tip="danger"] > div { transform: translate(-50%, 24px); }
+.tip.afloat.low > div { transform: translate(-50%, calc(-100% - 22px)); }
 .tip.afloat.low[data-tip="danger"] > div { transform: translate(-50%, calc(-100% - var(--ring, 90px) / 2 - 8px)); }
 .tip-picture { display: none; width: 80px; height: 80px; margin: 0 auto -4px; }
 .tip[data-tip="flee"] .tip-picture { display: block; }

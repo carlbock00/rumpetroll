@@ -97,10 +97,11 @@ const Tips = (() => {
     snack = snack && food[snack.id];
     if (snack && isInView(snack)) return snack;
     const me = myTadpoles[0], away = (f, from = me) => hypot(f.x - from.x, f.y - from.y);
+    const coversUs = (f) => (f.y < me.y && f.y > me.y - 110 && Math.abs(f.x - me.x) < 90 ? 300 : 0); // The words stand below it
     const hunters = Object.values(npcs).filter(npc => npc.type === 'cell' && !npc.calm);
     return snack = Object.values(food)
       .filter(f => isInView(f) && away(f) > 45 && !hunters.some(h => away(f, h) < 300) && isUncovered(onScreen(f)))
-      .sort((a, b) => away(a) - away(b))[0] || null;
+      .sort((a, b) => away(a) + coversUs(a) - away(b) - coversUs(b))[0] || null;
   }
 
   function show(tip) {
@@ -137,7 +138,8 @@ const Tips = (() => {
     // It comes from outside the picture: the words are beside ours then, and the ring peeks in where it is
     const isOutside = away && !(x > 30 && x < view.width - 30 && y > 60 && y < view.height - 30), [ax, ay] = isOutside ? [mx, my] : [x, y];
     box.style.transform = `translate(${ax}px, ${ay}px)`;
-    box.classList.toggle('low', !isOutside && y > view.height - 150); // No room for words below it
+    const isOverUs = !away && at !== myTadpoles[0] && Math.abs(mx - x) < 100 && my > y + 10 && my < y + 110;
+    box.classList.toggle('low', isOverUs || (!isOutside && y > view.height - 150)); // No room for words below it
     box.classList.toggle('outside', isOutside);
     if (away) for (const [name, value] of [['--ring', menace.radius * 2 + 26], ['--x', Math.max(0, Math.min(view.width, x)) - ax], ['--y', Math.max(0, Math.min(view.height, y)) - ay]]) box.style.setProperty(name, `${isOutside || name === '--ring' ? value : 0}px`);
     const a = away ? atan2(my - y, mx - x) : atan2(y - my, x - mx), long = away ? 95 : hypot(x - mx, y - my) - 42;
