@@ -1054,16 +1054,18 @@ function initExpansion() {
 
   socket.on('leaderboard', (board) => {
     document.getElementById('leaderboard').classList.remove('hidden');
-    document.getElementById('leaderboardList').replaceChildren(...board.map(entry => {
-      const row = document.createElement('li');
-      if (entry.id === myId) row.className = 'me';
-      const name = document.createElement('span');
-      name.textContent = entry.name;
-      const level = document.createElement('span');
-      level.textContent = entry.level;
-      row.append(name, level);
+    const rowOf = ({ name, level, isAsleep }) => {
+      const make = (tag, textContent) => Object.assign(document.createElement(tag), { textContent }), row = make('li', '');
+      row.classList.toggle('me', name === me.name);
+      row.append(make('span', name), ...(isAsleep ? [Object.assign(make('i', ''), { title: 'Asleep: its player is away' })] : []), make('span', level));
       return row;
-    }));
+    };
+    const rows = board.map(rowOf);
+    if (!isDead && !board.some(entry => entry.name === me.name)) { // Further down, but one always finds oneself
+      rows.push(rowOf({ name: me.name, level: colony.level }));
+      rows.at(-1).classList.add('below');
+    }
+    document.getElementById('leaderboardList').replaceChildren(...rows);
   });
 
   renderColonyHud();

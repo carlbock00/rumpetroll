@@ -56,6 +56,19 @@ test('a colony shows what it looks like, not where it is or what it carries', as
   await window.close();
 });
 
+test('the list at the edge counts colonies whose players are away, too', async () => {
+  const window = await server.browser().play(), guest = window.me.you.name;
+  const board = await window.next('leaderboard', (b) => b.some(e => e.name === guest));
+  assert.deepEqual(board.slice(0, 2), [{ name: 'First', level: 9, isAsleep: true }, { name: 'Second', level: 4, isAsleep: true }]);
+  assert.equal(board.find(e => e.name === 'Third').isAsleep, true);
+  assert.equal(board.find(e => e.name === guest).isAsleep, false);
+  assert.ok(board.length <= 5);
+  const second = await browsers.Second.play();
+  await window.next('leaderboard', (b) => b.some(e => e.name === 'Second' && !e.isAsleep));
+  await second.close();
+  await window.close();
+});
+
 test('strange questions do no harm', async () => {
   const window = await server.browser().play();
   for (const what of [null, {}, [], 7, '__proto__', 'constructor', 'x'.repeat(9999)]) {

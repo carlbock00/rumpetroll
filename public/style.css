@@ -1523,6 +1523,9 @@ body:not(.may-cheat) .only-cheats { display: none; }
 .leaderboard li.me {
   color: #ffd54a;
 }
+.leaderboard li.below { margin-top: 4px; padding-top: 5px; border-top: 1px dotted rgba(150, 215, 240, 0.35); }
+/* A small moon: asleep in the sea while its player is away */
+.leaderboard li i { flex: none; align-self: center; width: 9px; height: 9px; margin-right: auto; border-radius: 50%; box-shadow: inset 3px -1px 0 0 #b9ccf2; }
 
 
 .chat-message.news.discovery { color: #9fe0ff; }

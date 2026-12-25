@@ -162,6 +162,20 @@ test('logging out also stops the other windows of this browser, but not those el
   await away.close();
 });
 
+test('who logs out leaves the colony asleep in the sea, where it can be seen as a guest', async () => {
+  const here = await member('Sleeper'), window = await here.play();
+  window.put(100, 200, { food: 5 });
+  await sleep(150);
+  await here.post('logout');
+  await until(() => !window.isOpen, 'the window to close');
+  const later = await here.play(); // The same browser, now nobody in particular
+  assert.equal(later.me.you.isGuest, true);
+  later.put(180, 200);
+  await until(() => later.sees(c => c.isIdlePlayer && c.ownerName === 'Sleeper'), 'the colony');
+  assert.ok((await later.next('leaderboard')).some(e => e.name === 'Sleeper' && e.isAsleep));
+  await later.close();
+});
+
 test('the highest level stays in the numbers of an account whose colony died', async () => {
   await server.stop();
   server = await startServer({ env: { CHEATS: 'on' } });

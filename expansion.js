@@ -3,7 +3,7 @@
 // through ctx getters, because it reassigns `players`, `npcs` and `food`.
 const Biomes = require('./public/biomes');
 const Terrain = require('./public/terrain');
-const { saves } = require('./db');
+const { accounts, saves } = require('./db');
 const { bucket } = require('./gate');
 
 const VARIANTS = {
@@ -486,12 +486,26 @@ module.exports = function createExpansion(ctx) {
   const speedOf = (npc) => VARIANTS[npc.variant]?.speed || 1;
   const npcDamage = (npc, fallback) => (VARIANTS[npc.variant] ? VARIANTS[npc.variant].damage : npc.isIdlePlayer ? fallback : fallback * Biomes.valueAt('danger', npc.x, npc.y));
 
-  // ---------- Leaderboard ----------
+  // ---------- Top colonies ----------
+  // Every colony that lives has a place: those that are played, those that lie asleep in the sea, and
+  // those of accounts whose owner has been away so long that the creatures have left it (people.js)
+  const ON_BOARD = 5;
+  function topColonies() {
+    const played = new Set(Object.values(ctx.players()).filter(p => !p.isDead).map(p => p.name)), names = new Set(played);
+    for (const n of Object.values(ctx.npcs())) if (n.isIdlePlayer) names.add(n.ownerName);
+    for (const name in colonies) if (!name.startsWith('Guest ')) names.add(name);
+    const all = [...names].map(name => ({ name, level: levelOf(name), xp: colonyOf(name)?.xp || 0, isAsleep: !played.has(name) }));
+    all.sort((a, b) => b.level - a.level || b.xp - a.xp || a.isAsleep - b.isAsleep);
+    const board = [];
+    for (const { name, level, isAsleep } of all) {
+      if (board.length === ON_BOARD) break;
+      const owner = isAsleep && accounts.byName(name);
+      if (!owner || !accounts.isBanned(owner)) board.push({ name, level, isAsleep });
+    }
+    return board;
+  }
   setInterval(() => {
-    const board = activePlayers()
-      .map(p => ({ id: p.id, name: p.name, level: playerLevel(p) }))
-      .sort((a, b) => b.level - a.level)
-      .slice(0, 5);
+    const board = topColonies();
     if (board.length) io.emit('leaderboard', board);
   }, 3000);
 
