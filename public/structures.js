@@ -10,7 +10,7 @@
   // any of them, after the first, and so on. steps: what each costs. better: in a word
   const JOBS = {
     storage: {
-      name: 'Vacuole', icon: '🫙', effect: 'Stores 150 plankton and items, and 60 ATP, for its body', tech: 'turgor', cost: { plankton: 10, lipid: 1 }, speed: 0.35, health: 2,
+      name: 'Vacuole', icon: '🫙', effect: 'Stores 150 plankton and items, and 60 ATP, for its body', tech: 'turgor', cost: { plankton: 10, lipid: 1 }, speed: 0.35, towed: 0.6, health: 2,
       better: 'Roomier', grows: { room: [150, 200, 260, 330], atp: [60, 80, 100, 130] }, steps: [{ plankton: 25, lipid: 1 }, { plankton: 50, lipid: 2 }, { plankton: 90, lipid: 3 }]
     },
     wall: {
@@ -22,15 +22,15 @@
       better: 'Sharper', grows: { spikes: [8, 12, 17, 24] }, steps: [{ plankton: 10 }, { plankton: 16, silica: 1 }, { plankton: 22, silica: 2 }]
     },
     power: {
-      name: 'Powerhouse', icon: '⚡', effect: 'Burns 2 plankton into 1 ATP every 30 s', tech: 'powerhouse', cost: { plankton: 12, pyrite: 1 }, speed: 0.3, health: 1.2, takes: { plankton: 2 }, makes: { atp: 1 }, time: 30000,
+      name: 'Powerhouse', icon: '⚡', effect: 'Burns 2 plankton into 1 ATP every 30 s', tech: 'powerhouse', cost: { plankton: 12, pyrite: 1 }, speed: 0.3, towed: 0.6, health: 1.2, takes: { plankton: 2 }, makes: { atp: 1 }, time: 30000,
       better: 'Hotter', grows: { time: [30000, 24000, 19000, 15000] }, steps: [{ plankton: 10 }, { plankton: 16, pyrite: 1 }, { plankton: 22, pyrite: 2 }]
     },
     ribo: {
-      name: 'Ribosome', icon: '🧶', effect: 'Makes 2 enzymes from 3 ATP and a nucleotide', tech: 'ribosome', cost: { plankton: 15, pyrite: 1, lipid: 1 }, speed: 0.3, health: 1.2, takes: { atp: 3, nucleotide: 1 }, makes: { enzyme: 2 }, time: 20000,
+      name: 'Ribosome', icon: '🧶', effect: 'Makes 2 enzymes from 3 ATP and a nucleotide', tech: 'ribosome', cost: { plankton: 15, pyrite: 1, lipid: 1 }, speed: 0.3, towed: 0.6, health: 1.2, takes: { atp: 3, nucleotide: 1 }, makes: { enzyme: 2 }, time: 20000,
       better: 'Quicker', grows: { time: [20000, 16000, 12500, 10000] }, steps: [{ plankton: 12 }, { plankton: 18, lipid: 1 }, { plankton: 22, lipid: 2 }]
     },
     gland: {
-      name: 'Toxin gland', icon: '🧪', effect: 'Shoots enemies nearby, 1 ATP a shot', tech: 'toxinGland', cost: { plankton: 15, sulfur: 1 }, speed: 0.3, health: 1.4,
+      name: 'Toxin gland', icon: '🧪', effect: 'Shoots enemies nearby, 1 ATP a shot', tech: 'toxinGland', cost: { plankton: 15, sulfur: 1 }, speed: 0.3, towed: 0.6, health: 1.4,
       better: 'Further', grows: { range: [330, 370, 410, 460], poison: [15, 19, 24, 30] }, steps: [{ plankton: 12, sulfur: 1 }, { plankton: 18, sulfur: 1 }, { plankton: 22, sulfur: 2 }]
     }
   };
@@ -44,6 +44,8 @@
 
   const jobOf = (c) => (c && c.job && Object.prototype.hasOwnProperty.call(JOBS, c.job) ? JOBS[c.job] : null);
   const speedOf = (c) => jobOf(c)?.speed ?? 1;
+  // The same where others pull it along. Only walls are as heavy as ever
+  const towedSpeedOf = (c) => jobOf(c)?.towed ?? speedOf(c);
   // What it is worth at its job, as far as it has come there. what: a name in `grows`
   function grown(c, what) {
     const steps = jobOf(c)?.grows?.[what];
@@ -250,7 +252,7 @@
 
   const api = {
     JOBS, JOB_ORDER, STORAGE, ATP_HELD, GLAND_COOLDOWN, TOUGHER,
-    jobOf, speedOf, healthTimes, grown, stepsOf, isSolid, kindOf, itemsIn, wants, shareStep, pushOut,
+    jobOf, speedOf, towedSpeedOf, healthTimes, grown, stepsOf, isSolid, kindOf, itemsIn, wants, shareStep, pushOut,
     SIDES, SLOT, stepsApart, keepsFree, wayOut, toSquares, ARMOUR, guardOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

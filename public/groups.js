@@ -205,6 +205,17 @@ function arrange(units, spot) {
   }));
 }
 
+// Cells with a slow job would hold up everybody. On the way with their group they are taken in tow by the
+// fastest: that costs it speed, but nobody has to crawl. Walls are too heavy for that
+const TOW = 0.6;
+function takeInTow(units) {
+  for (const t of units) t.inTow = 0;
+  const lead = units.length > 1 && headOf(units[0]), going = units.filter(t => isOnTheWay(t) || (lead && isOnTheWay(lead) && !hasOrders(t)));
+  const fastest = Math.max(0, ...going.map(paceOf)) * TOW;
+  const isHeavy = (t) => matesOf(t).every(c => Structures.speedOf(c) < 1 && Structures.towedSpeedOf(c) > Structures.speedOf(c));
+  for (const t of going) if (paceOf(t) < fastest && isHeavy(t)) t.inTow = fastest;
+}
+
 // Those of a group who are sent somewhere travel at the pace of the slowest, as a share of
 // one's own speed. Walls barely move, so nobody waits for those
 const MARCHES = 0.1; // Slower than this, as a share of a tadpole's speed, doesn't count
@@ -290,6 +301,7 @@ function planGroups() {
   }
   for (const head of camps.keys()) if (!groups.has(head)) camps.delete(head);
   for (const [head, members] of groups) moveCamp(head, members);
+  for (const members of groups.values()) takeInTow(members);
 
   const orders = units.map(t => `${t.id}${t.group}${t.attackTarget?.id}${isOnTheWay(t)}`).join() + attackTarget?.id;
   const isStale = now - planned.at > PLAN_EVERY || orders !== planned.orders || [...tasks.values()].some(task => task.foe && !isAlive(task.foe));

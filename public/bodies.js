@@ -90,12 +90,12 @@ const DOCK_PATIENCE = 1200;   // It gives up after so many steps without getting
 
 // How fast a creature swims, as a share of a tadpole's speed
 function paceOf(tad) {
-  if (bodyOf(tad)) return bodyOf(tad).thrust;
+  if (bodyOf(tad)) return Math.max(bodyOf(tad).thrust, tad.inTow || 0); // inTow: see takeInTow
   if (tad.type === 'tadpole') return 1;
   if (tad.type === 'bacteria') return 0.18; // Always the same, see update()
   const bonus = tad.cellSpeedBonus || 0;
   const swim = tad.hasCellTail ? 1.3 * (1 + bonus) * (hasPerk(tad, 'twin') ? 1.15 : 1) : 0.4 * (1 + bonus);
-  return swim * Structures.speedOf(tad); // A wall barely moves
+  return Math.max(swim * Structures.speedOf(tad), tad.inTow || 0); // A wall barely moves
 }
 const nimbleness = (tad) => paceOf(tad) / matesOf(tad).length;
 // What a creature is busy with: going to someone comes before waiting for someone
@@ -353,8 +353,8 @@ function refreshBodies() {
       return { x: v.x + Math.cos(dir) * w, y: v.y + Math.sin(dir) * w };
     }, { x: 0, y: 0 });
     const push = sum(t => (t.hasCellTail ? 1 + (hasPerk(t, 'twin') ? 0.5 : 0) + (t.cellSpeedBonus || 0) * 0.5 : t.type === 'tadpole' ? 0.5 : 0));
-    // Slow jobs weigh a body down: ten walls and two tails crawl
-    const weight = best.length / best.reduce((n, t) => n + 1 / Structures.speedOf(t), 0);
+    // Slow jobs weigh a body down, though tails make up for most of that. Only ten walls and two tails crawl
+    const weight = best.length / best.reduce((n, t) => n + 1 / Structures.towedSpeedOf(t), 0);
     const sting = sum(t => (t.hasSword ? 1 : 0));
     const drive = Math.hypot(push.x, push.y), bite = Math.hypot(sting.x, sting.y);
     const forward = drive > 0.1 ? Math.atan2(push.y, push.x) : bite > 0.1 ? Math.atan2(sting.y, sting.x) : 0;
