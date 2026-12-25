@@ -89,6 +89,22 @@
   </div>
   </div>
 
+  <!-- The small map is painted on the sea. This lies over it, to push it about, point at things and open the large one (map.js) -->
+  <div id="mapPad" class="map-pad hidden" role="button" aria-label="Open the map"></div>
+  <div id="seaMap" class="sea-map hidden">
+    <section class="map-window" role="dialog" aria-label="Map">
+      <canvas id="seaMapCanvas"></canvas>
+      <button id="mapClose" class="round-btn" aria-label="Close">×</button>
+      <div class="map-tools">
+        <button id="mapIn" class="round-btn" aria-label="Closer">+</button>
+        <button id="mapOut" class="round-btn" aria-label="Further away">−</button>
+        <button id="mapHome" class="round-btn" aria-label="Back to your creatures" title="Back to your creatures"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.5"/><path d="M12 2v4.5M12 17.5V22M2 12h4.5M17.5 12H22"/></svg></button>
+      </div>
+      <p id="mapNote" class="map-note">Drag or scroll to move around. Point at anything to see what it is.</p>
+    </section>
+  </div>
+  <div id="mapTip" class="item-tip map-tip hidden" role="status"></div>
+
   <!-- The biome you are in and what it changes, beside the minimap (biomeview.js) -->
   <div id="biomeMark" class="biome-mark"><strong id="biomeName"></strong><span id="coordinates" title="Where you are"></span><div id="biomeSigns" class="signs"></div></div>
 
@@ -373,6 +389,7 @@
   <script src="tadpoles.js"></script>
   <script src="dust.js"></script>
   <script src="phone.js"></script>
+  <script src="map.js"></script>
   <script src="lasso.js"></script>
   <script src="away.js"></script>
   <script src="portraits.js"></script>

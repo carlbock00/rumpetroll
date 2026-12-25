@@ -1,5 +1,5 @@
-// Landmarks in the browser: drawing, their effects on your creatures, the
-// minimap and discovery messages. Where they are comes from landmarks.js.
+// Landmarks in the browser: drawing, their effects on your creatures, and
+// discovery messages. Where they are comes from landmarks.js.
 // Loaded after landmarks.js and before game.js, sharing its global scope.
 const VENT_DAMAGE = 0.03;      // Share of max health lost per quarter second in a plume
 
@@ -475,35 +475,6 @@ function drawCurrent(l, t) {
     ctx.stroke();
   }
   ctx.lineCap = 'butt';
-}
-
-// ---------- Minimap: landmarks you've explored ----------
-function drawLandmarksOnMinimap(mapX, mapY, size, scale, centerX, centerY) {
-  const range = Math.min(size / scale / 2, 12000);
-  for (const l of Landmarks.landmarksNear(centerX, centerY, range)) {
-    if (!hasTech('chemotaxis') && !isExplored(l.x, l.y)) continue;
-    const x = mapX + size / 2 + (l.x - centerX) * scale;
-    const y = mapY + size / 2 + (l.y - centerY) * scale;
-    if (x < mapX || x > mapX + size || y < mapY || y > mapY + size) continue;
-    const color = Landmarks.KINDS[l.kind].color;
-    if (l.kind === 'current') {
-      ctx.strokeStyle = `rgba(${color}, 0.7)`;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      for (let i = -6; i <= 6; i++) {
-        const p = Landmarks.currentPoint(l, i / 12 * l.length);
-        const px = x + (p.x - l.x) * scale, py = y + (p.y - l.y) * scale;
-        if (i === -6) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-      }
-      ctx.stroke();
-    } else {
-      const r = l.kind === 'reef' ? Math.max(3, l.radius * scale) : 2.5;
-      ctx.fillStyle = `rgba(${color}, ${l.kind === 'reef' ? 0.45 : 0.9})`;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
 }
 
 // ---------- Ambience: sunlight, drifting microfossils, glowing plankton ----------

@@ -1415,6 +1415,24 @@ body:not(.may-cheat) .only-cheats { display: none; }
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
 }
 
+/* The maps, see map.js */
+.map-pad { position: fixed; z-index: 998; border-radius: 16px; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.map-pad.hidden, .sea-map.hidden { display: none; }
+.map-pad.dragged, .sea-map canvas.dragged { cursor: grabbing; }
+.sea-map { position: fixed; inset: 0; z-index: 2500; background: rgba(3, 9, 18, 0.66); }
+.map-window { position: absolute; inset: clamp(8px, 6vh, 60px) clamp(8px, 7vw, 110px); overflow: hidden; border: 1px solid var(--edge); border-radius: 24px; background: rgb(5, 12, 22); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5); }
+.sea-map canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.sea-map .round-btn { color: #fff; background: var(--panel-solid); cursor: pointer; }
+.sea-map .round-btn:hover { background: #17364a; }
+#mapClose { position: absolute; top: 14px; right: 14px; }
+.map-tools { position: absolute; right: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 8px; }
+.map-tools svg { display: block; width: 20px; height: 20px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.map-note { position: absolute; left: 50%; bottom: 18px; max-width: calc(100% - 140px); padding: 6px 15px; transform: translateX(-50%); font-size: 13px; line-height: 18px; text-align: center; color: var(--text); background: var(--panel-solid); border-radius: 17px; pointer-events: none; transition: opacity 0.5s; }
+.map-note.read { opacity: 0; }
+.item-tip.map-tip { width: max-content; max-width: 220px; }
+.map-tip .where { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px), (max-height: 500px) { .map-window { inset: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); } }
+
 /* The biome you are in and what it changes, beside the minimap */
 .biome-mark {
   position: fixed;
@@ -1899,8 +1917,8 @@ body:has(.ranks:not(.hidden)) :is(.colony-hud, .biome-mark) { visibility: hidden
 .ranks button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
 .ranks > header { display: flex; align-items: center; gap: 12px; padding: 0 18px 14px 22px; }
 .ranks h2 { flex: 1; min-width: 0; font-size: 21px; font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; }
-.ranks .round-btn { width: 36px; height: 36px; flex: none; font-size: 22px; line-height: 1; background: var(--tile); border: 1px solid var(--edge); border-radius: 50%; }
-.ranks .round-btn:hover { background: var(--tile-hover); border-color: var(--edge-strong); }
+:is(.ranks, .sea-map) .round-btn { width: 36px; height: 36px; flex: none; font-size: 22px; line-height: 1; background: var(--tile); border: 1px solid var(--edge); border-radius: 50%; }
+:is(.ranks, .sea-map) .round-btn:hover { background: var(--tile-hover); border-color: var(--edge-strong); }
 .ranks .round-btn.hidden, .ranks .login-tabs.hidden { display: none; }
 #ranksBack { margin-left: -6px; padding-bottom: 3px; }
 .ranks .login-tabs { margin: 0 18px 6px; }

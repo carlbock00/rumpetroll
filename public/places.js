@@ -1,7 +1,7 @@
 // Great and small structures of rock in the browser: the strands of ancient genes
-// at their hearts, rewards for finding things, what grows on the walls, geodes,
-// and rock on the maps. Their shape comes from terrain.js, the rock itself is
-// drawn by sea.js. Loaded before game.js, sharing its scope.
+// at their hearts, rewards for finding things, what grows on the walls, and geodes.
+// Their shape comes from terrain.js, the rock itself is drawn by sea.js. Loaded
+// before game.js, sharing its scope.
 
 // ---------- Finding things ----------
 // A colony remembers what it has found; the first time earns XP
@@ -214,103 +214,6 @@ function drawGeode(o, x, y, t) {
   }
   const glint = Math.max(0, Math.sin(t * 1.2 + o.seed)) ** 14;
   if (glint > 0.05) drawGlow(x + R * 0.2, y - R * 0.3, 16, '255, 255, 255', glint);
-}
-
-// ---------- Maps ----------
-// What is explored is painted once, on blocks of canvas that both maps are put together from
-const MAP_BLOCK = 32;        // Explored squares per block, each way
-const MAP_DOT = 8;           // Pixels per explored square
-const mapBlocks = new Map(); // "bx,by" → canvas
-const mapPainted = new Set();
-let mapQueue = [];
-
-function paintMap() {
-  if (exploredRegions.size < mapPainted.size) { // Another colony's map
-    mapPainted.clear();
-    mapBlocks.clear();
-    mapQueue = [];
-  }
-  if (exploredRegions.size > mapPainted.size && !mapQueue.length) mapQueue = [...exploredRegions].filter(key => !mapPainted.has(key));
-  for (const key of mapQueue.splice(0, 40)) {
-    mapPainted.add(key);
-    const [rx, ry] = key.split(',').map(Number);
-    const bx = Math.floor(rx / MAP_BLOCK), by = Math.floor(ry / MAP_BLOCK), at = bx + ',' + by;
-    let block = mapBlocks.get(at);
-    if (!block) {
-      block = document.createElement('canvas');
-      block.width = block.height = MAP_BLOCK * MAP_DOT;
-      mapBlocks.set(at, block);
-    }
-    const g = block.getContext('2d'), px = (rx - bx * MAP_BLOCK) * MAP_DOT, py = (ry - by * MAP_BLOCK) * MAP_DOT;
-    const [r, gr, b] = mapRgb(rx, ry), image = g.createImageData(MAP_DOT, MAP_DOT), dot = FOG_REGION_SIZE / MAP_DOT;
-    for (let j = 0; j < MAP_DOT; j++) for (let i = 0; i < MAP_DOT; i++) {
-      const x = rx * FOG_REGION_SIZE + (i + 0.5) * dot, y = ry * FOG_REGION_SIZE + (j + 0.5) * dot, d = Terrain.distanceAt(x, y), o = (j * MAP_DOT + i) * 4;
-      const wall = Math.min(1, Math.max(0, 0.5 - d / dot)), hot = Terrain.heatAt(x, y) > 0.62;
-      image.data[o] = hot ? 255 : r + (225 - r) * 0.62 * wall;
-      image.data[o + 1] = hot ? 120 : gr + (232 - gr) * 0.62 * wall;
-      image.data[o + 2] = hot ? 40 : b + (228 - b) * 0.62 * wall;
-      image.data[o + 3] = 105 + 130 * Math.max(wall, hot ? 0.8 : 0);
-    }
-    g.putImageData(image, px, py);
-  }
-}
-
-// left, top, size: the frame on screen. scale: screen pixels per world pixel around (cx, cy)
-function drawExplored(left, top, size, scale, cx, cy) {
-  paintMap();
-  const wide = MAP_BLOCK * FOG_REGION_SIZE;
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  for (const [key, block] of mapBlocks) {
-    const [bx, by] = key.split(',').map(Number);
-    const x = left + size / 2 + (bx * wide - cx) * scale, y = top + size / 2 + (by * wide - cy) * scale, w = wide * scale;
-    if (x > left + size || y > top + size || x + w < left || y + w < top) continue;
-    ctx.drawImage(block, x, y, w, w);
-  }
-}
-
-// Strands not taken yet shimmer on the maps: where you have been, and faintly within a few minutes' swim
-const STRAND_SCENT = 3200;
-const STRAND_FAR = 7000; // The next one shows as a shimmer at the edge of the small map from here
-const strandAhead = { at: -1e9, heart: null };
-function drawStrandsOnMap(left, top, size, scale, cx, cy, names = false) {
-  const t = performance.now() / 1000, range = Math.min(size / scale / 2 * 1.42, 14000);
-  const me = myTadpoles[0];
-  // The nearest strand still to be found shimmers at the edge of the small map
-  if (!names) {
-    const now = performance.now();
-    if (now - strandAhead.at > 700) {
-      const open = Terrain.heartsNear(cx, cy, STRAND_FAR).filter(h => !hasFound(`strand:${h.id}`));
-      strandAhead.heart = open.sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy))[0];
-      strandAhead.at = now;
-    }
-    const h = strandAhead.heart, half = size / 2 - 7;
-    if (h && Math.max(Math.abs(h.x - cx), Math.abs(h.y - cy)) * scale > size / 2) {
-      const dx = h.x - cx, dy = h.y - cy, k = half / Math.max(Math.abs(dx), Math.abs(dy));
-      const x = left + size / 2 + dx * k, y = top + size / 2 + dy * k, pulse = 0.6 + 0.4 * Math.sin(t * 2.4);
-      drawGlow(x, y, 11, '150, 255, 220', 0.75 * pulse);
-      drawGlow(x, y, 4, '235, 255, 245', 0.9 * pulse);
-    }
-  }
-  for (const heart of Terrain.heartsNear(cx, cy, range)) {
-    const known = isExplored(heart.x, heart.y), taken = hasFound(`strand:${heart.id}`);
-    if (!known && (taken || !me || Math.hypot(heart.x - me.x, heart.y - me.y) > STRAND_SCENT)) continue;
-    const x = left + size / 2 + (heart.x - cx) * scale, y = top + size / 2 + (heart.y - cy) * scale;
-    if (x < left || x > left + size || y < top || y > top + size) continue;
-    if (!taken) {
-      const pulse = 0.65 + 0.35 * Math.sin(t * 2.4);
-      drawGlow(x, y, names ? 16 : 9, '150, 255, 220', pulse);
-      ctx.fillStyle = `rgba(235, 255, 245, ${known ? 1 : 0.75})`;
-      ctx.beginPath();
-      ctx.arc(x, y, names ? 3.5 : 2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (!names || !known) continue;
-    ctx.font = `12px ${LOOK_FONT}`;
-    ctx.textAlign = 'center';
-    ctx.fillStyle = `rgba(230, 242, 251, ${taken ? 0.5 : 0.85})`;
-    ctx.fillText(Terrain.KINDS[heart.kind].name, x, y + 20);
-  }
 }
 
 // ---------- Dickinsonia ----------

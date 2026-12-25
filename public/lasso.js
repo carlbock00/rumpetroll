@@ -9,12 +9,10 @@ const Lasso = (() => {
   let wasUsed = false; // Then nobody has to be told about it any more
   let start = null, isOut = false, wasOut = false; // start: { x, y, pointer, was, before }: pressed there, with these selected, and these to be kept. Both { picked, all }: ids
 
-  const isAllowed = () => myTadpoles.length > 1 && !isDead && !isSecondaryWindow && !fullMapVisible && !waitingForSupportTarget && !joining && !lining && !draggedItem;
+  const isAllowed = () => myTadpoles.length > 1 && !isDead && !isSecondaryWindow && !waitingForSupportTarget && !joining && !lining && !draggedItem;
   function begin(e) {
     wasOut = false;
     if (e.button !== 0 || !e.isPrimary || !isAllowed()) return void (start = null);
-    const { map } = Phone;
-    if (e.clientX < map.x + map.side && e.clientY < map.y + map.side) return; // That is the small map
     const was = { picked: [...pickedIds], all: [...selectedTadpoles] };
     start = { x: e.clientX, y: e.clientY, pointer: e.pointerId, was, before: e.shiftKey ? was : { picked: [], all: [] } };
   }

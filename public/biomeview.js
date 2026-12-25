@@ -276,12 +276,14 @@ function markBiome(id) {
   const biome = Biomes.BIOMES[id];
   document.getElementById('biomeMark').className = `biome-mark biome-${id}`;
   document.getElementById('biomeName').textContent = biome.name;
-  document.getElementById('biomeSigns').innerHTML = (biome.marks || []).map(key => {
-    const [sign, more, less] = BIOME_SIGNS[key], percent = Math.round((biome[key] - 1) * 100);
-    const good = (percent > 0) !== BETTER_LOW.includes(key);
-    return `<span class="sign ${good ? 'good' : 'bad'}" data-tip="${percent > 0 ? more : less}"><i>${Landmarks.ITEMS[sign] ? `<img src="${itemIcon(sign)}" alt="">` : sign}</i>${percent > 0 ? '+' : '−'}${Math.abs(percent)}%</span>`;
-  }).join('');
+  document.getElementById('biomeSigns').innerHTML = biomeSigns(id).map(({ sign, percent, means, isGood }) => (
+    `<span class="sign ${isGood ? 'good' : 'bad'}" data-tip="${means}"><i>${Landmarks.ITEMS[sign] ? `<img src="${itemIcon(sign)}" alt="">` : sign}</i>${percent > 0 ? '+' : '−'}${Math.abs(percent)}%</span>`)).join('');
 }
+// What a biome changes: { sign, percent, means: in words, isGood }
+const biomeSigns = (id) => (Biomes.BIOMES[id].marks || []).map(key => {
+  const [sign, more, less] = BIOME_SIGNS[key], percent = Math.round((Biomes.BIOMES[id][key] - 1) * 100);
+  return { sign, percent, means: percent > 0 ? more : less, isGood: (percent > 0) !== BETTER_LOW.includes(key) };
+});
 
 // A finger can't point without touching: there the meaning shows for a moment
 document.getElementById('biomeSigns').addEventListener('click', (e) => {

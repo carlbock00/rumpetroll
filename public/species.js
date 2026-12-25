@@ -42,5 +42,5 @@ const Species = (() => {
     until = now + SHOWN_FOR;
     Sound.play('found');
   }
-  return { KINDS, update, nameOf };
+  return { KINDS, update, nameOf, kindOf };
 })();
