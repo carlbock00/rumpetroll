@@ -61,3 +61,27 @@ test('sleepers swim about when somebody is near, and lie where they were left af
     await server.stop();
   }
 });
+
+test('nobody shoves a sleeping wall about, however many crowd around it', async () => {
+  const server = await startServer({ env: { CHEATS: 'on' } });
+  try {
+    const browser = server.browser(), y = 70000;
+    await browser.ask('session');
+    const window = await browser.play(), name = window.me.you.name, first = window.me.creatures[0].id;
+    window.say('report', { ids: [first, 'wall'], c: [{ id: first, x: -400, y, food: 3 }, { id: 'wall', type: 'cell', job: 'wall', x: 300, y, food: 1 }] });
+    await sleep(100);
+    await window.close();
+    // Somebody swims round and round it, with swarms at their heels
+    const other = await server.browser().play(), wall = () => other.sees(c => c.ownerName === name && c.job === 'wall');
+    const swim = setInterval(() => { const a = Date.now() / 900; other.put(300 + 52 * Math.cos(a), y + 52 * Math.sin(a), { health: 60 }); }, 100);
+    await until(wall, 'the wall');
+    for (let i = 0; i < 3; i++) { other.say('spawnEvent', 'swarm'); await sleep(300); }
+    await until(() => [...other.inSight.values()].some(c => c.variant === 'swarm' && Math.hypot(c.x - 300, c.y - y) < 60), 'the first at the wall', 20000);
+    await sleep(3000);
+    clearInterval(swim);
+    assert.ok(Math.hypot(wall().x - 300, wall().y - y) < 1, `${wall().x - 300}, ${wall().y - y}`);
+    await other.close();
+  } finally {
+    await server.stop();
+  }
+});

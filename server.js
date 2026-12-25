@@ -362,6 +362,7 @@ function around(x, y, radius) {
 }
 const isTaken = (x, y, radius) => around(x, y, radius).some(n => Math.hypot(n.x - x, n.y - y) < n.radius + radius);
 function pushApart(npc) {
+  if (npc.home && !npc.home.room) return; // What stands still asleep, like a wall, isn't shoved about: the others give way
   for (const other of around(npc.x, npc.y, npc.radius)) {
     if (other === npc || (npc.body && npc.body.id === other.body?.id)) continue; // Joined cells sit closer than others can
     if (npc.shield && !other.isIdlePlayer) continue; // Nobody shoves those behind a shield
