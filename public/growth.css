@@ -28,9 +28,8 @@
 .limb-name small { display: block; color: var(--muted); font-size: 11px; font-weight: normal; }
 .twigs { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
 .twig { display: flex; align-items: center; gap: 19px; min-height: 44px; }
-.twig-name { flex: none; width: 92px; padding: 4px 0 4px 8px; color: #dfeaf4; font-size: 13px; font-weight: 700; border-radius: 12px; background: #12293a; }
-.twig-name span { display: inline-block; width: 22px; text-align: center; margin-right: 5px; }
-.twig-name em { margin-left: 3px; color: #ffd54a; font: 700 12px Georgia, 'Times New Roman', serif; }
+.twig-name { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-width: 98px; padding: 4px 11px; color: #dfeaf4; white-space: nowrap; font-size: 13px; font-weight: 700; border-radius: 12px; background: #12293a; }
+.twig-name em { margin-left: -1px; color: #ffd54a; font: 700 12px Georgia, 'Times New Roman', serif; }
 
 /* The steps */
 .bud { position: relative; flex: none; display: flex; align-items: center; gap: 8px; padding: 0; color: #fff; font: inherit; text-align: left; border: 1.5px solid; border-radius: 24px; cursor: default; }
@@ -76,9 +75,8 @@
   .limb-name { display: inline-block; margin-bottom: 9px; }
   .twigs { padding-left: 27px; gap: 10px; }
   .twig { gap: 10px; min-height: 40px; }
-  .twig-name { width: auto; min-width: 80px; padding: 5px 8px 5px 4px; font-size: 12px; white-space: nowrap; }
+  .twig-name { min-width: 80px; padding: 5px 9px; gap: 5px; font-size: 12px; }
   .twig-name.grown { background: #2d2714; }
-  .twig-name span { width: 20px; margin-right: 2px; }
   .bud.next { flex: 0 1 auto; min-width: 0; max-width: 214px; padding-right: 11px; }
   .bud-icon { width: 30px; height: 30px; }
   .bud:not(.next) > .bud-card { top: calc(100% + 7px); transform: translateY(-5px); }
