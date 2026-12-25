@@ -367,7 +367,7 @@ function pushApart(npc) {
   if (npc.home && !npc.home.room) return; // What stands still asleep, like a wall, isn't shoved about: the others give way
   for (const other of around(npc.x, npc.y, npc.radius)) {
     if (other === npc || (npc.body && npc.body.id === other.body?.id)) continue; // Joined cells sit closer than others can
-    if ((npc.isCovered || npc.circle) && !other.isIdlePlayer) continue; // Nobody shoves those in a Protector's circle
+    if ((npc.isCovered || npc.circle) && (!other.isIdlePlayer || (Base.isOnGuard(other) && !Base.isOnGuard(npc)))) continue; // Nobody shoves those in a Protector's circle, their own guards neither
     const dx = npc.x - other.x, dy = npc.y - other.y;
     const distance = Math.sqrt(dx * dx + dy * dy), overlap = npc.radius + other.radius - distance;
     if (overlap <= 0 || distance === 0) continue;

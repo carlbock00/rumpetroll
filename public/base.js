@@ -5,7 +5,7 @@
 (function (root) {
   const isServer = typeof module !== 'undefined' && module.exports;
   const Structures = isServer ? require('./structures') : root.Structures;
-  const { hypot, max, min, round, cos, sin, PI } = Math;
+  const { hypot, max, min, round, abs, cos, sin, PI } = Math;
   const HOUR = 3600;             // Seconds
   const FADES_IN = HOUR / 2;     // Without ATP the circle shrinks: gone after this long
   const GROWS_IN = 5;            // And whole again, once there is some
@@ -108,19 +108,90 @@
   }
 
   // ---------- Guards ----------
-  // They swim round it, evenly spread. i: which of the n. Where that is in a rock, further in
-  function patrolAt(p, i, n, now, isFree = () => true) {
-    const far = max(90, (p.circle || 0) * 0.72), a = 2 * PI * i / n + now / 1000 * 26 / far;
-    for (const k of [1, 0.75, 0.5]) {
-      const at = { x: p.x + cos(a) * far * k, y: p.y + sin(a) * far * k };
-      if (k === 0.5 || isFree(at)) return at;
+  // All guards of a base look after it together. They keep just inside of its wall, where a blow does little, and
+  // are spread along all of its edge, but closer together on the side that danger comes from. So they swim round
+  // and round, and linger where they may be needed
+  const EDGE = 26;               // So far inside of the wall, in pixels
+  const WATCHED = 480;           // Danger further away than this from the wall doesn't trouble them
+  const ROUND = 30;              // Pixels a second, on average
+  const isThreat = (foe) => (foe.variant === 'boss' ? 4 : foe.variant === 'raider' || foe.variant === 'hunter' || !foe.type ? 2.4 : foe.type === 'cell' ? 1.8 : 1);
+  const gapTo = (homes, foe) => min(...homes.map(p => hypot(foe.x - p.x, foe.y - p.y) - max(p.circle || 0, 90)));
+  const isTooClose = (homes, foe, more = 0) => gapTo(homes, foe) < GUARD_RANGE + more;
+  // Points all along the wall of a base, in order: { x, y, nx, ny: outwards, long }
+  function edgeOf(homes) {
+    const points = [];
+    for (const p of homes) for (let i = 0; i < 40; i++) {
+      const a = i / 20 * PI, r = max(p.circle || 0, 90), nx = cos(a), ny = sin(a), x = p.x + nx * r, y = p.y + ny * r;
+      if (!homes.some(q => q !== p && hypot(x - q.x, y - q.y) < max(q.circle || 0, 90) - 1)) points.push({ x, y, nx, ny, long: r * PI / 20 });
     }
+    const cx = sum(points, p => p.x) / points.length, cy = sum(points, p => p.y) / points.length;
+    return points.sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
   }
-  const isTooClose = (p, foe) => hypot(foe.x - p.x, foe.y - p.y) < (p.circle || 0) + GUARD_RANGE;
+  // What each of them does now: guard → { foe } or { to }. foes: whoever is dangerous, near or far. others: ours that rest there.
+  // isFree: no rock at this place. isFit: well enough to fight. onto: guard → whom it is after already
+  function planGuards(homes, guards, foes, now, { others = [], isFree = () => true, isFit = () => true, onto = () => null } = {}) {
+    const plan = new Map(), hasAtp = homes.some(p => p.atp > 0), close = foes.map(c => ({ c, gap: gapTo(homes, c), danger: isThreat(c) })).filter(f => f.gap < WATCHED);
+    // Whoever is badly hurt keeps to the middle until it has recovered
+    const ready = guards.filter(c => {
+      if (isFit(c)) return true;
+      const a = guards.indexOf(c) * 2.4, heart = homes.reduce((p, q) => (hypot(c.x - q.x, c.y - q.y) < hypot(c.x - p.x, c.y - p.y) ? q : p));
+      plan.set(c, { to: { x: heart.x + cos(a) * 58, y: heart.y + sin(a) * 58 } });
+      return false;
+    });
+    // The worst first. Two go for a strong one, but one always stays back if there are enough of them. Without ATP they only look after themselves
+    const free = new Set(ready), spare = ready.length > 2 ? 1 : 0;
+    if (hasAtp) for (const { c: foe } of close.filter(f => f.gap < GUARD_RANGE + (ready.some(g => onto(g) === f.c) ? 60 : 0)).sort((a, b) => b.danger - a.danger || a.gap - b.gap)) {
+      const cost = (g) => hypot(g.x - foe.x, g.y - foe.y) - (onto(g) === foe ? 120 : 0);
+      for (let left = foe.variant === 'boss' ? 9 : foe.health > 90 ? 2 : 1; left > 0 && free.size > spare; left--) {
+        const g = [...free].reduce((a, b) => (cost(b) < cost(a) ? b : a));
+        free.delete(g);
+        plan.set(g, { foe });
+      }
+    }
+    if (!free.size) return plan;
+    // The others share the edge out among themselves
+    const edge = edgeOf(homes), weights = edge.map(p => p.long * (1 + sum(close, f => 7 * f.danger * Math.exp(-(((hypot(p.x - f.c.x, p.y - f.c.y) - max(0, f.gap)) / 130) ** 2)) * (1 - max(0, f.gap) / WATCHED))));
+    const all = weights.reduce((a, b) => a + b, 0), n = free.size, turn = now / 1000 * ROUND / sum(edge, p => p.long), spots = [];
+    let at = 0, k = 0;
+    for (const share of Array.from({ length: n }, (_, i) => ((i / n + turn) % 1) * all).sort((a, b) => a - b)) {
+      while (k < edge.length - 1 && at + weights[k] < share) at += weights[k++];
+      spots.push(placeBy(edge, k, others, isFree));
+    }
+    // Nobody crosses another one's way: they keep the order they have along the edge
+    const cx = sum(edge, p => p.x) / edge.length, cy = sum(edge, p => p.y) / edge.length, turned = [...free].sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+    let best = Infinity, shift = 0;
+    for (let s = 0; s < n; s++) { const way = turned.reduce((d, g, i) => d + hypot(g.x - spots[(i + s) % n].x, g.y - spots[(i + s) % n].y) ** 2, 0); if (way < best) { best = way; shift = s; } }
+    turned.forEach((g, i) => plan.set(g, { to: spots[(i + shift) % n] }));
+    return plan;
+  }
+  // The free place next to this point of the edge: where one of ours rests, or a rock is, it swims round outside
+  function placeBy(edge, k, others, isFree) {
+    for (const step of [0, 1, -1, 2, -2, 3, -3]) {
+      const p = edge[(k + step + edge.length) % edge.length];
+      for (const out of [-EDGE, 24, -EDGE * 2.4]) {
+        const at = { x: p.x + p.nx * out, y: p.y + p.ny * out };
+        if (isFree(at) && !others.some(o => hypot(o.x - at.x, o.y - at.y) < (o.radius || 30) + 20)) return at;
+      }
+    }
+    return { x: edge[k].x - edge[k].nx * EDGE, y: edge[k].y - edge[k].ny * EDGE };
+  }
+  // A point beside whoever of ours lies in the way from one place to another, or that other place itself
+  function pastOthers(from, to, others, room = 16) {
+    const dx = to.x - from.x, dy = to.y - from.y, long = hypot(dx, dy) || 1, ux = dx / long, uy = dy / long;
+    let best = null, first = min(long, 130);
+    for (const o of others) {
+      const ahead = (o.x - from.x) * ux + (o.y - from.y) * uy, aside = (o.y - from.y) * ux - (o.x - from.x) * uy, wide = (o.radius || 30) + room;
+      if (ahead < 0 || ahead - wide * 0.6 > first || abs(aside) >= wide) continue;
+      first = ahead;
+      const side = aside > 0 ? -1 : 1;
+      best = { x: o.x - uy * side * (wide + 5), y: o.y + ux * side * (wide + 5) };
+    }
+    return best || to;
+  }
 
   const api = {
     SOFTENS, OUTLAW, BY_HAND, HAND_RANGE, NIGHT, DEFENDERS, BEGINNER_HOURS, GUARDS, GUARD_BURNS, GUARD_RANGE,
-    idOf, canFight, reachOf, covers, coverOf, bubbleOf, softness, leftAlone, isOnGuard, guardsOf, burnsOf, live, isSettled, poolsOf, poolOf, isBase, hoursOf, homeOf, patrolAt, isTooClose
+    idOf, canFight, reachOf, covers, coverOf, bubbleOf, softness, leftAlone, isOnGuard, guardsOf, burnsOf, live, isSettled, poolsOf, poolOf, isBase, hoursOf, homeOf, planGuards, pastOthers, isTooClose
   };
   if (isServer) module.exports = api;
   else root.Base = api;

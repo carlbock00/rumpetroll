@@ -47,8 +47,8 @@ module.exports = function createNight(ctx) {
       const guards = Base.guardsOf(p, cells);
       isOver = Base.live(p, guards.length, seconds) || isOver;
       p.circle = Base.reachOf(p);
-      if (guards.length) watch(p, guards, now);
     }
+    if (Date.now() - now < 5000 && cells.some(Base.isOnGuard)) watch(cells, now); // Not while the past is caught up on
     for (const c of cells) {
       if (c.bare && now >= c.bareUntil) c.bare = false; // It had attacked somebody just before its owner left
       c.isCovered = !c.bare && !!Base.coverOf(c, protectors);
@@ -62,17 +62,26 @@ module.exports = function createNight(ctx) {
   // ---------- Guards ----------
   // What they go for: whatever is angry, and wild cells, which hunt tadpoles
   const isMenace = (n) => !n.isIdlePlayer && !n.calm && n.variant !== 'golden' && n.health > 0 && (n.provoked || !!n.variant || n.type === 'cell');
-  const posts = new WeakMap(); // guard → { p, i, n }: whose it is, and which one of how many
-  function watch(p, guards, now) {
-    guards.forEach((c, i) => posts.set(c, { p, i, n: guards.length }));
-    const idle = p.circle ? guards.filter(c => !roused.get(c)?.foe) : []; // Without ATP they only look after themselves
-    if (!idle.length) return;
-    const foes = Object.values(ctx.npcs()).filter(n => Math.abs(n.x - p.x) < 600 && Math.abs(n.y - p.y) < 600 && isMenace(n) && Base.isTooClose(p, n)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
-    idle.forEach((c, i) => { if (foes.length) rouse(c, foes[i % foes.length], now); });
+  const posts = new WeakMap(); // guard → { homes, to }: the Protectors of its base, and where it swims to
+  // All guards of a base share the work (planGuards() in base.js). Once a second
+  function watch(cells, now) {
+    const near = Object.values(ctx.npcs()).filter(n => isMenace(n) && cells.some(p => p.hasProtector && Math.abs(n.x - p.x) < 800 && Math.abs(n.y - p.y) < 800));
+    for (const pool of Base.poolsOf(cells)) {
+      const homes = pool.filter(c => c.hasProtector), guards = homes.flatMap(p => Base.guardsOf(p, cells));
+      if (!guards.length) continue;
+      const plan = Base.planGuards(homes, guards, near, now, {
+        others: cells.filter(c => !Base.isOnGuard(c)), isFree: ({ x, y }) => Terrain.distanceAt(x, y) > 14,
+        isFit: (c) => c.health > c.maxHealth * (posts.get(c)?.isHurt ? 0.7 : 0.3), onto: (c) => roused.get(c)?.foe
+      });
+      for (const [c, { foe, to }] of plan) {
+        const isHurt = c.health <= c.maxHealth * (posts.get(c)?.isHurt ? 0.7 : 0.3), others = cells.filter(o => o !== c && !Base.isOnGuard(o) && Math.hypot(o.x - c.x, o.y - c.y) < 260);
+        posts.set(c, { homes, to: to || posts.get(c)?.to || c.home, others, isHurt });
+        if (foe && roused.get(c)?.foe !== foe) rouse(c, foe, now);
+      }
+    }
   }
-  const isFreeFor = (c) => ({ x, y }) => Terrain.distanceAt(x, y) > c.radius + 4;
-  function patrol(c, { p, i, n }, now) {
-    const to = Base.patrolAt(p, i, n, now, isFreeFor(c)), way = Terrain.headFor(c, to, c.radius, 500, now);
+  function patrol(c, { to, others }, now) {
+    const past = Base.pastOthers(c, to, others), way = Terrain.headFor(c, past, c.radius, 500, now);
     Object.assign(c, Idling.drift(c, way, GUARD_SPEED));
   }
 
@@ -116,8 +125,8 @@ module.exports = function createNight(ctx) {
   // One step of a sleeper: if it was roused, after a wild foe, or back home. isSeen: somebody is
   // near. Then those left in peace swim about a little; nobody else would notice
   function stir(c, now, isSeen) {
-    const r = roused.get(c), post = posts.get(c), isOnPost = post?.p.circle > 0 && post.p.health > 0 && Base.isOnGuard(c);
-    if (isOnPost && r?.foe && !Base.isTooClose(post.p, r.foe)) r.foe = null; // It has got away: back on the round
+    const r = roused.get(c), post = posts.get(c), isOnPost = !!post?.homes.some(p => p.circle > 0 && p.health > 0) && Base.isOnGuard(c);
+    if (isOnPost && r?.foe && !Base.isTooClose(post.homes, r.foe, 60)) r.foe = null; // It has got away: back on the round
     if (isOnPost && !r?.foe && !c.provokedBy) { roused.delete(c); c.provoked = false; return isSeen && patrol(c, post, now); }
     if (!r) return isSeen && !c.provoked && idle(c, now);
     if (!c.provoked) {

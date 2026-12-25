@@ -410,7 +410,7 @@ function showVital(name, tad, value, rgb, share, before = share) {
   if (name === 'strength' && number > last.number) bar.animate([{ filter: 'brightness(1.9)' }, { filter: 'none' }], { duration: 900, easing: 'ease-out' });
 }
 
-const takesOrders = (tad) => !tad.isFarming && !Base.isOnGuard(tad); // The others stay where they are
+const takesOrders = (tad) => !tad.isFarming; // The others stay where they are
 const shownCreature = () => selectedCreature() || myTadpoles[0]; // Or the first one if none is selected
 Hold.build(document.getElementById('storageBar'));
 
@@ -1079,7 +1079,6 @@ canvas.addEventListener('click', (e) => {
     const selectedCreatures = myTadpoles.filter(t => selectedTadpoles.has(t.id));
 
     const creaturesCanMove = selectedCreatures.filter(takesOrders);
-    if (!creaturesCanMove.length) for (const t of selectedCreatures) if (Base.isOnGuard(t)) spawnDamageText(t.x, t.y - 20, 0, 'On guard');
 
     if (creaturesCanMove.length > 0) {
       const grips = gripsOf(creaturesCanMove);

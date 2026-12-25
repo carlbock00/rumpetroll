@@ -24,6 +24,7 @@ const Home = (() => {
     if (isSecondaryWindow) return;
     for (const p of myTadpoles) {
       if (p.guards && p.type !== 'tadpole') p.guards = null;
+      if (Base.isOnGuard(p) && hasOrders(p)) orderedAt.set(p, Date.now()); // Then it goes back to its post by itself
       p.bare = Date.now() < (p.outlawUntil || 0); // For others to see
       if (!p.hasProtector) { p.circle = 0; continue; }
       const lead = anchorOf(p);
@@ -377,31 +378,40 @@ const Home = (() => {
     if (!tad.guards && !p) return false;
     Object.assign(tad, { guards: p ? p.id : null, group: null, moveTarget: null, attackTarget: null, reachedTarget: null });
     if (p) moveTarget = attackTarget = null;
-    watched.delete(tad);
+    orderedAt.delete(tad);
     syncCreaturesToServer();
     updateSelectionCount();
     return true;
   }
-  const watched = new Map();     // guard → { foe, until }
-  function foeFor(tad, p, others) {
-    const now = Date.now(), had = watched.get(tad), isThere = (foe) => isAlive(foe) && Base.isTooClose(p, foe);
-    if (had && now < had.until && (!had.foe || isThere(had.foe))) return had.foe;
-    const taken = others.map(o => o !== tad && watched.get(o)?.foe?.id), cost = (n) => distanceBetween(n, tad) + (taken.includes(n.id) ? 130 : 0) - (had?.foe?.id === n.id ? 60 : 0);
-    const foe = [...Object.values(npcs).filter(isFoe), ...strangersAtUs()].filter(isThere).sort((a, b) => cost(a) - cost(b))[0] || null;
-    watched.set(tad, { foe, until: now + 250 });
-    return foe;
+  let plan = { at: -1e9, of: new Map() }; // guard → { foe } or { to }, looked at a few times a second
+  const orderedAt = new Map();   // guard → when it last had an order of yours
+  const RETURNS = 5000;          // So long it waits for the next one before it goes back to its post, in ms
+  function planGuards() {
+    const before = plan.of, foes = [...Object.values(npcs).filter(isFoe), ...strangersAtUs()];
+    plan = { at: performance.now(), of: new Map() };
+    for (const pool of Base.poolsOf(myTadpoles)) {
+      const homes = pool.filter(t => t.hasProtector), guards = homes.flatMap(p => Base.guardsOf(p, myTadpoles)).filter(t => !hasOrders(t));
+      if (!guards.length) continue;
+      const found = Base.planGuards(homes, guards, foes, clock.now(), {
+        others: myTadpoles.filter(t => !Base.isOnGuard(t) && hypot(t.vx, t.vy) < 0.4), isFree: ({ x, y }) => Terrain.distanceAt(x, y) > 14,
+        isFit: (t) => t.health > maxHealthOf(t) * (before.get(t)?.isHurt ? 0.7 : 0.3), onto: (t) => before.get(t)?.foe
+      });
+      for (const [t, task] of found) plan.of.set(t, { ...task, isHurt: t.health <= maxHealthOf(t) * (before.get(t)?.isHurt ? 0.7 : 0.3) });
+    }
   }
-  // What it does by itself, as groupDuty() says for the others
+  // What it does by itself, as groupDuty() says for the others. It is asked for that once it has no orders
   function guardDuty(tad) {
-    const p = myTadpoles.find(t => t.id === tad.guards);
-    if (!p?.hasProtector) { // It is gone: to the next one, if there is any
+    if (!myTadpoles.find(t => t.id === tad.guards)?.hasProtector) { // It is gone: to the next one, if there is any
       tad.guards = postFor(tad)?.id || null;
       return null;
     }
-    const all = Base.guardsOf(p, myTadpoles), foe = p.atp > 0 && foeFor(tad, p, all); // Without ATP it only looks after itself
-    if (foe) return { attack: foe };
-    const at = Base.patrolAt(p, all.indexOf(tad), all.length, clock.now(), ({ x, y }) => Terrain.distanceAt(x, y) > tad.radius + 4);
-    return { swim: { to: at, pace: distanceBetween(tad, at) > 120 ? 1 : 0.5 } };
+    if (Date.now() - (orderedAt.get(tad) || 0) < RETURNS && !wasJustHit(tad, Date.now())) return { rest: true };
+    if (performance.now() - plan.at > 180) planGuards();
+    const task = plan.of.get(tad);
+    if (task?.foe && isAlive(task.foe)) return { attack: task.foe };
+    if (!task?.to) return { rest: true };
+    const far = distanceBetween(tad, task.to);
+    return { swim: { to: Base.pastOthers(tad, task.to, myTadpoles.filter(t => t !== tad && !Base.isOnGuard(t))), pace: far > 160 ? 1 : 0.55, through: far > 60 ? 1 : 0 } };
   }
 
   // ---------- On the creature's card ----------
