@@ -443,7 +443,7 @@ const Home = (() => {
       const homes = pool.filter(t => t.hasProtector), team = gatherers.filter(t => homes.some(p => p.id === t.gathers));
       if (!team.length) continue;
       const plan = Base.planGatherers(homes, team, {
-        meals, foes, pool, held: (t) => heldOf(t, 'plankton'), room: (t) => roomFor(t, 'plankton'), roomIn: roomAt, was: (t) => before.get(t), sees: canGetTo, isSafe: isSafeFor(team, homes[0]),
+        meals, foes, pool, now: clock.now(), held: (t) => heldOf(t, 'plankton'), room: (t) => roomFor(t, 'plankton'), roomIn: roomAt, was: (t) => before.get(t), sees: canGetTo, isSafe: isSafeFor(team, homes[0]),
         isFit: (t) => t.health > maxHealthOf(t) * (before.get(t)?.why === 'hide' ? 0.8 : 0.4), isFree: ({ x, y }) => Terrain.distanceAt(x, y) > 14
       });
       for (const [t, task] of plan) round.of.set(t, task);
@@ -472,7 +472,7 @@ const Home = (() => {
       return { rest: true };
     }
     if (!task.taker && far < 12) return { rest: true };
-    return { swim: { to: Base.pastOthers(tad, to, myTadpoles.filter(t => t !== tad && t !== to && !Base.isOnDuty(t))), pace: task.taker || task.why === 'hide' ? 1 : 0.6, through: far > 60 ? 1 : 0 } };
+    return { swim: { to: Base.pastOthers(tad, to, myTadpoles.filter(t => t !== tad && t !== to && !Base.isOnDuty(t))), pace: task.taker || task.why === 'hide' ? 1 : task.why === 'look' && far < 220 ? 0.4 : 0.7, through: far > 60 ? 1 : 0 } };
   }
   const taskOf = (tad) => round.of.get(tad) || null;
 

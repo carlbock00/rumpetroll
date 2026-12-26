@@ -100,7 +100,7 @@ module.exports = function createNight(ctx) {
     const foes = Object.values(ctx.npcs()).filter(n => !n.isIdlePlayer && isNear(n)).map(n => ({ x: n.x, y: n.y, scare: Base.scareOf(n) })).filter(f => f.scare);
     for (const p of Object.values(ctx.players())) if (!p.isDead) for (const c of p.creatures || []) if (isNear(c)) foes.push({ x: c.x, y: c.y, scare: 330 });
     const plan = Base.planGatherers(homes, gatherers, {
-      meals: Object.values(ctx.food()).filter(isNear).map(({ id, x, y }) => ({ id, x, y, n: 1 })), foes, pool, isFree, roomIn,
+      meals: Object.values(ctx.food()).filter(isNear).map(({ id, x, y }) => ({ id, x, y, n: 1 })), foes, pool, isFree, roomIn, now: Date.now(),
       held: (c) => loads.get(c) || 0, room: (c) => LOAD - (loads.get(c) || 0), was: (c) => posts.get(c), isFit: (c) => c.health > c.maxHealth * (posts.get(c)?.why === 'hide' ? 0.8 : 0.4),
       sees: (c, meal) => Terrain.freeLine(c.x, c.y, meal.x, meal.y, 7)
     });
@@ -120,7 +120,7 @@ module.exports = function createNight(ctx) {
       if (ctx.eat(post.meal.id)) loads.set(c, (loads.get(c) || 0) + 1);
       post.meal = null;
     } else if (post.taker && far < post.taker.radius + 34) loads.delete(c);
-    else if (far > 10) patrol(c, post, now, post.why === 'hide' ? FLIGHT : GATHER_SPEED);
+    else if (far > 10) patrol(c, post, now, post.why === 'hide' ? FLIGHT : post.why === 'look' ? 2 : GATHER_SPEED);
   }
 
   // ---------- Fighting back ----------

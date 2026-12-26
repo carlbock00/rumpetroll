@@ -16,9 +16,8 @@ test('each goes for the plankton closest to it, no two for the same, and none to
   const task = plan([a, b], { meals, foes: [{ x: 0, y: 500, scare: 190 }] });
   assert.deepEqual([task.get(a).meal.id, task.get(b).meal.id], ['near', 'next']);
   const alone = plan([a], { meals: [meals[2], meals[3]], foes: [{ x: 0, y: 500, scare: 190 }] }).get(a);
-  assert.equal(alone.why, 'rest');
-  assert.ok(Math.hypot(alone.to.x, alone.to.y) < 150, 'waits in the bubble');
-  assert.equal(plan([a], { meals: [meals[0]], sees: () => false }).get(a).why, 'rest'); // Behind rock
+  assert.equal(alone.why, 'look');
+  assert.equal(plan([a], { meals: [meals[0]], sees: () => false }).get(a).why, 'look'); // Behind rock
   assert.equal(plan([a], { meals: [meal('single', 260, 0), meal('pile', 290, 0, 60)] }).get(a).meal.id, 'pile');
 });
 
@@ -46,6 +45,14 @@ test('whoever is bringing something brings it, and nobody turns back for a singl
   assert.equal(plan([g], { pool }).get(g).why, 'bring'); // Nothing left out there
 });
 
+test('for a single plankton nobody swims home, unless somebody waits for it or nothing more turns up', () => {
+  const store = cell('store', 60, 0, { job: 'storage' }), power = cell('power', -60, 0, { job: 'power', food: 1 }), g = one(0, 300, 0, { food: 1 }), looking = plan([g], { pool: [home(), store], now: 5000 }).get(g);
+  assert.equal(looking.why, 'look');
+  const later = (now) => plan([g], { pool: [home(), store], now, was: new Map([[g, looking]]) }).get(g).why;
+  assert.deepEqual([later(20000), later(26000)], ['look', 'bring']);
+  assert.equal(plan([g], { pool: [home(), store, power] }).get(g).taker?.id, 'power');
+});
+
 test('danger sends them into the bubble, and they stay until it is really gone', () => {
   const g = one(0, 500, 0), meals = [meal('m', 520, 0)], hunter = { x: 800, y: 0, scare: 330 };
   const task = plan([g], { meals, foes: [hunter] }).get(g);
@@ -57,6 +64,18 @@ test('danger sends them into the bubble, and they stay until it is really gone',
   assert.equal(plan([g], { meals, isFit: () => false }).get(g).why, 'hide'); // Badly hurt
   const spots = [0, 1, 2, 3].map(i => one(i, 400, 10 * i)), all = plan(spots, { isFit: () => false }), at = spots.map(s => all.get(s).to);
   for (const [i, p] of at.entries()) for (const q of at.slice(i + 1)) assert.ok(Math.hypot(p.x - q.x, p.y - q.y) > 25, 'each has a place of its own');
+});
+
+test('while there is nothing to fetch, each keeps a lookout in its own part of the water', () => {
+  const team = [0, 1, 2].map(i => one(i, 0, 100)), at = (now, foes) => { const all = plan(team, { now, foes }); return team.map(g => all.get(g)); }, turn = ({ to }) => Math.atan2(to.y, to.x);
+  for (const now of [0, 20000, 90000]) {
+    const tasks = at(now), turns = tasks.map(turn).sort((a, b) => a - b);
+    for (const { why, to } of tasks) assert.ok(why === 'look' && Math.hypot(to.x, to.y) > 270 && Math.hypot(to.x, to.y) < 540, `${why} ${Math.hypot(to.x, to.y)}`);
+    assert.ok(turns.every((a, i) => (i ? a - turns[i - 1] : a - turns.at(-1) + 2 * Math.PI) > 1.9), `${turns}`);
+  }
+  assert.ok(Math.abs(turn(at(0)[1]) - turn(at(15000)[1])) > 0.4); // They swim round
+  const { x, y } = at(0)[0].to;
+  assert.equal(at(0, [{ x: x + 200, y, scare: 330 }])[0].why, 'hide'); // Not where a hunter waits
 });
 
 test('what they are afraid of', () => {

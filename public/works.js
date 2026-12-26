@@ -18,7 +18,7 @@ const Works = (() => {
   // 'link', 'farm', 'home'. text: the same in words, for its card
   const hasStock = (net, me) => net.some(c => c !== me && (isFarmer(c) || (c.job === 'storage' && c.food >= 1)));
   // Those who see to themselves: guards and gatherers
-  const DOES = { fetch: ['runs', 'Gathers plankton'], bring: ['runs', 'Brings it home'], hide: ['waits', 'Hides from danger'], rest: ['waits', 'Finds nothing just now'], full: ['lacks', 'Full, and nobody at home has room', 'plankton'] };
+  const DOES = { fetch: ['runs', 'Gathers plankton'], bring: ['runs', 'Brings it home'], hide: ['waits', 'Hides from danger'], look: ['runs', 'Looks for plankton'], full: ['lacks', 'Full, and nobody at home has room', 'plankton'] };
   function statusOf(c, net) { // net: those it is linked with by nanotubes
     if (Base.isGatherer(c)) { const [is, text, sign] = DOES[Home.taskOf(c)?.why] || ['waits', 'Off duty for a moment']; return { is, text, sign }; }
     const pool = Home.poolOf(c), atp = Structures.atpOf(pool), isFull = !Structures.hasRoomFor(pool, 1), isHome = Base.isBase(pool), status = (is, text, sign) => ({ is, text, sign });

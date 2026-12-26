@@ -198,6 +198,7 @@
   // a Vacuole, or to any other cell with room. When something dangerous comes close they slip back into the bubble
   const GATHERERS = 4;           // So many a Protector can have at most
   const GATHER_RANGE = 700;      // They go so far out of the wall
+  const WORTH = 4;               // Plankton that is worth the way home
   const BRINGS = 45, MOST_BROUGHT = 120; // Plankton an hour that each of them finds while its owner is away, and all of a base: the sea holds no more
   // What a base gets from them an hour, without its owner. rich: how much there is in that water
   const broughtTo = (homes, creatures, rich = 1) => min(MOST_BROUGHT, sum(homes, p => gatherersOf(p, creatures).length) * BRINGS) * rich;
@@ -226,10 +227,19 @@
     const spots = Array.from({ length: 9 }, (_, n) => { const a = from + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 0.6; return { x: p.x + cos(a) * r, y: p.y + sin(a) * r }; });
     return spots.find(isFree) || spots[0];
   }
-  // What each of them does now: gatherer → { why: 'fetch', meal }, { why: 'bring', taker }, or { why, to } with 'hide', 'full' or 'rest'.
+  // Where one keeps a lookout while there is nothing to fetch: each in its own part of the water around, on a slow round
+  function lookoutFor(homes, i, n, now, isFree) {
+    const p = homes[i % homes.length], t = now / 1000, a = (i / n + t / 150) * 2 * PI;
+    for (const more of [0, -90, 90]) {
+      const r = max(p.circle || 0, 90) + 210 + more + 70 * sin(t / 19 + i * 2), at = { x: p.x + cos(a) * r, y: p.y + sin(a) * r };
+      if (isFree(at)) return at;
+    }
+    return null;
+  }
+  // What each of them does now: gatherer → { why: 'fetch', meal }, { why: 'bring', taker }, or { why, to } with 'hide', 'full' or 'look'.
   // meals: the plankton around, { id, x, y, n }. foes: { x, y, scare }. held, room: how much one carries, and could still take.
   // was: what it did up to now. sees: nothing between it and that place
-  function planGatherers(homes, gatherers, { meals, foes, pool, held, room, roomIn, isFit = () => true, was = () => null, sees = () => true, isSafe = () => true, isFree = () => true }) {
+  function planGatherers(homes, gatherers, { meals, foes, pool, held, room, roomIn, now = 0, isFit = () => true, was = () => null, sees = () => true, isSafe = () => true, isFree = () => true }) {
     const plan = new Map(), hungry = [], shelter = (g) => {
       const old = was(g)?.to, i = gatherers.indexOf(g);
       return old && homes.some(p => gap(p, old) < max(60, (p.circle || 0) * 0.65)) ? old : shelterFor(homes, g, i, isFree);
@@ -256,7 +266,13 @@
     for (const { g, has, taker } of hungry) {
       const meal = found.get(g), isLaden = has > 0.6 * (has + room(g));
       if (meal && !(isLaden && taker && gap(g, taker) < gap(g, meal))) plan.set(g, { why: 'fetch', meal });
-      else plan.set(g, taker ? { why: 'bring', taker } : { why: 'rest', to: shelter(g) });
+      else {
+        // For one or two it isn't worth the way, unless somebody at home is waiting for it, or nothing more turns up
+        const before = was(g), since = before?.why === 'look' ? before.since : now, isWorthIt = has >= WORTH || now - since > 20000 || (taker?.job === 'power' && (taker.food || 0) < 2);
+        const at = taker && isWorthIt ? null : lookoutFor(homes, gatherers.indexOf(g), gatherers.length, now, isFree);
+        if (taker && isWorthIt) plan.set(g, { why: 'bring', taker });
+        else plan.set(g, at && !foes.some(f => gap(f, at) < f.scare + 60) ? { why: 'look', to: at, since } : { why: 'hide', to: shelter(g) });
+      }
     }
     return plan;
   }
