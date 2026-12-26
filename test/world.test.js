@@ -135,7 +135,7 @@ test('nonsense brings nothing down', async () => {
 test('online, nobody gets across the sea in one leap', async () => {
   const live = await startServer({ env: { NODE_ENV: 'production' } });
   try {
-    const window = await live.browser().play(), { x, y } = window.me.creatures[0];
+    const { version } = await (await fetch(`${live.url}/healthz`)).json(), window = await live.browser().play({ version }), { x, y } = window.me.creatures[0];
     for (let i = 1; i <= 10; i++) { window.put(x + i * 60, y); await sleep(100); } // Swimming is fine
     await assert.rejects(window.next('init', undefined, 100));
     window.put(x + 30000, y);
@@ -150,12 +150,31 @@ test('browsers keep the files of a version, and never an old page', async () => 
   const live = await startServer({ env: { NODE_ENV: 'production' } });
   try {
     const page = await fetch(live.url), html = await page.text(), script = /src="(game\.js\?v=\w+)"/.exec(html)?.[1];
-    assert.match(page.headers.get('cache-control'), /no-cache/);
+    assert.match(page.headers.get('cache-control'), /no-store/);
     assert.ok(script && /href="style\.css\?v=/.test(html) && /src="loading\.js\?v=/.test(html));
     const kept = async (what) => /immutable/.test((await fetch(`${live.url}/${what}`)).headers.get('cache-control'));
     assert.ok(await kept(script));
     assert.ok(!await kept('game.js'));
     assert.ok(!await kept('game.js?v=old'));
+  } finally {
+    await live.stop();
+  }
+});
+
+test('a page from before an update is told to load again, but not over and over', async () => {
+  const live = await startServer({ env: { NODE_ENV: 'production' } });
+  try {
+    const { version } = await (await fetch(`${live.url}/healthz`)).json(), browser = live.browser(), told = [];
+    for (let i = 0; i < 12; i++) { // As if something on the way kept the old page
+      const window = browser.open(i % 2 ? { version: 'old' } : {}), first = await until(() => window.heard.find(h => ['init', 'goodbye'].includes(h.event)), 'an answer');
+      told.push(first.event === 'init' ? 'in' : first.message.why);
+      await window.close();
+    }
+    assert.equal(told[0], 'updated');
+    assert.equal(told.at(-1), 'in'); // Better an old page than none
+    const fresh = await browser.play({ version });
+    assert.equal(fresh.me.version, version);
+    await fresh.close();
   } finally {
     await live.stop();
   }

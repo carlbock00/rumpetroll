@@ -59,8 +59,9 @@ class Browser {
     return { status: answer.status, ...await answer.json() };
   }
   // Opens the game. The answer to `init` is in .me
-  async play(auth = {}) {
-    const window = new Window(this, auth);
+  open(auth = {}) { return new Window(this, auth); }
+  async play(auth) {
+    const window = this.open(auth);
     window.me = await window.next('init');
     return window;
   }

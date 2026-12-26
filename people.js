@@ -5,7 +5,7 @@
 const Creature = require('./creature');
 const config = require('./config');
 const { accounts, saves, stats, oldCreatures, forgetOldCreatures } = require('./db');
-const { bucket } = require('./gate');
+const { bucket, addressOf } = require('./gate');
 const Motion = require('./public/motion');
 const Structures = require('./public/structures');
 const Idling = require('./public/idling');
@@ -60,8 +60,25 @@ module.exports = function createPeople(ctx) {
   // ---------- Coming and going ----------
   const STILL_THERE = 1500; // The window that plays has this long to answer when another one opens
 
+  // A page from before the last update is told to load again. Not over and over, should something on the way keep the old one
+  const outdated = new Map(); // name or address → when it was told so
+  function isOutdated(socket, { name }) {
+    if (!config.online || socket.handshake.auth?.version === ctx.version) return false;
+    const now = Date.now(), keys = [[name, 2], [`at ${addressOf(socket.request)}`, 6]]; // Without cookies everybody is somebody new each time
+    if (outdated.size > 4000) outdated.clear();
+    return keys.map(([key, most]) => {
+      const before = (outdated.get(key) || []).filter(at => now - at < 120000);
+      outdated.set(key, [...before, now]);
+      return before.length < most;
+    }).every(Boolean);
+  }
+
   function arrive(socket) {
     const me = socket.data.me = identify(socket.request.session);
+    if (isOutdated(socket, me)) {
+      socket.emit('goodbye', { why: 'updated' });
+      return void setTimeout(() => socket.disconnect(true), 300);
+    }
     if (!windows.has(me.name)) windows.set(me.name, new Set());
     windows.get(me.name).add(socket);
     settle(socket);

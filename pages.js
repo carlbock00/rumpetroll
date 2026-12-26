@@ -68,7 +68,7 @@ module.exports = function createPages({ ranks, sessions, version }) {
     changedAt = mtimeMs;
     return game;
   };
-  router.get('/', (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(readGame()));
+  router.get('/', (req, res) => res.set('Cache-Control', 'no-store').type('html').send(readGame())); // A phone would start a kept one again without asking
 
   const notFound = (res) => send(res.status(404), { title: 'Not found' }, html`
     <section class="narrow"><h1>Nothing swims here</h1><p>There is no such page.</p></section>`);

@@ -98,4 +98,4 @@ function headers(req, res, next) {
   next();
 }
 
-module.exports = { MESSAGES, bucket, letIn, limit, isFromHere, headers, complain };
+module.exports = { MESSAGES, bucket, letIn, limit, isFromHere, headers, complain, addressOf };

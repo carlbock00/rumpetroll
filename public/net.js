@@ -2,12 +2,14 @@
 // is new about them. Everything else in the sea we only get to know as far as our creatures
 // can see (sight.js on the server). Loaded before game.js, sharing its scope.
 // One open line from the start. Only where that is not possible it asks again and again
-const socket = io({ autoConnect: false, transports: ['websocket', 'polling'], tryAllTransports: true, auth: (give) => give({ was: playedOn }) });
+// Online, the version stands in the address of every script. A phone may bring back a page from long ago, which has to notice
+const PAGE_VERSION = new URL(document.currentScript.src).searchParams.get('v');
+const socket = io({ autoConnect: false, transports: ['websocket', 'polling'], tryAllTransports: true, auth: (give) => give({ was: playedOn, version: PAGE_VERSION }) });
 let myId = null;               // Of the player: the connection that plays
 let playedOn = null;           // The connection this page last played on
 let isOnline = false;          // Connected, and the server has told us who we are
 let isSecondaryWindow = false; // Another window plays these creatures, this one looks on
-let gameVersion = null;        // Changes with every new version of the game
+let gameVersion = PAGE_VERSION; // Changes with every new version of the game
 
 let players = {};              // Others in sight: id → { id, name, creatures }
 const strangers = {};          // Their creatures: id → creature
@@ -85,7 +87,10 @@ socket.on('you', (you) => {
 });
 
 socket.on('init', ({ id, you, version, creatures, isNew, isSecondary, resumed, died, safeFor, foes, badges }) => {
-  if (gameVersion && version !== gameVersion) return location.reload();
+  if (gameVersion && version !== gameVersion && sessionStorage.getItem('loadedFor') !== version) { // Once: if that doesn't help, better an old page than none
+    sessionStorage.setItem('loadedFor', version);
+    return location.reload();
+  }
   gameVersion = version;
   clearTimeout(lostTimer);
   showNotice(isSecondary ? 'Only watching: you are playing in another window' : '');
@@ -120,7 +125,7 @@ const LOOKS = { tadpole: '#FFFFFF', cell: '#4a5f7f', bacteria: '#7fbf7f' };
 const plain = () => ({ // What the server leaves out because there is nothing to say
   angle: 0, food: 0, atp: 0, items: {}, perks: [], lines: [], body: null, group: null, job: null,
   healthLevel: 0, strengthLevel: 0, capacityLevel: 0, cellHealthLevel: 0, cellStrengthLevel: 0, cellCapacityLevel: 0, cellSpeedLevel: 0, jobLevel: 0,
-  ebb: 0, circle: 0, bare: false, guards: null, hasProtector: false, hasSword: false, hasCellTail: false, isFarming: false, isHibernating: false, isSplitting: false, isTransforming: false
+  ebb: 0, circle: 0, bare: false, guards: null, gathers: null, hasProtector: false, hasSword: false, hasCellTail: false, isFarming: false, isHibernating: false, isSplitting: false, isTransforming: false
 });
 function wakeUpWith(records) {
   const before = new Map(myTadpoles.map(t => [t.id, t]));
@@ -194,7 +199,7 @@ function isWrong(id, tad, time) {
 
 const TOLD = ['type', 'radius', 'health', 'food', 'atp', 'act', 'items', 'perks', 'body', 'lines', 'group', 'job',
   'healthLevel', 'strengthLevel', 'capacityLevel', 'cellHealthLevel', 'cellStrengthLevel', 'cellCapacityLevel', 'cellSpeedLevel', 'jobLevel',
-  'hasProtector', 'hasSword', 'hasCellTail', 'canHibernate', 'isFarming', 'ebb', 'circle', 'bare', 'guards'];
+  'hasProtector', 'hasSword', 'hasCellTail', 'canHibernate', 'isFarming', 'ebb', 'circle', 'bare', 'guards', 'gathers'];
 const serverKnows = new Map(); // creature id → what the server knows of it
 let knownOrder = '';
 
