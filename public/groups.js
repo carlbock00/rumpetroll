@@ -294,7 +294,7 @@ const timeTo = (tad, p) => Math.hypot(tad.x - p.x, tad.y - p.y) / topSpeedOf(tad
 function planGroups() {
   updateGroups();
   followUpAttacks();
-  const units = unitsOf(myTadpoles).filter(t => !Base.isOnGuard(t)), now = Date.now(), groups = new Map(); // Guards see to themselves (home.js)
+  const units = unitsOf(myTadpoles).filter(t => !Base.isOnDuty(t)), now = Date.now(), groups = new Map(); // Guards and gatherers see to themselves (home.js)
   for (const t of posts.keys()) if (!units.includes(t)) posts.delete(t);
   for (const t of units) {
     if (hasOrders(t)) {
@@ -528,6 +528,7 @@ function courseOf(head) {
 function groupDuty(tad) {
   if (isCarried(tad) || tad.isHibernating) return null;
   if (Base.isOnGuard(tad)) return Home.guardDuty(tad);
+  if (Base.isGatherer(tad)) return Home.gatherDuty(tad);
   const dock = dockDuty(tad); // On its way to be joined to another
   if (!canAct(tad)) return dock;
   const task = tasks.get(tad);

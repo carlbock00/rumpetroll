@@ -23,6 +23,7 @@ const COLONY_TREE = {
   adhesion: { at: [1, 1], needs: 'nucleus', icon: '🧲', name: 'Cell Adhesion', hint: 'Some touches never let go', effect: 'Cells can join. Tadpoles can grow grabbing arms', dna: 1 },
   endosymbiosis: { at: [1, 2], needs: 'adhesion', icon: '🦠', name: 'Endosymbiosis', hint: 'Strangers move in and become family', effect: 'Tadpoles and bacteria can join bodies too', dna: 2 },
   nanotubes: { at: [2, 1], needs: 'nucleus', icon: '🪢', name: 'Nanotubes', hint: 'Give without letting go', effect: 'Tubes that bring plankton from one creature to another', dna: 2 },
+  foraging: { at: [1, 3], needs: 'endosymbiosis', icon: '🧺', name: 'Foraging', hint: 'Go out, come home, share', effect: 'Tadpoles can gather plankton for a base', dna: 3 },
   sharedStores: { at: [2, 3], needs: 'endosymbiosis', icon: '🤲', name: 'Shared Stores', hint: 'One mouth, many bellies', effect: 'Plankton you can\'t hold goes to your hungriest creature', dna: 2 },
   schooling: { at: [2, 4], needs: 'sharedStores', icon: '🐟', name: 'Schooling', hint: 'Wounds close faster in good company', effect: '+50% healing near another of yours', ranks: 3, gene: 'school' },
   // Jobs for cells
@@ -60,7 +61,8 @@ const CREATURE_ABILITIES = {
     { id: 'venom', perk: 'venom', tech: 'spines', icon: '💉', name: 'Nematocyst', effect: 'Hits poison for 4s', cost: { plankton: 10, sulfur: 1 } },
     { id: 'grip', perk: 'grip', tech: 'adhesion', icon: '🐙', name: 'Grabbing Arms', effect: 'Your strikes hold an enemy fast for a moment', cost: { plankton: 10, tendril: 1 } },
     { id: 'magnet', perk: 'magnet', tech: 'chemotaxis', icon: '🧲', name: 'Receptors', effect: 'Pulls in nearby plankton', cost: { plankton: 8, pyrite: 1 } },
-    { id: 'guard', perk: 'guard', tech: 'immunity', icon: '🛡️', name: 'Guard', effect: 'Swims round a Protector and fights by itself, also while you are away. Takes 2 ATP an hour', cost: { plankton: 10, enzyme: 2, atp: 15 } }
+    { id: 'guard', perk: 'guard', tech: 'immunity', icon: '🛡️', name: 'Guard', effect: 'Swims round a Protector and fights by itself, also while you are away. Takes 2 ATP an hour', cost: { plankton: 10, enzyme: 2, atp: 15 } },
+    { id: 'gather', perk: 'gather', tech: 'foraging', icon: '🧺', name: 'Gatherer', effect: 'Collects plankton around a base and brings it home by itself, also while you are away', cost: { plankton: 10, enzyme: 1, atp: 8 } }
   ],
   cell: [
     { id: 'mito', perk: 'mito', icon: '🔆', name: 'Mitochondria', effect: 'Heal 2.5× faster', cost: { plankton: 14, enzyme: 1 } },
@@ -129,7 +131,7 @@ function missingStep(tad, ability) {
 }
 
 // What else is in its way
-const whyNotNow = (tad, ability) => (ability.id === 'guard' && !Home.postFor(tad) ? `Needs a Protector that has fewer than ${Base.GUARDS}` : noWayOut(tad, ability));
+const whyNotNow = (tad, ability) => (Home.DUTIES[ability.id] && !Home.postFor(tad, ability.id) ? `Needs a Protector that has fewer than ${Home.DUTIES[ability.id].most}` : noWayOut(tad, ability));
 function buyAbility(tad, ability) {
   if (isDead || isSecondaryWindow || ownsAbility(tad, ability.id) || !hasItems(tad, ability.cost)) return;
   if (missingStep(tad, ability) || closedBy(tad, ability) || whyNotNow(tad, ability)) return;
@@ -138,7 +140,7 @@ function buyAbility(tad, ability) {
   if (ability.perk) tad.perks = [...(tad.perks || []), ability.perk];
   else tad[ability.flag] = true;
   if (ability.id === 'protector') Object.assign(tad, { atp: tad.atp || 0, ebb: 1, open: 0, circle: 0 }); // It needs ATP before it can do anything
-  if (ability.id === 'guard') Home.toggleGuard(tad);
+  if (Home.DUTIES[ability.id]) Home.toggleDuty(tad, ability.id);
   if (bodyOf(tad) && ability.flag && pointOut(tad, matesOf(tad))) refreshBodies();
   applyColonyTech(tad);
   heal(tad, maxHealthOf(tad) - healthBefore);
@@ -386,8 +388,8 @@ function trySecondWind(tad) {
 }
 
 // Returns how much food one plankton is worth
-function eatPlankton() {
-  gainXp(1);
+function eatPlankton(eater) {
+  if (!Base.isGatherer(eater)) gainXp(1); // What comes in by itself is no achievement
   return 1;
 }
 

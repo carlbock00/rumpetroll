@@ -36,7 +36,7 @@ module.exports = function createColonies(ctx) {
   setInterval(save, 15000);
   const night = createNight({
     state, beginnerTime: ctx.beginnerTime, npcs: ctx.npcs, sleepersOf: ctx.sleepersOf, tellNear: ctx.tellNear, tell: ctx.tell,
-    strike: ctx.strike, moveSpeed: ctx.moveSpeed,
+    strike: ctx.strike, moveSpeed: ctx.moveSpeed, players: ctx.players, food: ctx.food, eat: ctx.eat,
     nextRaider(c) { // Whoever is left of the raid
       const near = [...raids].filter(([, owner]) => owner === c.ownerName).map(([id]) => ctx.npcs()[id]).filter(n => n?.health > 0 && Math.hypot(n.x - c.x, n.y - c.y) < 700);
       return near.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0] || null;
@@ -80,24 +80,34 @@ module.exports = function createColonies(ctx) {
       const cells = ctx.sleepersOf(owner);
       away.since = cells[0]?.asleepSince || clock();
       const home = Base.homeOf(cells);
-      away.hours = home ? Math.min(MOST_HOURS, Base.hoursOf(home, cells, farmsOf, atpPace)) : 0; // How long its Protector has ATP
+      away.hours = home ? Math.min(MOST_HOURS, Base.hoursOf(home, cells, farmsOf, atpPace, richAt)) : 0; // How long its Protector has ATP
     }
     return away;
   }
 
   // ---------- Work while away ----------
   const farmsOf = (c) => 3600 * FARM_PER_SECOND * ctx.farmRate(c.x, c.y) * (c.perks?.includes('chloro') ? 3 : 1) * (c.perks?.includes('thylakoid') ? 2 : 1); // Plankton an hour
-  const atpPace = (c) => Biomes.valueAt('atp', c.x, c.y);
+  const atpPace = (c) => Biomes.valueAt('atp', c.x, c.y), richAt = (c) => Biomes.valueAt('food', c.x, c.y);
   const isAtFarm = (c) => c.type === 'bacteria' && c.isFarming;
   // What there is to be done every second by these: it stays the same as long as they do
   function shiftOf(cells) {
+    const pools = Base.poolsOf(cells), gathered = pools.map(pool => { const homes = pool.filter(c => c.hasProtector && c.health > 0); return { pool, homes, rate: homes.length ? Base.broughtTo(homes, cells, richAt(homes[0])) / 3600 : 0 }; }).filter(base => base.rate);
     const paces = new Map(), pace = (c) => { if (!paces.has(c)) paces.set(c, atpPace(c)); return paces.get(c); };
-    return { n: cells.length, farmers: cells.filter(isAtFarm).map(c => ({ c, rate: farmsOf(c) / 3600 })), work: Structures.shiftOf(cells, Base.poolsOf(cells)), pace };
+    return { n: cells.length, farmers: cells.filter(isAtFarm).map(c => ({ c, rate: farmsOf(c) / 3600 })), work: Structures.shiftOf(cells, pools), gathered, pace };
+  }
+  const roomIn = (c) => (c.job === 'storage' ? Structures.storageRoom(c, 'plankton') : Creature.roomForFood(c) - (c.food || 0));
+  // What gatherers bring home. It goes to one of them for a while, then to who needs it most by then
+  function bringHome(base, made) {
+    if (!base.to || !(base.to.health > 0) || --base.left < 0 || roomIn(base.to) < 1) Object.assign(base, { to: Base.takerFor(base.homes[0], base.pool, roomIn), left: 20 });
+    if (!base.to) return;
+    base.to.food = (base.to.food || 0) + base.rate;
+    made.plankton = (made.plankton || 0) + base.rate;
   }
   function workAway(owner, cells, now = Date.now(), shift = shiftOf(cells)) {
     const away = awayOf(owner);
     if (night.step(owner, cells, now, 1)) Absence.faded(away, now);
     for (const { c, rate } of shift.farmers) if ((c.food || 0) < Creature.roomForFood(c)) c.food = Math.min(Creature.roomForFood(c), (c.food || 0) + rate);
+    for (const base of shift.gathered) bringHome(base, away.made);
     Structures.workStep(shift.work, away.made, shift.pace);
   }
 

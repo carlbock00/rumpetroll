@@ -345,6 +345,23 @@ describe('with everything allowed', () => {
     await other.close();
   });
 
+  test('a gatherer swims out while somebody watches from afar, and is off home when they come close', async () => {
+    const y = nextLane(), browser = server.browser();
+    await browser.ask('session');
+    const owner = await browser.play(), first = owner.me.creatures[0].id, c = [{ id: first, type: 'cell', x: 0, y, hasProtector: true, atp: 10 }, { id: 'v', type: 'cell', x: 70, y, job: 'storage' }, { id: 'h', type: 'tadpole', x: -500, y, gathers: first, perks: ['gather'] }];
+    owner.say('report', { ids: c.map(o => o.id), c });
+    await sleep(100);
+    await owner.close();
+    const name = owner.me.you.name, other = await server.browser().play(), at = { x: 1000, y: y + 300 }, stay = setInterval(() => other.put(at.x, at.y), 150);
+    const far = () => { const g = other.sees(o => o.ownerName === name && o.gathers === first); return g ? Math.hypot(g.easedX, g.easedY - y) : 0; };
+    await until(() => far() > 220, 'it to swim out for plankton', 25000);
+    const g = other.sees(o => o.ownerName === name && o.gathers === first);
+    Object.assign(at, { x: g.easedX + 150, y: g.easedY }); // Now right behind it
+    await until(() => far() > 0 && far() < 150, 'it to get home', 12000);
+    clearInterval(stay);
+    await other.close();
+  });
+
   test('a Protector from before there were circles starts out full', async () => {
     const y = nextLane(), { browser } = await colony(server, [{ type: 'cell', x: 0, hasProtector: true, cellHealthLevel: 1, food: 20 }, { type: 'tadpole', x: 60 }], y), Database = require('better-sqlite3');
     await server.restart({}, (dir) => { const db = new Database(`${dir}/rumpetroll.db`); db.prepare("DELETE FROM saves WHERE kind = 'meta' AND name = 'bases'").run(); db.close(); });

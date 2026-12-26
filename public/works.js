@@ -9,7 +9,7 @@ const Works = (() => {
   const clamp = (v, lo = 0, hi = 1) => max(lo, min(hi, v));
   const placeOf = (c) => ({ x: c.renderX ?? c.x, y: c.renderY ?? c.y });
   const isFarmer = (c) => c.type === 'bacteria' && !!c.isFarming;
-  const paceAt = (c) => Biomes.valueAt('atp', c.x, c.y);
+  const paceAt = (c) => Biomes.valueAt('atp', c.x, c.y), richAt = (c) => Biomes.valueAt('food', c.x, c.y);
   const an = (n) => (n >= 10 ? round(n) : round(n * 10) / 10); // An hour
   const usesPlankton = (c) => c.job === 'power' || c.job === 'storage';
 
@@ -17,8 +17,11 @@ const Works = (() => {
   // is: 'runs', 'waits' (it will go on by itself), 'lacks' (it won't) or 'rests'. sign: what it needs, as an item, or
   // 'link', 'farm', 'home'. text: the same in words, for its card
   const hasStock = (net, me) => net.some(c => c !== me && (isFarmer(c) || (c.job === 'storage' && c.food >= 1)));
+  // Those who see to themselves: guards and gatherers
+  const DOES = { fetch: ['runs', 'Gathers plankton'], bring: ['runs', 'Brings it home'], hide: ['waits', 'Hides from danger'], rest: ['waits', 'Finds nothing just now'], full: ['lacks', 'Full, and nobody at home has room', 'plankton'] };
   function statusOf(c, net) { // net: those it is linked with by nanotubes
-    const pool = Home.poolOf(c), atp = Structures.atpOf(pool), isFull = Home.roomIn(pool) < 0.01, isHome = Base.isBase(pool), status = (is, text, sign) => ({ is, text, sign });
+    if (Base.isGatherer(c)) { const [is, text, sign] = DOES[Home.taskOf(c)?.why] || ['waits', 'Off duty for a moment']; return { is, text, sign }; }
+    const pool = Home.poolOf(c), atp = Structures.atpOf(pool), isFull = !Structures.hasRoomFor(pool, 1), isHome = Base.isBase(pool), status = (is, text, sign) => ({ is, text, sign });
     const lacksAtp = () => (isHome || !myTadpoles.some(Base.isSettled) ? status('lacks', 'Needs ATP', 'atp') : status('lacks', 'Needs ATP: bring it into the bubble', 'home'));
     if (c.type === 'bacteria') {
       const isWanted = net.some(usesPlankton);
@@ -30,7 +33,7 @@ const Works = (() => {
     if (c.hasProtector) {
       if (atp && !c.open) return status('waits', 'On the move');
       if (!atp) return status('lacks', c.circle ? 'Fading away' : 'Needs ATP', 'atp');
-      const hours = Base.hoursOf(c, myTadpoles, farmsAnHour, paceAt);
+      const hours = Base.hoursOf(c, myTadpoles, farmsAnHour, paceAt, richAt);
       return hours < 1 ? status('lacks', `${Safety.inWords(hours)} left`, 'atp') : status('runs', hours === Infinity ? 'Never runs out' : `Runs for ${Safety.inWords(hours)}`);
     }
     if (c.job === 'power') {
@@ -39,7 +42,7 @@ const Works = (() => {
         const powers = net.filter(o => o.job === 'power'), can = 3600000 / Structures.grown(c, 'time') * paceAt(c), farmed = net.filter(isFarmer).reduce((sum, o) => sum + farmsAnHour(o), 0);
         return status('runs', `Makes ${an(net.some(o => o.job === 'storage' && o.food > 4) ? can : farmed ? min(can, farmed / 2 / powers.length) : can)} ATP an hour`);
       }
-      return hasStock(net, c) ? status('waits', 'Waits for plankton') : status('lacks', 'Needs plankton: link a bacterium that farms with a nanotube', 'plankton');
+      return hasStock(net, c) || pool.some(p => p.hasProtector && Base.gatherersOf(p, myTadpoles).length) ? status('waits', 'Waits for plankton') : status('lacks', 'Needs plankton: link a bacterium that farms with a nanotube', 'plankton');
     }
     if (c.job === 'gland') return atp >= 1 ? status('runs', `${floor(atp + 1e-6)} shots`) : lacksAtp();
     if (c.job === 'ribo') {
@@ -72,7 +75,7 @@ const Works = (() => {
       }
       return true;
     }
-    const isStuck = (p) => !p.jobBusy && Home.roomIn(Home.poolOf(p)) < 0.01, powers = net.filter(c => c.job === 'power' && !isStuck(c)), stores = net.filter(c => c.job === 'storage'), fed = new Set();
+    const isStuck = (p) => !p.jobBusy && !Structures.hasRoomFor(Home.poolOf(p), 1), powers = net.filter(c => c.job === 'power' && !isStuck(c)), stores = net.filter(c => c.job === 'storage'), fed = new Set();
     for (const f of net.filter(isFarmer)) {
       const way = wayTo(f, t => powers.includes(t)) || wayTo(f, t => stores.includes(t) && storageOf(t) - storedIn(t) > 10);
       if (run(way, 'plankton', farmsAnHour(f))) fed.add(way.at(-1));
@@ -207,7 +210,7 @@ const Works = (() => {
   }
   // How long a Protector goes on, right below it
   function drawHours(c, status) {
-    const { x, y } = placeOf(c), hours = Base.hoursOf(c, myTadpoles, farmsAnHour, paceAt), text = !Home.atp(c) && !c.atp ? 'No ATP' : !c.open ? 'Moving' : hours === Infinity ? '∞' : Safety.inWords(hours);
+    const { x, y } = placeOf(c), hours = Base.hoursOf(c, myTadpoles, farmsAnHour, paceAt, richAt), text = !Home.atp(c) && !c.atp ? 'No ATP' : !c.open ? 'Moving' : hours === Infinity ? '∞' : Safety.inWords(hours);
     ctx.save();
     ctx.font = '700 12px Inter, system-ui, sans-serif';
     ctx.textBaseline = 'middle';

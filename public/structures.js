@@ -121,6 +121,8 @@
     const hold = holdOf(pool), part = hold ? Math.min(1, atpOf(pool) / hold) : 0;
     for (const c of pool) if (c.atp || atpHeld(c)) c.atp = (atpHeld(c) || 0) * part;
   }
+  // For as much as one round makes. Nobody works for what would be lost
+  const hasRoomFor = (pool, n) => holdOf(pool) - atpOf(pool) > n - 1e-6;
   // Somebody uses some of it. Returns false if there isn't enough
   function takeAtp(pool, n) {
     const has = atpOf(pool);
@@ -145,7 +147,7 @@
   // passed(from, to, kind, n): hears of all that goes from one to another. to: null for ATP, which is there for all
   function workStep({ nets, pools, workers }, made, atpPace, passed) {
     for (const { c, pool } of workers) {
-      const job = jobOf(c), full = Object.keys(job.makes).some(kind => (kind === 'atp' ? holdOf(pool) - atpOf(pool) < 0.01 : have(c, kind) >= 6));
+      const job = jobOf(c), full = Object.entries(job.makes).some(([kind, n]) => (kind === 'atp' ? !hasRoomFor(pool, n) : have(c, kind) >= 6));
       if (!c.jobBusy && !full && Object.entries(job.takes).every(([kind, n]) => (kind === 'atp' ? atpOf(pool) : have(c, kind)) >= n)) {
         for (const [kind, n] of Object.entries(job.takes)) kind === 'atp' ? takeAtp(pool, n) : add(c, kind, -n);
         c.jobBusy = true;
@@ -304,7 +306,7 @@
 
   const api = {
     JOBS, JOB_ORDER, STORAGE, PROTECTOR, GLAND_COOLDOWN, TOUGHER,
-    jobOf, speedOf, towedSpeedOf, tailGrowth, stingGrowth, healthTimes, grown, protects, stepsOf, isSolid, kindOf, atpHeld, itemsIn, groupsBy, networks, atpOf, holdOf, level, takeAtp, shiftOf, workStep, pushOut,
+    jobOf, speedOf, towedSpeedOf, tailGrowth, stingGrowth, healthTimes, grown, protects, stepsOf, isSolid, kindOf, atpHeld, itemsIn, storageRoom, groupsBy, networks, atpOf, holdOf, hasRoomFor, level, takeAtp, shiftOf, workStep, pushOut,
     SIDES, SLOT, stepsApart, keepsFree, wayOut, toSquares, ARMOUR, guardOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

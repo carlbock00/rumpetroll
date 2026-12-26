@@ -196,6 +196,26 @@ const Tadpoles = (() => {
     }
     ctx.restore();
   }
+  // Cheeks of one that gathers. full: how much it carries, from 0 to 1: they swell, and one sees the plankton in them
+  function pouches(R, full, isOnDuty) {
+    const k = Math.min(1, Math.max(0, full)), t = performance.now() / 1000, wide = R * (0.4 + 0.34 * k), far = R * (0.92 + 0.2 * k);
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(-R * 0.18, side * far);
+      if (k > 0.05) drawGlow(0, 0, wide * 2.1, '132, 255, 190', 0.35 * k);
+      ctx.beginPath(); ctx.ellipse(0, 0, wide * 1.18, wide, side * 0.25, 0, Math.PI * 2);
+      const skin = ctx.createRadialGradient(-wide * 0.3, -wide * 0.4, 0, 0, 0, wide * 1.2);
+      skin.addColorStop(0, isOnDuty ? 'rgba(214, 255, 232, 0.85)' : 'rgba(214, 226, 232, 0.6)');
+      skin.addColorStop(1, isOnDuty ? 'rgba(74, 176, 138, 0.78)' : 'rgba(104, 124, 138, 0.6)');
+      ctx.fillStyle = skin; ctx.fill();
+      ctx.lineWidth = R * 0.1; ctx.strokeStyle = isOnDuty ? 'rgba(226, 255, 240, 0.95)' : 'rgba(206, 220, 228, 0.7)'; ctx.stroke();
+      for (let i = 0; i < Math.round(k * 5); i++) { // What it has found
+        const a = i * 2.4 + t * 0.5 * side, d = i ? wide * 0.48 : 0;
+        drawGlow(Math.cos(a) * d, Math.sin(a) * d * 0.8, R * 0.34, '190, 255, 210', 0.95);
+      }
+      ctx.restore();
+    }
+  }
   // What a film of soap has to go round (bubbles.js): the head, and the tail almost to its end
   function dress(entity, x, y, R) {
     const line = [{ x, y }, ...entity.tail.slice(0, Math.max(3, Math.ceil(entity.tail.length * 0.7))).filter(p => Math.hypot(p.x - x, p.y - y) > R * 1.15)], n = line.length - 1, a = entity.angle || 0, sides = [[], []];
@@ -212,5 +232,5 @@ const Tadpoles = (() => {
     ctx.restore();
   }
 
-  return { draw, arms, visor, dress };
+  return { draw, arms, visor, pouches, dress };
 })();

@@ -1955,7 +1955,7 @@ function update(deltaTime = 1) {
 
         const taker = currentFood < foodCapacity ? tad : overflowTaker(tad);
         if (taker) {
-          taker.food = Math.min(getFoodCapacity(taker), (taker.food || 0) + eatPlankton(taker));
+          taker.food = Math.min(getFoodCapacity(taker), (taker.food || 0) + eatPlankton(tad));
           eatenThisFrame.add(foodItem.id);
           Sound.play('eat');
           // Add to vanishing with suck-in animation targeting this tadpole
@@ -2827,6 +2827,7 @@ function drawTadpole(entity, isMe, isNPC, isSelected) {
   if (totalLvl >= 3 && isMe) eyes(0, 0, eyeSize * 1.3, 'rgba(255, 255, 255, 0.9)');
   eyes(0, 0, eyeSize, totalLvl >= 5 && isMe ? 'rgba(60, 0, 120, 0.95)' : 'rgba(0, 0, 0, 0.8)');
   eyes(eyeSize * 0.3, -eyeSize * 0.3, eyeSize * 0.35, 'rgba(255, 255, 255, 0.8)');
+  if (hasPerk(entity, 'gather')) Tadpoles.pouches(effectiveRadius, (entity.food || 0) / 12, !!entity.gathers);
   if (hasPerk(entity, 'guard')) Tadpoles.visor(effectiveRadius, !!entity.guards);
 
   ctx.restore();

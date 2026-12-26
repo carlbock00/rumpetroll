@@ -1,4 +1,4 @@
-// The base: what a Protector does for those around it, what it lives on, and who guards it.
+// The base: what a Protector does for those around it, what it lives on, who guards it, and who gathers for it.
 // Where it stands still a circle opens around it. Whoever is inside gets only a tenth of every
 // blow, for as long as it has ATP. It can't protect itself like that, nor another one of its kind.
 // The rules and numbers, known to the browser (home.js) and to the server (night.js).
@@ -54,7 +54,10 @@
   }
 
   // ---------- What it lives on ----------
-  const isOnGuard = (c) => c.type === 'tadpole' && !!c.guards;
+  const isOnGuard = (c) => c.type === 'tadpole' && !!c.guards, isGatherer = (c) => c.type === 'tadpole' && !!c.gathers;
+  const isOnDuty = (c) => isOnGuard(c) || isGatherer(c); // These know themselves what to do
+  const isAtWork = (c, creatures) => isOnDuty(c) && creatures.some(p => p.hasProtector && [c.guards, c.gathers].includes(idOf(p))); // They come home when there is danger
+  const gatherersOf = (p, creatures) => creatures.filter(c => isGatherer(c) && c.gathers === idOf(p));
   const guardsOf = (p, creatures) => creatures.filter(c => isOnGuard(c) && c.guards === idOf(p));
   const burnsOf = (p, guards) => Structures.protects(p, 'burns') + guards * GUARD_BURNS; // ATP an hour
   // It lives on for so many seconds. Returns true if that was the end of its circle
@@ -86,8 +89,8 @@
   const poolOf = (c, creatures) => poolsOf(creatures).find(pool => pool.includes(c)) || [c];
   const isBase = (pool) => pool.some(isSettled);
   // How many hours a base goes on with the ATP it has, and with what is made meanwhile. farms: a bacterium's plankton an
-  // hour, pace: how fast a Powerhouse works where it is
-  function hoursOf(p, creatures, farms = () => 0, pace = () => 1) {
+  // hour, pace: how fast a Powerhouse works where it is, rich: how much plankton there is in that water
+  function hoursOf(p, creatures, farms = () => 0, pace = () => 1, rich = () => 1) {
     const pool = poolOf(p, creatures), has = Structures.atpOf(pool), burns = sum(pool, c => (c.hasProtector ? burnsOf(c, guardsOf(c, creatures).length) : 0));
     let works = 0, makes = 0, stored = 0;
     for (const net of Structures.networks(creatures)) { // Each Powerhouse lives on what comes through its tubes
@@ -97,6 +100,7 @@
       makes += min(can, sum(net, c => (isBacterium(c) && c.isFarming ? farms(c) : 0)) / 2);
       stored += sum(net, c => (c.job === 'storage' ? c.food || 0 : 0)) / 2;
     }
+    makes = min(works, makes + broughtTo(pool.filter(isSettled), creatures, rich(p)) / 2);
     if (makes >= burns) return Infinity;
     const long = (has + stored) / (burns - makes);
     return works < burns ? min(long, has / (burns - works)) : long;
@@ -189,9 +193,78 @@
     return best || to;
   }
 
+  // ---------- Gatherers ----------
+  // They swim out from a base, take in the plankton around it and bring it home: to a Powerhouse that has run out, into
+  // a Vacuole, or to any other cell with room. When something dangerous comes close they slip back into the bubble
+  const GATHERERS = 4;           // So many a Protector can have at most
+  const GATHER_RANGE = 700;      // They go so far out of the wall
+  const BRINGS = 45, MOST_BROUGHT = 120; // Plankton an hour that each of them finds while its owner is away, and all of a base: the sea holds no more
+  // What a base gets from them an hour, without its owner. rich: how much there is in that water
+  const broughtTo = (homes, creatures, rich = 1) => min(MOST_BROUGHT, sum(homes, p => gatherersOf(p, creatures).length) * BRINGS) * rich;
+  // How close this one may come before they are off home. 0: it is harmless
+  function scareOf(n) {
+    if (n.calm || n.variant === 'golden' || !(n.health > 0)) return 0;
+    if (n.variant === 'boss') return 650;
+    if (['snare', 'burster', 'amoeba', 'amoebaHalf', 'amoebaQuarter'].includes(n.variant)) return n.provoked ? 300 : 170; // These don't come after everybody
+    return n.variant || n.provoked ? 330 : n.type === 'cell' ? 190 : 0; // Wild cells hunt tadpoles that come too near
+  }
+  // Whom one brings its plankton to. pool: those of its base. roomIn: how much somebody can still take
+  function takerFor(at, pool, roomIn) {
+    const rank = (c) => (c.job === 'power' ? ((c.food || 0) < 4 ? 0 : 2) : c.job === 'storage' ? 1 : 3);
+    let best = null, least = Infinity;
+    for (const c of pool) {
+      if (c.type !== 'cell' || roomIn(c) < 1) continue;
+      const cost = rank(c) * 1e5 + hypot(c.x - at.x, c.y - at.y);
+      if (cost < least) { least = cost; best = c; }
+    }
+    return best;
+  }
+  const gap = (a, b) => hypot(a.x - b.x, a.y - b.y);
+  // Inside of the bubble next to it. i: which one of them it is, as each needs a place of its own
+  function shelterFor(homes, g, i, isFree = () => true) {
+    const p = homes.reduce((a, b) => (gap(g, b) < gap(g, a) ? b : a)), r = max(58, (p.circle || 0) * 0.6), from = Math.atan2(g.y - p.y, g.x - p.x) + i * 0.45;
+    const spots = Array.from({ length: 9 }, (_, n) => { const a = from + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 0.6; return { x: p.x + cos(a) * r, y: p.y + sin(a) * r }; });
+    return spots.find(isFree) || spots[0];
+  }
+  // What each of them does now: gatherer → { why: 'fetch', meal }, { why: 'bring', taker }, or { why, to } with 'hide', 'full' or 'rest'.
+  // meals: the plankton around, { id, x, y, n }. foes: { x, y, scare }. held, room: how much one carries, and could still take.
+  // was: what it did up to now. sees: nothing between it and that place
+  function planGatherers(homes, gatherers, { meals, foes, pool, held, room, roomIn, isFit = () => true, was = () => null, sees = () => true, isSafe = () => true, isFree = () => true }) {
+    const plan = new Map(), hungry = [], shelter = (g) => {
+      const old = was(g)?.to, i = gatherers.indexOf(g);
+      return old && homes.some(p => gap(p, old) < max(60, (p.circle || 0) * 0.65)) ? old : shelterFor(homes, g, i, isFree);
+    };
+    for (const g of gatherers) {
+      const before = was(g), more = before?.why === 'hide' ? 90 : 0; // It waits until the danger is really gone
+      if (!isFit(g) || foes.some(f => gap(f, g) < f.scare + more)) { plan.set(g, { why: 'hide', to: shelter(g) }); continue; }
+      const has = held(g), taker = has >= 1 ? takerFor(g, pool, roomIn) : null;
+      if (room(g) < 1 || (before?.why === 'bring' && taker)) plan.set(g, taker ? { why: 'bring', taker } : { why: 'full', to: shelter(g) });
+      else hungry.push({ g, has, taker });
+    }
+    if (!hungry.length) return plan;
+    // Everything within reach goes to whoever is there first
+    const open = meals.filter(m => gapTo(homes, m) < GATHER_RANGE && !foes.some(f => gap(f, m) < f.scare + 30) && isSafe(m)), pairs = [], taken = new Set(), found = new Map();
+    for (const { g } of hungry) for (const meal of open) pairs.push({ g, meal, cost: gap(g, meal) + 0.3 * max(0, gapTo(homes, meal)) - (was(g)?.meal?.id === meal.id ? 60 : 0) - min(80, ((meal.n || 1) - 1) * 10) });
+    let looks = 60; // It takes time to find out whether there is rock in between
+    for (const { g, meal } of pairs.sort((a, b) => a.cost - b.cost)) {
+      if (found.has(g) || taken.has(meal.id)) continue;
+      if (!looks--) break;
+      if (!sees(g, meal)) continue;
+      found.set(g, meal);
+      taken.add(meal.id);
+    }
+    for (const { g, has, taker } of hungry) {
+      const meal = found.get(g), isLaden = has > 0.6 * (has + room(g));
+      if (meal && !(isLaden && taker && gap(g, taker) < gap(g, meal))) plan.set(g, { why: 'fetch', meal });
+      else plan.set(g, taker ? { why: 'bring', taker } : { why: 'rest', to: shelter(g) });
+    }
+    return plan;
+  }
+
   const api = {
-    SOFTENS, OUTLAW, BY_HAND, HAND_RANGE, NIGHT, DEFENDERS, BEGINNER_HOURS, GUARDS, GUARD_BURNS, GUARD_RANGE,
-    idOf, canFight, reachOf, covers, coverOf, bubbleOf, softness, leftAlone, isOnGuard, guardsOf, burnsOf, live, isSettled, poolsOf, poolOf, isBase, hoursOf, homeOf, planGuards, pastOthers, isTooClose
+    SOFTENS, OUTLAW, BY_HAND, HAND_RANGE, NIGHT, DEFENDERS, BEGINNER_HOURS, GUARDS, GATHERERS, GUARD_BURNS, GUARD_RANGE,
+    idOf, canFight, reachOf, covers, coverOf, bubbleOf, softness, leftAlone, isOnGuard, isGatherer, isOnDuty, isAtWork, guardsOf, gatherersOf, burnsOf, live, isSettled, poolsOf, poolOf, isBase, hoursOf, homeOf, planGuards, pastOthers, isTooClose,
+    broughtTo, scareOf, takerFor, shelterFor, planGatherers
   };
   if (isServer) module.exports = api;
   else root.Base = api;

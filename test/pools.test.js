@@ -50,3 +50,12 @@ test('plankton only goes through nanotubes, also between joined cells, and the A
   assert.equal(Base.hoursOf(linked.p, [linked.p, linked.farmer, linked.power], () => 108), Infinity);
   assert.ok(Base.hoursOf(apart.p, [apart.p, apart.farmer, apart.power], () => 108) < 1);
 });
+
+test('nobody burns plankton for ATP there is no room for', () => {
+  const p = protector(0, { atp: Structures.atpHeld(protector(0)) }), power = cell('w', 60, { job: 'power', food: 20, atp: 3 }), all = [p, power], shift = Structures.shiftOf(all, Base.poolsOf(all));
+  for (let i = 0; i < 300; i++) { p.atp -= 1 / 3600; Structures.workStep(shift, {}, () => 1); } // Five minutes of a Protector's life
+  assert.equal(power.food, 20);
+  Structures.takeAtp(Base.poolOf(p, all), 1);
+  for (let i = 0; i < 61; i++) Structures.workStep(shift, {}, () => 1);
+  assert.equal(power.food, 18); // One round, for what somebody has used
+});

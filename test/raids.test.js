@@ -22,7 +22,7 @@ function sea(creatures, savedAt) {
   if (savedAt) saves.put('work', '*', { at: savedAt, away: {}, nextRaid: {} });
   const sleepersOf = (name) => Object.values(npcs).filter(c => c.ownerName === name);
   const colonies = createColonies({
-    io: { emit() {} }, npcs: () => npcs, players: () => ({}), activePlayers: () => [], tell: (...what) => told.push(what), tellNear() {}, strike() {},
+    io: { emit() {} }, npcs: () => npcs, players: () => ({}), activePlayers: () => [], tell: (...what) => told.push(what), tellNear() {}, strike() {}, food: () => ({}), eat: () => false,
     beginnerTime: 0, sleepersOf, farmRate: () => 1,
     handleNPCDeath(c) { delete npcs[c.id]; colonies.sleeperLost(c); if (!sleepersOf('A').length) colonies.colonyLost('A'); }
   });
@@ -65,6 +65,22 @@ test('a bacterium and a Powerhouse keep a large Protector going, if a nanotube l
     assert.equal(p.circle > 0, isGoing, `${how}: ${p.circle}`);
     if (isGoing) assert.ok(p.atp > 20, `${how}: ${p.atp}`);
   }
+});
+
+test('gatherers go on bringing plankton home, as much as the sea there holds', () => {
+  const gatherer = { type: 'tadpole', gathers: 'c0', perks: ['gather'] }, base = [{ hasProtector: true, atp: 5 }, { job: 'power', x: 60 }, { job: 'storage', x: -60 }], hours = 8;
+  const after = (...more) => {
+    const { colonies, cells } = sea([...base, ...more], Date.now() - hours * 3600000), told = [];
+    colonies.catchUp();
+    const [p, power, store] = cells(), atp = cells().reduce((sum, c) => sum + (c.atp || 0), 0);
+    return { circle: p.circle, atp, store: Math.round(store.food), power: Math.round(power.food), told };
+  };
+  const alone = after(), one = after({ ...gatherer, x: 400 }), two = after({ ...gatherer, x: 400 }, { ...gatherer, y: 500 });
+  assert.equal(alone.circle, 0); // 5 ATP are gone after five hours
+  assert.ok(one.circle > 0 && one.atp > 70, `${one.atp} ATP`); // 45 plankton an hour are far more than the Protector needs
+  assert.ok(one.store > 100, `${one.store} in the Vacuole`); // So the rest is kept, as there is no more room for ATP
+  assert.ok(two.store + two.power > one.store, `${two.store} with two of them`);
+  assert.equal(after({ ...gatherer, gathers: 'gone' }).circle, 0); // Nobody it belongs to
 });
 
 // A server on which the next raid on this colony is due as soon as it has started again

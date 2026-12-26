@@ -178,6 +178,14 @@ const world = createWorld({
 });
 
 // Cells with jobs, raids, and what colonies do while their owners are away (see colonies.js)
+// Someone other than a player's own creature takes in a plankton. Returns false if it is gone already
+function eatUp(id) {
+  if (!Object.hasOwn(food, id)) return false;
+  delete food[id];
+  crowd.emit('foodEaten', { foodId: id });
+  return true;
+}
+
 const colonies = createColonies({
   io: crowd,
   handleNPCDeath: (npc) => handleNPCDeath(npc),
@@ -185,6 +193,8 @@ const colonies = createColonies({
   npcs: () => npcs,
   tell: (name, event, data) => people.tell(name, event, data),
   playerOf: (socketId) => players[socketId],
+  food: () => food,
+  eat: eatUp,
   activePlayers: expansion.activePlayers,
   closestCreature(npc, range) {
     let best = null;
@@ -217,10 +227,7 @@ const wildlife = createWildlife({
   players: () => players,
   npcs: () => npcs,
   food: () => food,
-  eat(item) {
-    crowd.emit('foodEaten', { foodId: item.id });
-    delete food[item.id];
-  },
+  eat: (item) => eatUp(item.id),
   spawnVariant: expansion.spawnVariant,
   damageNPC: expansion.damageNPC,
   damageOf: (npc) => expansion.npcDamage(npc),
@@ -367,7 +374,7 @@ function pushApart(npc) {
   if (npc.home && !npc.home.room) return; // What stands still asleep, like a wall, isn't shoved about: the others give way
   for (const other of around(npc.x, npc.y, npc.radius)) {
     if (other === npc || (npc.body && npc.body.id === other.body?.id)) continue; // Joined cells sit closer than others can
-    if ((npc.isCovered || npc.circle) && (!other.isIdlePlayer || (Base.isOnGuard(other) && !Base.isOnGuard(npc)))) continue; // Nobody shoves those in a Protector's circle, their own guards neither
+    if ((npc.isCovered || npc.circle) && (!other.isIdlePlayer || (Base.isOnDuty(other) && !Base.isOnDuty(npc)))) continue; // Nobody shoves those in a Protector's circle, their own guards neither
     const dx = npc.x - other.x, dy = npc.y - other.y;
     const distance = Math.sqrt(dx * dx + dy * dy), overlap = npc.radius + other.radius - distance;
     if (overlap <= 0 || distance === 0) continue;

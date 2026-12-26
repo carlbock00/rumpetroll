@@ -34,7 +34,7 @@
     family: { icon: '🐣', name: 'Family', group: 'Growing', of: 'creatures', want: [5, 15, 40], about: (n) => `Have ${n} creatures` },
     body: { icon: '🔗', name: 'One body', group: 'Growing', of: 'body', want: [3, 7, 15], about: (n) => `Join ${n} of them into one body` },
     roles: { icon: '🎭', name: 'Many talents', group: 'Growing', of: 'roles', want: [3, 6, 9], about: (n) => `Have cells with ${n} different jobs` },
-    research: { icon: '🌳', name: 'Curious mind', group: 'Growing', of: 'research', want: [5, 12, 26], about: (n) => (n === 26 ? 'Research all of the colony tree' : `Research ${n} things in the colony tree`) },
+    research: { icon: '🌳', name: 'Curious mind', group: 'Growing', of: 'research', want: [5, 12, 27], about: (n) => (n === 27 ? 'Research all of the colony tree' : `Research ${n} things in the colony tree`) },
     level: { icon: '⭐', name: 'Growing up', group: 'Growing', of: 'level', want: [5, 15, 30], about: (n) => `Reach colony level ${n}` },
 
     biomes: { icon: '🧭', name: 'Explorer', group: 'Exploring', of: 'biomes', want: [2, 5, 8], about: (n) => (n === 8 ? 'Find all biomes' : `Find ${n} biomes beyond the open ocean`) },
@@ -66,7 +66,7 @@
     return {
       nights: 0, held: 0, kills: 0, golden: 0, leviathans: 0, eaten: 0, ...n,
       protectors: creatures.filter(c => c.hasProtector).length, fuel: home ? Math.floor(Structures.atpOf(Base.poolOf(home, creatures)) + 1e-6) : 0, fighters: creatures.filter(Base.canFight).length,
-      home: Number(!!home?.circle && creatures.every(c => c.hasProtector || Base.coverOf(c, creatures))),
+      home: Number(!!home?.circle && creatures.every(c => c.hasProtector || Base.coverOf(c, creatures) || Base.isAtWork(c, creatures))),
       farmers: creatures.filter(isFarmer).length, powerhouses: creatures.filter(c => c.job === 'power').length,
       supplied: Number(!!home && Structures.networks(creatures).some(net => net.some(isFarmer) && net.some(c => c.job === 'power' && Base.poolOf(home, creatures).includes(c)))),
       cells: creatures.filter(c => c.type === 'cell').length, creatures: creatures.length, body: max(0, ...Object.values(bodies)), roles: roles.size,

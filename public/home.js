@@ -1,13 +1,13 @@
 // The base in the browser: the circle a Protector opens where it stands still, the ATP it lives on
 // and how one makes some by hand, what flows through nanotubes, the call that brings everybody home,
-// and the guards. The rules are in base.js. While nobody is here the server goes on with all of it
+// the guards, and those who gather. The rules are in base.js. While nobody is here the server goes on with all of it
 // (night.js). Loaded before game.js, sharing its scope.
 const Home = (() => {
   const { hypot, atan2, sin, cos, min, max, floor, exp, PI } = Math, TAU = 2 * PI;
   const byId = (id) => document.getElementById(id);
   const SETTLES = 700, OPENS_IN = 2200, SHUTS_IN = 350; // It stands still for so long, then the circle opens. In ms
   const STILL = 0.9;             // Pixels per step: a push doesn't shut it, swimming does
-  const { OUTLAW, BY_HAND, HAND_RANGE, GUARDS } = Base;
+  const { OUTLAW, BY_HAND, HAND_RANGE } = Base;
 
   // ---------- The circle ----------
   const protectors = () => myTadpoles.filter(t => t.hasProtector);
@@ -23,8 +23,8 @@ const Home = (() => {
     lastAt = now;
     if (isSecondaryWindow) return;
     for (const p of myTadpoles) {
-      if (p.guards && p.type !== 'tadpole') p.guards = null;
-      if (Base.isOnGuard(p) && hasOrders(p)) orderedAt.set(p, Date.now()); // Then it goes back to its post by itself
+      if ((p.guards || p.gathers) && p.type !== 'tadpole') p.guards = p.gathers = null;
+      if (Base.isOnDuty(p) && hasOrders(p)) orderedAt.set(p, Date.now()); // Then it goes back to its post by itself
       p.bare = Date.now() < (p.outlawUntil || 0); // For others to see
       if (!p.hasProtector) { p.circle = 0; continue; }
       const lead = anchorOf(p);
@@ -61,7 +61,7 @@ const Home = (() => {
     if (!open.length) return;
     for (const lead of unitsOf(myTadpoles)) {
       const mates = matesOf(lead), speed = topSpeedOf(lead);
-      if (lead.bornFrom || Base.isOnGuard(lead)) continue; // Guards go in and out as they please
+      if (lead.bornFrom || Base.isOnDuty(lead)) continue; // Guards and gatherers go in and out as they please
       let known = sides.get(lead);
       if (!known) sides.set(lead, known = new Map());
       for (const p of open) {
@@ -321,16 +321,16 @@ const Home = (() => {
   }
 
   // ---------- How long it lasts ----------
-  const farmsOf = (tad) => farmsAnHour(tad), paceAt = (tad) => Biomes.valueAt('atp', tad.x, tad.y);
+  const farmsOf = (tad) => farmsAnHour(tad), paceAt = (tad) => Biomes.valueAt('atp', tad.x, tad.y), richAt = (tad) => Biomes.valueAt('food', tad.x, tad.y);
   let known = { at: 0 };         // Looked up once a second: { p, hours, outside }
   function state() {
     if (Date.now() - known.at < 1000 && myTadpoles.includes(known.p)) return known;
     const p = Base.homeOf(myTadpoles);
-    return known = { at: Date.now(), p, hours: p ? Base.hoursOf(p, myTadpoles, farmsOf, paceAt) : 0, outside: strays() };
+    return known = { at: Date.now(), p, hours: p ? Base.hoursOf(p, myTadpoles, farmsOf, paceAt, richAt) : 0, outside: strays() };
   }
   const hours = () => state().hours;
   // Those who would sleep outside of any circle
-  const strays = () => myTadpoles.filter(t => !t.hasProtector && !Base.coverOf(t, myTadpoles) && !Base.isOnGuard(t));
+  const strays = () => myTadpoles.filter(t => !t.hasProtector && !Base.coverOf(t, myTadpoles) && !Base.isOnDuty(t));
 
   // ---------- Everybody home ----------
   const returning = new Set();   // Bacteria that farm again once they are there
@@ -368,21 +368,39 @@ const Home = (() => {
     return null;
   }
 
-  // ---------- Guards ----------
-  const canGuard = (tad) => tad?.type === 'tadpole' && hasPerk(tad, 'guard');
-  const placesAt = (p) => GUARDS - Base.guardsOf(p, myTadpoles).length;
-  const postFor = (tad) => protectors().filter(p => placesAt(p) > 0).sort((a, b) => distanceBetween(tad, a) - distanceBetween(tad, b))[0] || null;
-  // It takes up its post, or leaves it. Returns false if there is none
-  function toggleGuard(tad) {
-    const p = tad.guards ? null : postFor(tad);
-    if (!tad.guards && !p) return false;
-    Object.assign(tad, { guards: p ? p.id : null, group: null, moveTarget: null, attackTarget: null, reachedTarget: null });
+  // ---------- On duty ----------
+  // What a tadpole can do for a base by itself, once it has learnt how. field: holds the id of the Protector it does it for.
+  // most: so many each Protector can have
+  const DUTIES = {
+    guard: { field: 'guards', most: Base.GUARDS, start: 'Guard', stop: 'Stand down' },
+    gather: { field: 'gathers', most: Base.GATHERERS, start: 'Gather', stop: 'Stand down' }
+  };
+  const canDo = (tad, duty) => tad?.type === 'tadpole' && hasPerk(tad, duty);
+  // The closest Protector that has a place left for it
+  function postFor(tad, duty) {
+    const { field, most } = DUTIES[duty], isFree = (p) => myTadpoles.filter(t => t !== tad && t.type === 'tadpole' && t[field] === p.id).length < most;
+    return protectors().filter(isFree).sort((a, b) => distanceBetween(tad, a) - distanceBetween(tad, b))[0] || null;
+  }
+  // It takes up its duty, or leaves it. Returns false if there is no Protector for it
+  function toggleDuty(tad, duty) {
+    const { field } = DUTIES[duty], p = tad[field] ? null : postFor(tad, duty);
+    if (!tad[field] && !p) return false;
+    Object.assign(tad, { guards: null, gathers: null, group: null, moveTarget: null, attackTarget: null, reachedTarget: null, [field]: p ? p.id : null });
     if (p) moveTarget = attackTarget = null;
     orderedAt.delete(tad);
     syncCreaturesToServer();
     updateSelectionCount();
     return true;
   }
+  // Where it belongs is gone: to the next one, if there is any
+  function isPosted(tad, duty) {
+    const { field } = DUTIES[duty];
+    if (myTadpoles.find(t => t.id === tad[field])?.hasProtector) return true;
+    tad[field] = postFor(tad, duty)?.id || null;
+    return false;
+  }
+  const isWaiting = (tad) => Date.now() - (orderedAt.get(tad) || 0) < RETURNS && !wasJustHit(tad, Date.now()); // For another order
+
   let plan = { at: -1e9, of: new Map() }; // guard → { foe } or { to }, looked at a few times a second
   const orderedAt = new Map();   // guard → when it last had an order of yours
   const RETURNS = 5000;          // So long it waits for the next one before it goes back to its post, in ms
@@ -393,7 +411,7 @@ const Home = (() => {
       const homes = pool.filter(t => t.hasProtector), guards = homes.flatMap(p => Base.guardsOf(p, myTadpoles)).filter(t => !hasOrders(t));
       if (!guards.length) continue;
       const found = Base.planGuards(homes, guards, foes, clock.now(), {
-        others: myTadpoles.filter(t => !Base.isOnGuard(t) && hypot(t.vx, t.vy) < 0.4), isFree: ({ x, y }) => Terrain.distanceAt(x, y) > 14,
+        others: myTadpoles.filter(t => !Base.isOnDuty(t) && hypot(t.vx, t.vy) < 0.4), isFree: ({ x, y }) => Terrain.distanceAt(x, y) > 14,
         isFit: (t) => t.health > maxHealthOf(t) * (before.get(t)?.isHurt ? 0.7 : 0.3), onto: (t) => before.get(t)?.foe
       });
       for (const [t, task] of found) plan.of.set(t, { ...task, isHurt: t.health <= maxHealthOf(t) * (before.get(t)?.isHurt ? 0.7 : 0.3) });
@@ -401,11 +419,8 @@ const Home = (() => {
   }
   // What it does by itself, as groupDuty() says for the others. It is asked for that once it has no orders
   function guardDuty(tad) {
-    if (!myTadpoles.find(t => t.id === tad.guards)?.hasProtector) { // It is gone: to the next one, if there is any
-      tad.guards = postFor(tad)?.id || null;
-      return null;
-    }
-    if (Date.now() - (orderedAt.get(tad) || 0) < RETURNS && !wasJustHit(tad, Date.now())) return { rest: true };
+    if (!isPosted(tad, 'guard')) return null;
+    if (isWaiting(tad)) return { rest: true };
     if (performance.now() - plan.at > 180) planGuards();
     const task = plan.of.get(tad);
     if (task?.foe && isAlive(task.foe)) return { attack: task.foe };
@@ -413,6 +428,53 @@ const Home = (() => {
     const far = distanceBetween(tad, task.to);
     return { swim: { to: Base.pastOthers(tad, task.to, myTadpoles.filter(t => t !== tad && !Base.isOnGuard(t))), pace: far > 160 ? 1 : 0.55, through: far > 60 ? 1 : 0 } };
   }
+
+  // ---------- Gatherers ----------
+  let round = { at: -1e9, of: new Map() }; // gatherer → what it does now, see planGatherers() in base.js
+  const roomAt = (c) => (c.job === 'storage' ? Structures.storageRoom(c, 'plankton') : roomFor(c, 'plankton'));
+  function planGatherers() {
+    const before = round.of, foes = [...Object.values(npcs).filter(n => !n.isIdlePlayer).map(n => ({ x: n.x, y: n.y, scare: Base.scareOf(n) })).filter(f => f.scare), ...strangersAtUs().map(({ x, y }) => ({ x, y, scare: 330 }))];
+    round = { at: performance.now(), of: new Map() };
+    const gatherers = myTadpoles.filter(t => Base.isGatherer(t) && !hasOrders(t));
+    if (!gatherers.length) return;
+    // Single plankton, and piles of it. Not what one has just thrown away
+    const piles = Object.values(looseItems).filter(i => inStacks(i.kind) && !i.sealed && !i.asked && !i.pass && i.owner !== socket.id && !i.isUnwanted), meals = [...Object.values(food).map(({ id, x, y }) => ({ id, x, y, n: 1 })), ...piles.map(({ id, x, y, n }) => ({ id, x, y, n }))];
+    for (const pool of Base.poolsOf(myTadpoles)) {
+      const homes = pool.filter(t => t.hasProtector), team = gatherers.filter(t => homes.some(p => p.id === t.gathers));
+      if (!team.length) continue;
+      const plan = Base.planGatherers(homes, team, {
+        meals, foes, pool, held: (t) => heldOf(t, 'plankton'), room: (t) => roomFor(t, 'plankton'), roomIn: roomAt, was: (t) => before.get(t), sees: canGetTo, isSafe: isSafeFor(team, homes[0]),
+        isFit: (t) => t.health > maxHealthOf(t) * (before.get(t)?.why === 'hide' ? 0.8 : 0.4), isFree: ({ x, y }) => Terrain.distanceAt(x, y) > 14
+      });
+      for (const [t, task] of plan) round.of.set(t, task);
+    }
+  }
+  // It hands over what it has. Beads fly across, so one sees where the plankton comes from
+  function unload(tad, taker) {
+    const n = min(heldOf(tad, 'plankton'), floor(roomAt(taker)));
+    if (n < 1) return;
+    changeItem(tad, 'plankton', -n);
+    changeItem(taker, 'plankton', n);
+    for (let i = 0; i < min(n, 8); i++) fly('plankton', tad, taker, i * 55);
+    spawnDamageText(taker.x, taker.y - taker.radius - 14, 0, `+${n}`);
+  }
+  function gatherDuty(tad) {
+    if (!isPosted(tad, 'gather')) return null;
+    if (isWaiting(tad)) return { rest: true };
+    if (performance.now() - round.at > 220) planGatherers();
+    const task = round.of.get(tad);
+    if (!task) return { rest: true };
+    if (task.why === 'fetch') return { swim: { to: task.meal, through: 1 } }; // Through it, on to the next
+    const to = task.taker || task.to, far = distanceBetween(tad, to);
+    if (task.taker && far < task.taker.radius + 30) {
+      unload(tad, task.taker);
+      round.at = -1e9; // What next?
+      return { rest: true };
+    }
+    if (!task.taker && far < 12) return { rest: true };
+    return { swim: { to: Base.pastOthers(tad, to, myTadpoles.filter(t => t !== tad && t !== to && !Base.isOnDuty(t))), pace: task.taker || task.why === 'hide' ? 1 : 0.6, through: far > 60 ? 1 : 0 } };
+  }
+  const taskOf = (tad) => round.of.get(tad) || null;
 
   // ---------- On the creature's card ----------
   const CHARGES = 12;
@@ -473,21 +535,24 @@ const Home = (() => {
       if (make()) again = setInterval(() => { if (Date.now() - from > 420 && !make()) stop(); }, 140);
     });
     for (const event of ['pointerup', 'pointercancel', 'blur']) addEventListener(event, stop);
-    byId('guardBtn').addEventListener('click', () => {
+    for (const [duty, { most }] of Object.entries(DUTIES)) byId(`${duty}Btn`).addEventListener('click', () => {
       const tad = selectedCreature();
-      if (canGuard(tad) && !toggleGuard(tad)) spawnDamageText(tad.x, tad.y - 20, 0, protectors().length ? `Each Protector has ${GUARDS} already` : 'Needs a Protector');
+      if (canDo(tad, duty) && !toggleDuty(tad, duty)) spawnDamageText(tad.x, tad.y - 20, 0, protectors().length ? `Each Protector has ${most} already` : 'Needs a Protector');
     });
     setInterval(() => { if (isPlaying()) live(); }, 1000);
   }
   function updateButtons() {
-    const tad = selectedCreature(), guard = byId('guardBtn');
-    guard.classList.toggle('hidden', !canGuard(tad));
-    guard.classList.toggle('on', !!tad?.guards);
-    guard.textContent = tad?.guards ? 'Stand down' : 'Guard';
+    const tad = selectedCreature();
+    for (const [duty, { field, start, stop }] of Object.entries(DUTIES)) {
+      const button = byId(`${duty}Btn`), isOn = !!tad?.[field];
+      button.classList.toggle('hidden', !canDo(tad, duty));
+      button.classList.toggle('on', isOn);
+      button.textContent = isOn ? stop : start;
+    }
   }
 
   return {
     init, update, hold, isKept, isAcross, draw, drawFront, show, isRooted, coverOf, softness, strikesAt, wave, sleeperHit, poolOf, isInBase, roomIn, atp, spend, takesAtp, ferment, whyNot, passed, state, hours, strays, callAll,
-    canGuard, toggleGuard, postFor, guardDuty, updateButtons, isLit: () => !button.classList.contains('hidden') && !button.classList.contains('lack'), get button() { return button; }
+    DUTIES, canDo, toggleDuty, postFor, guardDuty, gatherDuty, taskOf, updateButtons, isLit: () => !button.classList.contains('hidden') && !button.classList.contains('lack'), get button() { return button; }
   };
 })();

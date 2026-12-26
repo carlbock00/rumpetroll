@@ -1,6 +1,7 @@
 // What protects a colony. New ones can't be attacked for a while, but by those they have attacked
 // themselves. Later, whoever sleeps in the circle of a Protector gets only a tenth of every blow,
-// as long as that has ATP (public/base.js). Its guards swim round it, and go for what comes too close.
+// as long as that has ATP (public/base.js). Its guards swim round it, and go for what comes too close,
+// and its gatherers go on swimming out and coming home.
 // All sleepers rise against another player who strikes at one of them, and against a wild creature
 // that hurts one.
 const Base = require('./public/base');
@@ -14,6 +15,8 @@ const LEASH = 450;             // They don't follow anyone further than this fro
 const REACH = 80;
 const IDLE_SPEED = 2;          // Pixels per step at most, while they swim about
 const GUARD_SPEED = 3;         // And of guards on their round
+const GATHER_SPEED = 5, FLIGHT = 8; // And of those who gather, on their way and when they flee into the bubble
+const LOAD = 6;                // Plankton one takes in before it comes home. That is for others to see: what it brings is worked out in colonies.js
 
 module.exports = function createNight(ctx) {
   const { state, beginnerTime } = ctx;
@@ -48,7 +51,7 @@ module.exports = function createNight(ctx) {
       isOver = Base.live(p, guards.length, seconds) || isOver;
       p.circle = Base.reachOf(p);
     }
-    if (Date.now() - now < 5000 && cells.some(Base.isOnGuard)) watch(cells, now); // Not while the past is caught up on
+    if (Date.now() - now < 5000 && cells.some(Base.isOnDuty)) watch(cells, now); // Not while the past is caught up on
     for (const c of cells) {
       if (c.bare && now >= c.bareUntil) c.bare = false; // It had attacked somebody just before its owner left
       c.isCovered = !c.bare && !!Base.coverOf(c, protectors);
@@ -62,27 +65,62 @@ module.exports = function createNight(ctx) {
   // ---------- Guards ----------
   // What they go for: whatever is angry, and wild cells, which hunt tadpoles
   const isMenace = (n) => !n.isIdlePlayer && !n.calm && n.variant !== 'golden' && n.health > 0 && (n.provoked || !!n.variant || n.type === 'cell');
-  const posts = new WeakMap(); // guard → { homes, to }: the Protectors of its base, and where it swims to
+  const posts = new WeakMap(); // guard or gatherer → { homes, to, ... }: the Protectors of its base, and where it swims to
+  const isFree = ({ x, y }) => Terrain.distanceAt(x, y) > 14;
+  const othersNear = (c, cells) => cells.filter(o => o !== c && !Base.isOnDuty(o) && Math.hypot(o.x - c.x, o.y - c.y) < 260);
   // All guards of a base share the work (planGuards() in base.js). Once a second
   function watch(cells, now) {
     const near = Object.values(ctx.npcs()).filter(n => isMenace(n) && cells.some(p => p.hasProtector && Math.abs(n.x - p.x) < 800 && Math.abs(n.y - p.y) < 800));
     for (const pool of Base.poolsOf(cells)) {
-      const homes = pool.filter(c => c.hasProtector), guards = homes.flatMap(p => Base.guardsOf(p, cells));
+      const homes = pool.filter(c => c.hasProtector), guards = homes.flatMap(p => Base.guardsOf(p, cells)), gatherers = homes.flatMap(p => Base.gatherersOf(p, cells));
+      if (gatherers.length) sendOut(homes, pool, gatherers, cells);
       if (!guards.length) continue;
       const plan = Base.planGuards(homes, guards, near, now, {
-        others: cells.filter(c => !Base.isOnGuard(c)), isFree: ({ x, y }) => Terrain.distanceAt(x, y) > 14,
+        others: cells.filter(c => !Base.isOnDuty(c)), isFree,
         isFit: (c) => c.health > c.maxHealth * (posts.get(c)?.isHurt ? 0.7 : 0.3), onto: (c) => roused.get(c)?.foe
       });
       for (const [c, { foe, to }] of plan) {
-        const isHurt = c.health <= c.maxHealth * (posts.get(c)?.isHurt ? 0.7 : 0.3), others = cells.filter(o => o !== c && !Base.isOnGuard(o) && Math.hypot(o.x - c.x, o.y - c.y) < 260);
+        const isHurt = c.health <= c.maxHealth * (posts.get(c)?.isHurt ? 0.7 : 0.3), others = othersNear(c, cells);
         posts.set(c, { homes, to: to || posts.get(c)?.to || c.home, others, isHurt });
         if (foe && roused.get(c)?.foe !== foe) rouse(c, foe, now);
       }
     }
   }
-  function patrol(c, { to, others }, now) {
+  function patrol(c, { to, others }, now, speed = GUARD_SPEED) {
     const past = Base.pastOthers(c, to, others), way = Terrain.headFor(c, past, c.radius, 500, now);
-    Object.assign(c, Idling.drift(c, way, GUARD_SPEED));
+    Object.assign(c, Idling.drift(c, way, speed));
+  }
+
+  // ---------- Gatherers ----------
+  const loads = new WeakMap(); // gatherer → how much it has taken in since it was home
+  const roomIn = (c) => (c.job === 'storage' ? Structures.storageRoom(c, 'plankton') : Creature.roomForFood(c) - (c.food || 0));
+  // Once a second. Any other player who comes close sends them home, too
+  function sendOut(homes, pool, gatherers, cells) {
+    const isNear = (o) => homes.some(p => Math.abs(o.x - p.x) < 1300 && Math.abs(o.y - p.y) < 1300);
+    const foes = Object.values(ctx.npcs()).filter(n => !n.isIdlePlayer && isNear(n)).map(n => ({ x: n.x, y: n.y, scare: Base.scareOf(n) })).filter(f => f.scare);
+    for (const p of Object.values(ctx.players())) if (!p.isDead) for (const c of p.creatures || []) if (isNear(c)) foes.push({ x: c.x, y: c.y, scare: 330 });
+    const plan = Base.planGatherers(homes, gatherers, {
+      meals: Object.values(ctx.food()).filter(isNear).map(({ id, x, y }) => ({ id, x, y, n: 1 })), foes, pool, isFree, roomIn,
+      held: (c) => loads.get(c) || 0, room: (c) => LOAD - (loads.get(c) || 0), was: (c) => posts.get(c), isFit: (c) => c.health > c.maxHealth * (posts.get(c)?.why === 'hide' ? 0.8 : 0.4),
+      sees: (c, meal) => Terrain.freeLine(c.x, c.y, meal.x, meal.y, 7)
+    });
+    gatherers.forEach((c, i) => {
+      const task = plan.get(c);
+      posts.set(c, { homes, home: Base.shelterFor(homes, c, i, isFree), others: othersNear(c, cells).filter(o => o !== task.taker), ...task, to: task.meal || task.taker || task.to });
+    });
+  }
+  // One step. Where nobody sees it, it is simply at home
+  function gather(c, post, now, isSeen) {
+    if (!isSeen) {
+      if (!Base.coverOf(c, post.homes)) Object.assign(c, { x: post.home.x, y: post.home.y, vx: 0, vy: 0 });
+      return;
+    }
+    const far = Math.hypot(post.to.x - c.x, post.to.y - c.y);
+    if (post.meal && far < 26) {
+      if (ctx.eat(post.meal.id)) loads.set(c, (loads.get(c) || 0) + 1);
+      post.meal = null;
+    } else if (post.taker && far < post.taker.radius + 34) loads.delete(c);
+    else if (far > 10) patrol(c, post, now, post.why === 'hide' ? FLIGHT : GATHER_SPEED);
   }
 
   // ---------- Fighting back ----------
@@ -126,6 +164,7 @@ module.exports = function createNight(ctx) {
   // near. Then those left in peace swim about a little; nobody else would notice
   function stir(c, now, isSeen) {
     const r = roused.get(c), post = posts.get(c), isOnPost = !!post?.homes.some(p => p.circle > 0 && p.health > 0) && Base.isOnGuard(c);
+    if (Base.isGatherer(c) && post?.homes.some(p => p.health > 0) && !r?.foe && !c.provokedBy) { roused.delete(c); c.provoked = false; return gather(c, post, now, isSeen); }
     if (isOnPost && r?.foe && !Base.isTooClose(post.homes, r.foe, 60)) r.foe = null; // It has got away: back on the round
     if (isOnPost && !r?.foe && !c.provokedBy) { roused.delete(c); c.provoked = false; return isSeen && patrol(c, post, now); }
     if (!r) return isSeen && !c.provoked && idle(c, now);
