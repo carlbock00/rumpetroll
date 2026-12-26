@@ -557,7 +557,7 @@ body {
 .atp-more > .waits { color: #ffe3a6; } .atp-more > .waits::before { background: #ffcf5c; }
 .atp-more > .lacks { color: #ffb4a2; } .atp-more > .lacks::before { background: #ff6b52; box-shadow: 0 0 7px #ff6b52; }
 @keyframes runs { 50% { opacity: 0.45; } }
-#guardBtn.on, #gatherBtn.on { color: rgb(128, 236, 222); background: rgba(128, 236, 222, 0.16); }
+#guardBtn.posted, #gatherBtn.posted { color: rgb(128, 236, 222); background: rgba(128, 236, 222, 0.16); }
 .atp-more button { flex: none; padding: 4px 8px; border: 1px solid rgba(var(--tone), 0.6); border-radius: 13px; color: rgb(var(--tone)); font: 600 12px var(--font); background: rgba(var(--tone), 0.12); cursor: pointer; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .atp-more button:hover { background: rgba(var(--tone), 0.24); }
 .atp-more button:active { transform: scale(0.96); }

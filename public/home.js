@@ -23,7 +23,7 @@ const Home = (() => {
     lastAt = now;
     if (isSecondaryWindow) return;
     for (const p of myTadpoles) {
-      if ((p.guards || p.gathers) && p.type !== 'tadpole') p.guards = p.gathers = null;
+      if ((p.guards || p.gathers) && (p.type !== 'tadpole' || bodyOf(p))) p.guards = p.gathers = null; // Part of a larger creature now
       if (Base.isOnDuty(p) && hasOrders(p)) orderedAt.set(p, Date.now()); // Then it goes back to its post by itself
       p.bare = Date.now() < (p.outlawUntil || 0); // For others to see
       if (!p.hasProtector) { p.circle = 0; continue; }
@@ -375,7 +375,7 @@ const Home = (() => {
     guard: { field: 'guards', most: Base.GUARDS, start: 'Guard', stop: 'Stand down' },
     gather: { field: 'gathers', most: Base.GATHERERS, start: 'Gather', stop: 'Stand down' }
   };
-  const canDo = (tad, duty) => tad?.type === 'tadpole' && hasPerk(tad, duty);
+  const canDo = (tad, duty) => tad?.type === 'tadpole' && hasPerk(tad, duty) && !bodyOf(tad);
   // The closest Protector that has a place left for it
   function postFor(tad, duty) {
     const { field, most } = DUTIES[duty], isFree = (p) => myTadpoles.filter(t => t !== tad && t.type === 'tadpole' && t[field] === p.id).length < most;
@@ -546,7 +546,7 @@ const Home = (() => {
     for (const [duty, { field, start, stop }] of Object.entries(DUTIES)) {
       const button = byId(`${duty}Btn`), isOn = !!tad?.[field];
       button.classList.toggle('hidden', !canDo(tad, duty));
-      button.classList.toggle('on', isOn);
+      button.classList.toggle('posted', isOn);
       button.textContent = isOn ? stop : start;
     }
   }
