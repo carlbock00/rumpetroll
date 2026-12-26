@@ -216,7 +216,7 @@ const Tadpoles = (() => {
       ctx.restore();
     }
   }
-  // What a film of soap has to go round (bubbles.js): the head, and the tail almost to its end
+  // Its shape, for when the film of a bubble bursts open around it (bubbles.js): the head, and the tail almost to its end
   function dress(entity, x, y, R) {
     const line = [{ x, y }, ...entity.tail.slice(0, Math.max(3, Math.ceil(entity.tail.length * 0.7))).filter(p => Math.hypot(p.x - x, p.y - y) > R * 1.15)], n = line.length - 1, a = entity.angle || 0, sides = [[], []];
     for (let i = 1; i <= n; i++) {

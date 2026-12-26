@@ -362,7 +362,7 @@ function takeHit(tad, from, damage, { pierce, crit, angle } = {}) {
   const cover = victim.circle ? victim : Home.coverOf(victim);
   if (cover) {
     Home.wave(cover, from);
-    if (cover !== victim) Bubbles.hit(victim, Math.atan2(victim.y - from.y, victim.x - from.x));
+    if (cover !== victim) Bubbles.hit(victim);
   }
   if (from.id && npcs[from.id]) {
     reflectDamage(victim, from, damage);

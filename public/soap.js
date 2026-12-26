@@ -1,10 +1,10 @@
 // Soap: the colours that light makes in a film thinner than its own waves. They flow over the large
-// bubble a Protector blows, and over the film on everybody inside of it. Worked out point by
-// point, a few times a second, into two small pictures that all bubbles share. Who is in one is up to
-// home.js and bubbles.js. Loaded before those, sharing the scope of game.js.
+// bubble a Protector blows. Worked out point by point, a few times a second, into a small picture
+// that all bubbles share. Who is in one is up to home.js and bubbles.js. Loaded before those,
+// sharing the scope of game.js.
 const Soap = (() => {
   const { PI, sin, cos, min, max, floor, round, sqrt, hypot, atan2, asin, exp, abs } = Math, TAU = 2 * PI;
-  const BALL = 256, FLAT = 128, MAP = 256; // Sizes of the pictures, and of the maps that say how thick the film is. In pixels
+  const BALL = 256, MAP = 256; // Sizes of the pictures, and of the maps that say how thick the film is. In pixels
   const EVERY = 45;              // The colours move on this often, in ms
   const SHADES = 1024, ROUNDS = 3; // From the thinnest to the thickest it goes through all its colours so often
   const POINTS = 96;             // Of the outline of a bubble
@@ -49,7 +49,7 @@ const Soap = (() => {
     return map;
   }
 
-  let maps = null, ball = null, flat = null, paintedAt = -1e9;
+  let maps = null, ball = null, paintedAt = -1e9;
   function prepare() {
     if (maps) return;
     maps = [stirred(1), stirred(2)];
@@ -73,7 +73,6 @@ const Soap = (() => {
     }
     for (const key of ['at', 'v']) ball[key] = Int32Array.from(ball[key]);
     for (const key of ['u', 'way', 'low', 'clear', 'glow']) ball[key] = Float32Array.from(ball[key]);
-    flat = picture(FLAT);
   }
 
   // Both maps drift, each its own way
@@ -91,11 +90,6 @@ const Soap = (() => {
       dots[at[i]] = shade((90 + thick * 800 + low[i]) * way[i]) | min(255, (clear[i] + glow[i] * haze) * 255) << 24;
     }
     ball.g.putImageData(ball.image, 0, 0);
-    for (let j = 0, i = 0; j < FLAT; j++) for (let k = 0; k < FLAT; k++, i++) { // The same on something flat, without a seam
-      const a = one[((j * 2 + v1) & 255) << 8 | ((k * 2 + (u1 | 0)) & 255)], b = other[((j * 2 + v2) & 255) << 8 | ((k * 2 + (u2 | 0)) & 255)];
-      flat.dots[i] = shade(90 + (a + b) * 470) | 255 << 24;
-    }
-    flat.g.putImageData(flat.image, 0, 0);
   }
 
   // Once round in the colours of soap, starting somewhere else as time goes by
@@ -198,15 +192,5 @@ const Soap = (() => {
     ctx.restore();
   }
 
-  // ---------- The film on somebody ----------
-  // Under a clip: colours that lie still on whoever wears it. cx, cy, wide: what is to be covered
-  function wash(cx, cy, wide, turn) {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(turn);
-    ctx.drawImage(flat.canvas, -wide, -wide, wide * 2, wide * 2);
-    ctx.restore();
-  }
-
-  return { prepare, flow, outline, drawBack, drawFront, wash, around: round_, ROUND };
+  return { prepare, flow, outline, drawBack, drawFront, around: round_, ROUND };
 })();

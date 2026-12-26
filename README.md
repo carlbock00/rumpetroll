@@ -102,7 +102,7 @@ A browser is only told about what its creatures could see, and only what it can'
 | `wildlife.js`, `jellyfish.js`, `species.js` | How those creatures look, and what their darts, grips and bursts do; what they are called, and the first time one is discovered |
 | `home.js` | The base: a Protector's bubble and its wall, the ATP that all in it share, everybody called home, guards and gatherers |
 | `works.js` | What a base is doing: streams in the tubes, how far each worker is, what a Protector has left, signs for what is missing |
-| `soap.js`, `bubbles.js` | The colours of a soap bubble; the film of it around everybody inside: how it closes, slips off, gives way and bursts |
+| `soap.js`, `bubbles.js` | The colours of a soap bubble; what one sees when somebody comes in, leaves, is struck behind its film, or loses its protection |
 | `safety.js`, `tips.js` | The clock of new colonies, a word of warning for those who leave too early; the first steps |
 | `sound.js` | The music and all sounds, made by the browser as it goes. `M` turns them off |
 | `phone.js` | Where things are on a small screen: what one looks at at the top, what one taps at the bottom |

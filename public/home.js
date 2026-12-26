@@ -150,7 +150,7 @@ const Home = (() => {
     const now = Date.now(), p = Object.values(npcs).find(o => o.ownerName === npc.ownerName && Base.covers(o, npc));
     if (!p) return;
     wave(p, { x: npc.x - cos(angle) * 60, y: npc.y - sin(angle) * 60 });
-    Bubbles.hit(npc, angle);
+    Bubbles.hit(npc);
     if (by !== myId) return;
     pointed.set(p.id, now + 4000);
     spawnDamageText(npc.easedX ?? npc.x, (npc.easedY ?? npc.y) - npc.radius - 14, 0, 'Protected');
@@ -223,9 +223,32 @@ const Home = (() => {
     paint(0.14);
     ctx.restore();
   }
-  // Over everybody: the near side, with its colours and what it mirrors
-  function drawFront() {
+  // Over everybody: the near side, with its colours and what it mirrors. All that is inside looks a little faded behind it.
+  // inFront: how those are shaped who have lost its protection. It opens around them, so they stand out
+  const FADED = 0.25, HAZE = [0.06, '196, 226, 236'];
+  function drawFront(inFront = []) {
+    if (!inSight.length) return;
+    ctx.save();
+    for (const { path, l } of inFront) {
+      const around = new Path2D();
+      around.rect(camera.x - view.width, camera.y - view.height, view.width * 2, view.height * 2);
+      around.addPath(path, new DOMMatrix([l.a, l.b, l.c, l.d, l.e, l.f]));
+      ctx.clip(around, 'evenodd');
+    }
+    for (const owner of new Set(inSight.map(o => o.owner))) { // Bubbles that overlap are one: nothing fades twice
+      const ours = inSight.filter(o => o.owner === owner), all = new Path2D(), much = max(...ours.map(o => o.alpha));
+      for (const { path } of ours) all.addPath(path);
+      if (Sea.on) { // The sea lies on a canvas below this one, and shines through
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.fillStyle = `rgba(0, 0, 0, ${FADED * much})`;
+        ctx.fill(all);
+        ctx.globalCompositeOperation = 'source-over';
+      }
+      ctx.fillStyle = `rgba(${HAZE[1]}, ${(Sea.on ? HAZE[0] : 0.2) * much})`;
+      ctx.fill(all);
+    }
     for (const shown of inSight) { const { path, x, y, r, ...how } = shown; eachPart(shown, (alpha) => Soap.drawFront(path, x, y, r, { ...how, alpha: how.alpha * alpha })); }
+    ctx.restore();
   }
   // Where the circle of a selected one would be
   function drawPlan(x, y, r, now) {
