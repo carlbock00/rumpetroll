@@ -724,7 +724,9 @@ function drawCreatureArrows() {
   const distance = (t) => Math.hypot(t.x - camera.x, t.y - camera.y);
   const arrows = [];
   myTadpoles.forEach((tad, i) => {
-    if (outOfView(tad)) arrows.push({ x: tad.x, y: tad.y, names: [`#${i + 1}`], isOurs: true, isCalling: Alerts.isCalling(tad), color: '111, 211, 160' });
+    const isCalling = Alerts.isCalling(tad);
+    if (Base.isOnDuty(tad) && !isCalling && !selectedTadpoles.has(tad.id)) return; // They come and go around their base all the time
+    if (outOfView(tad)) arrows.push({ x: tad.x, y: tad.y, names: [`#${i + 1}`], isOurs: true, isCalling, color: '111, 211, 160' });
   });
   for (const player of Object.values(players)) {
     // One arrow per player, to the closest of their creatures; none while any is in view
