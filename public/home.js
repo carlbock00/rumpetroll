@@ -173,7 +173,7 @@ const Home = (() => {
       const { x, y } = placeOf(p), full = Structures.protects(p, 'radius');
       if (abs(x - camera.x) > view.width / 2 + full + 40 || abs(y - camera.y) > view.height / 2 + full + 40) { seen.add(p.id); rings.delete(p.id); continue; }
       let ring = rings.get(p.id);
-      if (!ring) rings.set(p.id, ring = { r: p.circle || 0, waves: [], seed: (x * 0.013 + y * 0.007) % TAU });
+      if (!ring) rings.set(p.id, ring = { r: p.circle || 0, waves: [], seed: ((x * 0.013 + y * 0.007) % TAU + TAU) % TAU }); // Never below 0, wherever it is
       seen.add(p.id);
       ring.r += ((p.circle || 0) - ring.r) * ease;
       ring.waves = ring.waves.filter(w => now - w.at < 1500);
