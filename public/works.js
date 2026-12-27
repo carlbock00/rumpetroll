@@ -8,41 +8,59 @@ const Works = (() => {
   const CHARGES = 12;
   const clamp = (v, lo = 0, hi = 1) => max(lo, min(hi, v));
   const placeOf = (c) => ({ x: c.renderX ?? c.x, y: c.renderY ?? c.y });
-  const isFarmer = (c) => c.type === 'bacteria' && !!c.isFarming;
+  const { isFarmer } = Structures;
   const paceAt = (c) => Biomes.valueAt('atp', c.x, c.y), richAt = (c) => Biomes.valueAt('food', c.x, c.y);
   const an = (n) => (n >= 10 ? round(n) : round(n * 10) / 10); // An hour
   const usesPlankton = (c) => c.job === 'power' || c.job === 'storage';
 
   // ---------- Who does what, and what is in the way ----------
   // is: 'runs', 'waits' (it will go on by itself), 'lacks' (it won't) or 'rests'. sign: what it needs, as an item, or
-  // 'link', 'farm', 'home'. text: the same in words, for its card
-  const hasStock = (net, me) => net.some(c => c !== me && (isFarmer(c) || (c.job === 'storage' && c.food >= 1)));
+  // 'link', 'farm', 'home', 'vent'. text: the same in words, for its card and for whoever points at the sign
+  let tubesNow = [], flow = new Map(); // All nanotubes, and how much plankton an hour goes through each
+  const comesTo = (c) => tubesNow.filter(t => t.to === c).reduce((n, t) => n + (flow.get(t) || 0), 0);
+  // Is there anybody up the tubes who has some, or makes some?
+  function hasSupply(c) {
+    const up = new Set([c]);
+    for (const at of up) for (const t of tubesNow) if (t.to === at) up.add(t.from);
+    return [...up].some(o => o !== c && (isFarmer(o) || o.food >= 1));
+  }
   // Those who see to themselves: guards and gatherers
-  const DOES = { fetch: ['runs', 'Gathers plankton'], bring: ['runs', 'Brings it home'], hide: ['waits', 'Hides from danger'], look: ['runs', 'Looks for plankton'], full: ['lacks', 'Full, and nobody at home has room', 'plankton'] };
-  function statusOf(c, net) { // net: those it is linked with by nanotubes
+  const DOES = { fight: ['runs', 'Drives it off'], fetch: ['runs', 'Gathers plankton'], bring: ['runs', 'Brings it home'], hide: ['waits', 'Hides from danger'], look: ['runs', 'Looks for plankton'], full: ['lacks', 'Full, and nobody at home has room', 'plankton'] };
+  function statusOf(c) {
+    if (Home.isSteeredByHand(c)) return { is: 'manual', text: 'You steer it' };
+    if (Base.isOnGuard(c)) return { is: 'runs', text: 'Guards the base' };
     if (Base.isGatherer(c)) { const [is, text, sign] = DOES[Home.taskOf(c)?.why] || ['waits', 'Off duty for a moment']; return { is, text, sign }; }
     const pool = Home.poolOf(c), atp = Structures.atpOf(pool), isFull = !Structures.hasRoomFor(pool, 1), isHome = Base.isBase(pool), status = (is, text, sign) => ({ is, text, sign });
-    const lacksAtp = () => (isHome || !myTadpoles.some(Base.isSettled) ? status('lacks', 'Needs ATP', 'atp') : status('lacks', 'Needs ATP: bring it into the bubble', 'home'));
+    const lacksAtp = () => (isHome || !myTadpoles.some(Base.isSettled) ? status('lacks', 'Needs ATP: a Powerhouse makes it, or “Make ATP”', 'atp') : status('lacks', 'Needs ATP: bring it into the bubble, or link it there with a nanotube', 'home'));
+    const leads = tubesNow.some(t => t.from === c); // Somewhere, by a tube
     if (c.type === 'bacteria') {
-      const isWanted = net.some(usesPlankton);
-      if (!c.isFarming) return isWanted ? status('lacks', 'Not farming: click “Farm”', 'farm') : status('rests', 'Not farming');
+      if (!c.isFarming) return leads ? status('lacks', 'Not farming: click “Farm”', 'farm') : status('rests', 'Not farming');
       if (heldOf(c, 'plankton') < getFoodCapacity(c)) return status('runs', `Farms ${an(farmsAnHour(c))} plankton an hour`);
-      if (isWanted) return status('waits', 'Full: nobody needs more');
-      return myTadpoles.some(usesPlankton) ? status('lacks', 'Full: link it to a Powerhouse with a nanotube', 'link') : status('waits', 'Full: drag its plankton to others');
+      if (leads) return status('waits', 'Full: nobody needs more');
+      return myTadpoles.some(usesPlankton) ? status('lacks', 'Full: a nanotube from here to a Powerhouse or Vacuole would empty it', 'link') : status('waits', 'Full: drag its plankton to others');
+    }
+    if (c.job === 'collector') {
+      if (farmsAnHour(c) < 0.5) return status('lacks', 'Needs a vent: bring it right above one', 'vent');
+      if (heldOf(c, 'plankton') < getFoodCapacity(c)) return status('runs', `Filters ${an(farmsAnHour(c))} plankton an hour`);
+      return leads ? status('waits', 'Full: nobody needs more') : status('lacks', 'Full: a nanotube from here to a Powerhouse would empty it', 'link');
+    }
+    if (c.job === 'brood') {
+      if (c.isHibernating) return status('runs', 'Hibernates');
+      return heldOf(c, 'nucleotide') || freeItems ? status('waits', 'Ready to hibernate (V)') : status('waits', 'A nucleotide lets it give birth');
     }
     if (c.hasProtector) {
       if (atp && !c.open) return status('waits', 'On the move');
-      if (!atp) return status('lacks', c.circle ? 'Fading away' : 'Needs ATP', 'atp');
+      if (!atp) return status('lacks', c.circle ? 'No ATP: its bubble is fading' : 'Needs ATP for its bubble. Without one it is frail', 'atp');
       const hours = Base.hoursOf(c, myTadpoles, farmsAnHour, paceAt, richAt);
       return hours < 1 ? status('lacks', `${Safety.inWords(hours)} left`, 'atp') : status('runs', hours === Infinity ? 'Never runs out' : `Runs for ${Safety.inWords(hours)}`);
     }
     if (c.job === 'power') {
       if (!c.jobBusy && isFull) return isHome || !myTadpoles.some(Base.isSettled) ? status('waits', 'Full of ATP') : status('lacks', 'Full: bring it into the bubble', 'home');
       if (c.jobBusy || heldOf(c, 'plankton') >= 2) {
-        const powers = net.filter(o => o.job === 'power'), can = 3600000 / Structures.grown(c, 'time') * paceAt(c), farmed = net.filter(isFarmer).reduce((sum, o) => sum + farmsAnHour(o), 0);
-        return status('runs', `Makes ${an(net.some(o => o.job === 'storage' && o.food > 4) ? can : farmed ? min(can, farmed / 2 / powers.length) : can)} ATP an hour`);
+        const can = 3600000 / Structures.grown(c, 'time') * paceAt(c), comes = comesTo(c), isStocked = tubesNow.some(t => t.to === c && t.from.job === 'storage' && t.from.food > 4);
+        return status('runs', `Makes ${an(comes && !isStocked ? min(can, comes / 2) : can)} ATP an hour`);
       }
-      return hasStock(net, c) || pool.some(p => p.hasProtector && Base.gatherersOf(p, myTadpoles).length) ? status('waits', 'Waits for plankton') : status('lacks', 'Needs plankton: link a bacterium that farms with a nanotube', 'plankton');
+      return hasSupply(c) || pool.some(p => p.hasProtector && Base.gatherersOf(p, myTadpoles).length) ? status('waits', 'Waits for plankton') : status('lacks', 'Needs plankton: a nanotube from a collar cell, a bacterium that farms or a Vacuole', 'plankton');
     }
     if (c.job === 'gland') return atp >= 1 ? status('runs', `${floor(atp + 1e-6)} shots`) : lacksAtp();
     if (c.job === 'ribo') {
@@ -54,34 +72,20 @@ const Works = (() => {
   }
 
   // ---------- What flows where ----------
-  // As workStep() would have it, for as long as it goes on: plankton through the nanotubes, from those who farm to the Powerhouses,
-  // and what is left into a Vacuole. ATP needs no tube: it is there for everybody in the base. { a, b, kind, rate } for every tube on the way
-  function streamsOf(net) {
-    const pieces = new Map(), next = new Map(net.map(t => [t, net.filter(o => o !== t && lineBetween(t, o))]));
-    function wayTo(from, isGoal) {
-      const came = new Map([[from, null]]);
-      for (const t of came.keys()) {
-        if (t !== from && isGoal(t)) { const way = [t]; while (came.get(way[0])) way.unshift(came.get(way[0])); return way; }
-        for (const o of next.get(t)) if (!came.has(o)) came.set(o, t);
-      }
-      return null;
-    }
-    function run(way, kind, rate) {
-      if (!way) return false;
-      for (let i = 1; i < way.length; i++) {
-        const [a, b] = [way[i - 1], way[i]], key = `${a.id}>${b.id} ${kind}`, piece = pieces.get(key);
-        if (piece) piece.rate += rate;
-        else pieces.set(key, { a, b, kind, rate });
-      }
-      return true;
-    }
-    const isStuck = (p) => !p.jobBusy && !Structures.hasRoomFor(Home.poolOf(p), 1), powers = net.filter(c => c.job === 'power' && !isStuck(c)), stores = net.filter(c => c.job === 'storage'), fed = new Set();
-    for (const f of net.filter(isFarmer)) {
-      const way = wayTo(f, t => powers.includes(t)) || wayTo(f, t => stores.includes(t) && storageOf(t) - storedIn(t) > 10);
-      if (run(way, 'plankton', farmsAnHour(f))) fed.add(way.at(-1));
-    }
-    for (const p of powers) if (!fed.has(p)) run(wayTo(p, t => stores.includes(t) && t.food >= 1)?.reverse(), 'plankton', 200);
-    return [...pieces.values()];
+  // As workStep() would have it, for as long as it goes on. In the bubble ATP needs no tube: it is there for everybody. A tube
+  // that leads out of it carries some as well. { a, b, kind, rate } for each
+  const isStuck = (p) => !p.jobBusy && !Structures.hasRoomFor(Home.poolOf(p), 1);
+  function streamsNow() {
+    tubesNow = Structures.tubesOf(myTadpoles);
+    flow = Structures.currentsOf(tubesNow, c => (isFarmer(c) ? farmsAnHour(c) : 0), c => (isStuck(c) ? 0 : 7200000 / Structures.grown(c, 'time') * paceAt(c)));
+    return tubesNow.flatMap(t => {
+      const { from, to } = t, room = to.job === 'power' ? !isStuck(to) : to.job === 'storage' ? Structures.storageRoom(to, 'plankton') >= 1 : roomFor(to, 'plankton') >= 1;
+      const rate = !room ? 0 : !isFarmer(from) && from.job !== 'power' && from.food >= 1 ? Math.max(200, flow.get(t)) : flow.get(t), out = [];
+      if (rate > 0.4) out.push({ a: from, b: to, kind: 'plankton', rate });
+      const isOut = (c) => !c.circle && !Home.coverOf(c), makers = [from, to].filter(c => c.job === 'power');
+      if ((isOut(from) || isOut(to)) && Structures.atpHeld(from) && Structures.atpHeld(to) && Home.atp(from) >= 1) { const a = makers.length === 1 ? makers[0] : from; out.push({ a, b: a === from ? to : from, kind: 'atp', rate: 120 }); }
+      return out;
+    });
   }
 
   let looked = -1e9, statuses = new Map(), streams = [], tubes = new Map();
@@ -91,11 +95,8 @@ const Works = (() => {
     if (now - looked < LOOK_EVERY) return;
     looked = now;
     statuses = new Map();
-    streams = [];
-    for (const net of Structures.networks(myTadpoles)) {
-      for (const c of net) { const s = statusOf(c, net); if (s) statuses.set(c, s); }
-      if (net.length > 1) streams.push(...streamsOf(net));
-    }
+    streams = streamsNow();
+    for (const c of myTadpoles) { const s = statusOf(c); if (s) statuses.set(c, s); }
     tubes = new Map();
     for (const s of streams) tubes.set(pairOf(s.a, s.b), [...(tubes.get(pairOf(s.a, s.b)) || []), s]);
   }
@@ -177,8 +178,9 @@ const Works = (() => {
   const images = {};
   const imageOf = (kind) => { if (!images[kind]) { images[kind] = new Image(); images[kind].src = itemIcon(kind); } return images[kind]; };
   // What it needs, in a small round window at its upper right. It beats, so that one looks there
-  function drawSign(c, kind, now) {
+  function drawSign(c, { sign: kind, text }, now) {
     const { x: cx, y: cy } = placeOf(c), r = (c.radius || 20) * cellSizeOf(c), beat = 1 + 0.09 * sin(now / 230), x = cx + r * 0.8 + 6, y = cy - r * 0.8 - 6;
+    Hover.add(x, y, 15, `${titleOf(c)}: ${text}`);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(beat, beat);
@@ -196,6 +198,9 @@ const Works = (() => {
       ctx.lineWidth = 1.8;
       ctx.beginPath(); ctx.arc(1.5, 0, 6.2, 0, TAU); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(1.6, 0); ctx.moveTo(-1.2, -2.8); ctx.lineTo(1.8, 0); ctx.lineTo(-1.2, 2.8); ctx.stroke();
+    } else if (kind === 'vent') { // Warm water that rises
+      ctx.lineWidth = 1.8;
+      for (const dx of [-4.5, 0, 4.5]) { ctx.beginPath(); ctx.moveTo(dx, 6); ctx.bezierCurveTo(dx - 3, 2, dx + 3, -2, dx, -6); ctx.stroke(); }
     } else if (kind === 'farm') { // Light to live on
       ctx.lineWidth = 1.7;
       ctx.beginPath(); ctx.arc(0, 0, 3, 0, TAU); ctx.fill();
@@ -260,23 +265,23 @@ const Works = (() => {
       const status = statuses.get(c);
       if (!status || !isInView(c)) continue;
       if (c.hasProtector) drawHours(c, status);
-      if (status.sign) drawSign(c, status.sign, now);
+      if (status.sign) drawSign(c, status, now);
     }
+    drawKnobs();
     if (lining) markPartners(now);
   }
   // While one chooses the other end of a tube: who would make sense there
   function markPartners(now) {
     const isGood = (c) => {
-      const [a, b] = [lining, c], is = (t, what) => (what === 'farmer' ? t.type === 'bacteria' : what === 'protector' ? t.hasProtector : t.job === what);
-      return [['farmer', 'power', 'plankton'], ['farmer', 'storage', 'plankton'], ['storage', 'power', 'plankton'], ['storage', 'ribo', 'plankton']]
-        .find(([one, other]) => (is(a, one) && is(b, other)) || (is(b, one) && is(a, other)))?.[2];
+      const is = (t, what) => (what === 'farmer' ? t.type === 'bacteria' || t.job === 'collector' : t.job === what);
+      return [['farmer', 'power', 'plankton'], ['farmer', 'storage', 'plankton'], ['storage', 'power', 'plankton'], ['storage', 'ribo', 'enzyme'], ['storage', 'brood', 'enzyme'], ['ribo', 'storage', 'enzyme']].find(([one, other]) => is(lining, one) && is(c, other))?.[2];
     };
     for (const c of myTadpoles) {
-      if (c === lining || lineBetween(lining, c) || !isInView(c)) continue;
+      if (c === lining || lineBetween(lining, c) || !isInView(c) || hypot(c.x - lining.x, c.y - lining.y) > TUBE_REACH) continue;
       const kind = isGood(c), { x, y } = placeOf(c), R = c.radius * cellSizeOf(c) + 13 + 2.5 * sin(now / 200);
       if (kind) drawTargetRing(x, y, R, COLORS[kind]);
     }
   }
 
-  return { draw, drawSigns, drawTube, statusFor, look, streamsOf, statusOf };
+  return { draw, drawSigns, drawTube, statusFor, look, statusOf };
 })();

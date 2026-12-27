@@ -14,7 +14,7 @@
       icon: '🌕', name: 'Safe to sleep', group: 'Home', about: () => 'Get your colony ready for the time you are away',
       steps: [
         { of: 'protectors', want: 1, text: 'Grow a Protector' },
-        { of: 'fuel', want: Base.NIGHT, text: `Give it ${Base.NIGHT} ATP` },
+        { of: 'fuel', want: Base.NIGHT, text: `Give it ${Base.NIGHT} ATP, or an endless supply` },
         { of: 'fighters', want: Base.DEFENDERS, text: `${Base.DEFENDERS} creatures that can fight` },
         { of: 'home', want: 1, text: 'Everybody in its bubble' }
       ]
@@ -22,9 +22,9 @@
     power: {
       icon: '⚡', name: 'Power supply', group: 'Home', about: () => 'Make ATP for your Protector without lifting a finger',
       steps: [
-        { of: 'farmers', want: 1, text: 'A bacterium that farms' },
+        { of: 'farmers', want: 1, text: 'A collar cell above a vent, or a bacterium that farms' },
         { of: 'powerhouses', want: 1, text: 'A Powerhouse' },
-        { of: 'supplied', want: 1, text: 'Link both with a nanotube, in the bubble' }
+        { of: 'supplied', want: 1, text: 'A nanotube from it to the Powerhouse, and that in the bubble' }
       ]
     },
     nights: { icon: '🌙', name: 'Good night', group: 'Home', of: 'nights', want: [1, 7, 30], about: (n) => `Be away for ${NIGHT} hours and find everybody alive${n > 1 ? `, ${n} times` : ''}` },
@@ -33,15 +33,15 @@
     cell: { icon: '🔵', name: 'First cell', group: 'Growing', of: 'cells', want: [1], about: () => 'Turn a tadpole into a cell' },
     family: { icon: '🐣', name: 'Family', group: 'Growing', of: 'creatures', want: [5, 15, 40], about: (n) => `Have ${n} creatures` },
     body: { icon: '🔗', name: 'One body', group: 'Growing', of: 'body', want: [3, 7, 15], about: (n) => `Join ${n} of them into one body` },
-    roles: { icon: '🎭', name: 'Many talents', group: 'Growing', of: 'roles', want: [3, 6, 9], about: (n) => `Have cells with ${n} different jobs` },
-    research: { icon: '🌳', name: 'Curious mind', group: 'Growing', of: 'research', want: [5, 12, 27], about: (n) => (n === 27 ? 'Research all of the colony tree' : `Research ${n} things in the colony tree`) },
+    roles: { icon: '🎭', name: 'Many talents', group: 'Growing', of: 'roles', want: [3, 6, 11], about: (n) => `Have cells with ${n} different jobs` },
+    research: { icon: '🌳', name: 'Curious mind', group: 'Growing', of: 'research', want: [5, 12, 30], about: (n) => (n === 30 ? 'Research all of the colony tree' : `Research ${n} things in the colony tree`) },
     level: { icon: '⭐', name: 'Growing up', group: 'Growing', of: 'level', want: [5, 15, 30], about: (n) => `Reach colony level ${n}` },
 
     biomes: { icon: '🧭', name: 'Explorer', group: 'Exploring', of: 'biomes', want: [2, 5, 8], about: (n) => (n === 8 ? 'Find all biomes' : `Find ${n} biomes beyond the open ocean`) },
     places: { icon: '🗿', name: 'Sightseer', group: 'Exploring', of: 'places', want: [2, 5, 9], about: (n) => `Find ${n} kinds of great structures` },
     strands: { icon: '🧬', name: 'Ancient genes', group: 'Exploring', of: 'strands', want: [1, 5, 20], about: (n) => (n > 1 ? `Take in ${n} glowing strands of genes` : 'Take in a glowing strand of genes at the heart of a structure') },
     species: { icon: '🔬', name: 'Naturalist', group: 'Exploring', of: 'species', want: [5, 10, 18], about: (n) => (n === 18 ? 'Discover every kind of wild creature' : `Discover ${n} kinds of wild creatures`) },
-    items: { icon: '💎', name: 'Collector', group: 'Exploring', of: 'items', want: [3, 6, 10], about: (n) => (n === 10 ? 'Have held every kind of item' : `Have held ${n} kinds of items`) },
+    items: { icon: '💎', name: 'Collector', group: 'Exploring', of: 'items', want: [3, 7, 13], about: (n) => (n === 13 ? 'Have held every kind of item' : `Have held ${n} kinds of items`) },
 
     kills: { icon: '⚔️', name: 'Hunter', group: 'Hunting', of: 'kills', want: [10, 100, 1000], about: (n) => `Kill ${n.toLocaleString('en')} creatures` },
     golden: { icon: '✨', name: 'Quick catch', group: 'Hunting', of: 'golden', want: [1, 5, 20], about: (n) => (n > 1 ? `Catch ${n} golden tadpoles` : 'Catch a golden tadpole') },
@@ -55,17 +55,18 @@
 
   // Everything the badges go by. creatures and colony: as they are now. n: what has been counted so
   // far (kills, eaten...), kinds: the items somebody has held
-  function measure({ creatures = [], colony = null, n = {}, kinds = [] }) {
+  // isEndless: its Protector never runs out of ATP
+  function measure({ creatures = [], colony = null, n = {}, kinds = [], isEndless = false }) {
     const bodies = {}, roles = new Set(), found = (what) => (colony?.found || []).filter(id => id.startsWith(`${what}:`)).length;
     for (const c of creatures) {
       if (c.body) bodies[c.body.id] = (bodies[c.body.id] || 0) + 1;
       const kind = Structures.kindOf(c);
       if (kind !== c.type) roles.add(kind);
     }
-    const isFarmer = (c) => c.type === 'bacteria' && !!c.isFarming, home = Base.homeOf(creatures);
+    const { isFarmer } = Structures, home = Base.homeOf(creatures), atp = home ? Math.floor(Structures.atpOf(Base.poolOf(home, creatures)) + 1e-6) : 0;
     return {
       nights: 0, held: 0, kills: 0, golden: 0, leviathans: 0, eaten: 0, ...n,
-      protectors: creatures.filter(c => c.hasProtector).length, fuel: home ? Math.floor(Structures.atpOf(Base.poolOf(home, creatures)) + 1e-6) : 0, fighters: creatures.filter(Base.canFight).length,
+      protectors: creatures.filter(c => c.hasProtector).length, fuel: home && isEndless ? max(atp, Base.NIGHT) : atp, fighters: creatures.filter(Base.canFight).length,
       home: Number(!!home?.circle && creatures.every(c => c.hasProtector || Base.coverOf(c, creatures) || Base.isAtWork(c, creatures))),
       farmers: creatures.filter(isFarmer).length, powerhouses: creatures.filter(c => c.job === 'power').length,
       supplied: Number(!!home && Structures.networks(creatures).some(net => net.some(isFarmer) && net.some(c => c.job === 'power' && Base.poolOf(home, creatures).includes(c)))),

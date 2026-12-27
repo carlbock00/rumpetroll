@@ -59,7 +59,7 @@ const FIELDS = {
   ebb: number(0, 1), circle: whole(300), // Of a Protector: how much of its circle is gone, and how wide that is right now
   guards: (v) => word(v), gathers: (v) => word(v), // The id of the Protector it swims round, or brings plankton to
   bare: flag,                             // It has just attacked another player, so no circle protects it
-  act, perks, body, items, lines: words(12), group: (v) => word(v),
+  act, perks, body, items, lines: words(12), outs: words(12), group: (v) => word(v), // lines: its nanotubes, outs: those that start at it
   job: (v) => (typeof v === 'string' && Object.hasOwn(Structures.JOBS, v) ? v : null),
   healthLevel: whole(HEALTH.length), strengthLevel: whole(STRENGTH.length), capacityLevel: whole(CAPACITY.length),
   cellHealthLevel: whole(CELL_HEALTH.length), cellStrengthLevel: whole(CELL_STRENGTH.length),
@@ -127,17 +127,21 @@ function cleanAll(list) {
 
 // What it was in the middle of when its player left (see `act`): a tadpole turning into a cell
 // is one now; a cell that was dividing or giving birth gets back what it paid for that
-const SPLIT_COST = 15;
-function settle(c) {
-  const doing = c.act?.[0];
+const SPLIT_PRICE = { plankton: 25, lipid: 2 };
+function settle(creature) {
+  const c = { ...creature }, doing = c.act?.[0];
   if (doing === 'turn') return { ...c, type: 'cell', radius: TYPES.cell.radius, health: TYPES.cell.health };
   if (doing === 'sleep') return { ...c, items: { ...c.items, nucleotide: 1 } };
-  return doing === 'split' ? { ...c, food: Math.max(c.food || 0, Math.min(roomForFood(c), (c.food || 0) + SPLIT_COST)) } : c;
+  if (doing !== 'split') return c;
+  const items = { ...c.items, nucleotide: 1, lipid: (c.items?.lipid || 0) + SPLIT_PRICE.lipid }, whole = { ...c, items };
+  return { ...whole, food: Math.max(c.food || 0, Math.min(roomForFood(whole), (c.food || 0) + SPLIT_PRICE.plankton)) };
 }
 
 // Without what only matters at the moment
 function forSaving(creature) {
   const c = settle(creature), out = { id: c.id, x: 0, y: 0 };
+  // A Protector without its bubble is frail. That is for now: it is kept as if it had one
+  if (c.hasProtector && c.circle === 0) c.health *= Structures.PROTECTOR.health / Structures.PROTECTOR.frail;
   for (const key in FIELDS) {
     const value = c[key];
     if (value && !PASSING.includes(key) && !(typeof value === 'object' && !Object.keys(value).length)) out[key] = typeof value === 'number' ? Math.round(value * 100) / 100 : value;

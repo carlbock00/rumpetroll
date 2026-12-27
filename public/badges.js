@@ -17,7 +17,7 @@ const Badges = (() => {
     e.append(...content.filter(c => c || c === 0));
     return e;
   }
-  const measure = () => Goals.measure({ creatures: myTadpoles, colony, ...mine });
+  const measure = () => Goals.measure({ creatures: myTadpoles, colony, isEndless: Home.state().hours === Infinity, ...mine });
   const tierOf = (id) => mine.earned[id]?.tier || 0;
   const isDone = (id) => tierOf(id) >= tiers(BADGES[id]);
   const earned = () => Object.keys(BADGES).filter(tierOf);
@@ -53,9 +53,9 @@ const Badges = (() => {
     if (of === 'fighters') return [`You have ${m.fighters}`];
     if (of === 'fuel') return [m.protectors ? `It has ${m.fuel}. Select it and click “Make ATP”: ${Base.BY_HAND} plankton for each` : `${Base.BY_HAND} plankton make one, by hand`];
     if (of === 'home') return !m.protectors ? ['There a blow does only a tenth of the damage'] : n ? [`${n === 1 ? 'One is' : `${n} are`} outside`, `Call ${n === 1 ? 'it' : 'them'} home`, () => Home.callAll()] : ['It opens where the Protector stands still, once it has ATP'];
-    if (of === 'farmers') return needs('hibernate') || (myTadpoles.some(t => t.type === 'bacteria') ? ['Select your bacterium and click “Farm”'] : ['A cell gives birth to one: Hibernate, with a ribozyme. That is in the middle of a soup pool']);
-    if (of === 'powerhouses') return needs('powerhouse') || ['Choose it for a cell under Upgrades. It makes 1 ATP of 2 plankton'];
-    if (of === 'supplied') return needs('nanotubes') || ['Select one, click “Nanotube”, then the other. From the bacterium to the Powerhouse, and on to the Protector'];
+    if (of === 'farmers') return needs('filter') || (myTadpoles.some(t => t.type === 'bacteria') ? ['Select your bacterium and click “Farm”'] : ['Choose Collar cell for a cell under Upgrades, and bring it right above a vent']);
+    if (of === 'powerhouses') return needs('powerhouse') || ['Choose it for a cell under Upgrades. It makes 1 ATP of 2 plankton, by hand it takes 10'];
+    if (of === 'supplied') return needs('nanotubes') || ['Select the collar cell, click “Nanotube”, then the Powerhouse. In the bubble its ATP is there for everybody, without a tube'];
     return needs('nucleus') || (!m.cells ? ['First a tadpole has to become a cell'] : needs('differentiation') || ['Choose it for a cell under Upgrades']);
   }
   function helpOf(step, m) {

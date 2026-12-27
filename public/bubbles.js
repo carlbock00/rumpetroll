@@ -129,7 +129,7 @@ const Bubbles = (() => {
     for (const tad of myTadpoles) look(tad, true, Base.coverOf(tad, myTadpoles), clockNow < (tad.outlawUntil || 0), now);
     const others = [...Object.values(npcs).filter(n => n.isIdlePlayer), ...Object.values(strangers)];
     for (const p of others) if (p.circle > 0) homes.set(keyOf(p), [...(homes.get(keyOf(p)) || []), p]);
-    for (const c of others) if (homes.size || known.has(c.id)) look(c, false, homes.get(keyOf(c))?.find(p => Base.covers(p, c)) || null, !!c.bare, now);
+    for (const c of others) if (homes.size || known.has(c.id)) look(c, false, homes.has(keyOf(c)) ? Base.coverOf(c, homes.get(keyOf(c))) : null, !!c.bare, now);
 
     // From the screen back into the sea: where each was painted
     const w = ctx.getTransform(), k = w.a;

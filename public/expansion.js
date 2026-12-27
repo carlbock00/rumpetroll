@@ -10,43 +10,47 @@
 // (and 1 per Leviathan). Plankton and other items are for creatures' own upgrades.
 //   dna   - tech, researched once for this many DNA
 //   ranks - gene, each rank costs 1 DNA
-//   at    - [lane, era]: the tree grows from left to right, one column per era
+//   needs - what has to be researched before, one or several
+//   at    - [column, era, row]: the tree grows from top to bottom, era by era. An era can have two rows
 const COLONY_TREE = {
   // Birth and family
-  nucleus: { at: [1, 0], icon: '🔵', name: 'Nucleus', hint: 'Guard the blueprint, outgrow the tail', effect: 'Unlocks Mitosis: tadpoles become cells', dna: 1 },
-  hibernate: { at: [0, 1], needs: 'nucleus', icon: '💤', name: 'Hibernate', hint: 'Sleep deeply, and you won\'t wake alone', effect: 'Cells can hibernate to give birth', dna: 2 },
-  twins: { at: [0, 2], needs: 'hibernate', icon: '👯', name: 'Twins', hint: 'Life likes to say things twice', effect: 'Births come in pairs', dna: 3 },
-  broodCare: { at: [0, 3], needs: 'twins', icon: '🍼', name: 'Brood Care', hint: 'No child is born hungry', effect: 'Newborns start with +5 plankton', ranks: 3, gene: 'brood' },
-  spores: { at: [0, 4], needs: 'broodCare', icon: '🌱', name: 'Spores', hint: 'Even the end carries a seed', effect: 'Your last creature survives a fatal blow, every 3 min', ranks: 1, gene: 'spores' },
-  gestation: { at: [1, 4], needs: 'broodCare', icon: '⏳', name: 'Fast Gestation', hint: 'The dream grows shorter', effect: 'Hibernate in half the time', dna: 4 },
+  nucleus: { at: [2, 0], icon: '🔵', name: 'Nucleus', hint: 'Guard the blueprint, outgrow the tail', effect: 'Unlocks Mitosis: tadpoles become cells', dna: 1 },
+  fission: { at: [0, 1], needs: 'nucleus', icon: '✂️', name: 'Cell Division', hint: 'One becomes two', effect: 'Cells can split in two', dna: 2 },
+  hibernate: { at: [0, 2], needs: 'fission', icon: '💤', name: 'Hibernation', hint: 'Sleep deeply, and you won\'t wake alone', effect: 'Job: brood cell. It sleeps, and gives birth to tadpoles', dna: 3 },
+  twins: { at: [0, 3], needs: 'hibernate', icon: '👯', name: 'Twins', hint: 'Life likes to say things twice', effect: 'Births come in pairs', dna: 3 },
+  photosynthesis: { at: [1, 3], needs: ['hibernate', 'endosymbiosis'], icon: '☀️', name: 'Photosynthesis', hint: 'Eat the light', effect: 'Brood cells can bear bacteria, and those farm plankton', dna: 4 },
+  broodCare: { at: [0, 4], needs: 'twins', icon: '🍼', name: 'Brood Care', hint: 'No child is born hungry', effect: 'Newborns start with +5 plankton', ranks: 3, gene: 'brood' },
+  gestation: { at: [1, 4], needs: 'twins', icon: '⏳', name: 'Fast Gestation', hint: 'The dream grows shorter', effect: 'Hibernate in half the time', dna: 4 },
+  spores: { at: [0, 4, 1], needs: 'broodCare', icon: '🌱', name: 'Spores', hint: 'Even the end carries a seed', effect: 'Your last creature survives a fatal blow, every 3 min', ranks: 1, gene: 'spores' },
   // Joining and sharing
   adhesion: { at: [1, 1], needs: 'nucleus', icon: '🧲', name: 'Cell Adhesion', hint: 'Some touches never let go', effect: 'Cells can join. Tadpoles can grow grabbing arms', dna: 1 },
-  endosymbiosis: { at: [1, 2], needs: 'adhesion', icon: '🦠', name: 'Endosymbiosis', hint: 'Strangers move in and become family', effect: 'Tadpoles and bacteria can join bodies too', dna: 2 },
-  nanotubes: { at: [2, 1], needs: 'nucleus', icon: '🪢', name: 'Nanotubes', hint: 'Give without letting go', effect: 'Tubes that bring plankton from one creature to another', dna: 2 },
-  foraging: { at: [1, 3], needs: 'endosymbiosis', icon: '🧺', name: 'Foraging', hint: 'Go out, come home, share', effect: 'Tadpoles can gather plankton for a base', dna: 3 },
-  sharedStores: { at: [2, 3], needs: 'endosymbiosis', icon: '🤲', name: 'Shared Stores', hint: 'One mouth, many bellies', effect: 'Plankton you can\'t hold goes to your hungriest creature', dna: 2 },
+  nanotubes: { at: [1, 2], needs: 'adhesion', icon: '🪢', name: 'Nanotubes', hint: 'Give without letting go', effect: 'Tubes that bring goods from one creature to another', dna: 2 },
+  endosymbiosis: { at: [2, 2], needs: 'adhesion', icon: '🦠', name: 'Endosymbiosis', hint: 'Strangers move in and become family', effect: 'Tadpoles and bacteria can join bodies too', dna: 2 },
+  foraging: { at: [2, 3], needs: 'endosymbiosis', icon: '🧺', name: 'Foraging', hint: 'Go out, come home, share', effect: 'Tadpoles can gather plankton for a base', dna: 3 },
+  sharedStores: { at: [2, 3, 1], needs: 'foraging', icon: '🤲', name: 'Shared Stores', hint: 'One mouth, many bellies', effect: 'Plankton you can\'t hold goes to your hungriest creature', dna: 2 },
   schooling: { at: [2, 4], needs: 'sharedStores', icon: '🐟', name: 'Schooling', hint: 'Wounds close faster in good company', effect: '+50% healing near another of yours', ranks: 3, gene: 'school' },
-  // Jobs for cells
-  differentiation: { at: [4, 1], needs: 'nucleus', icon: '🎭', name: 'Differentiation', hint: 'Be one thing, and be it forever', effect: 'Cells can take on a job: Swimmer, Stinger or Protector', dna: 1 },
-  spines: { at: [2, 2], needs: 'differentiation', icon: '🌵', name: 'Spines', hint: 'Even stillness has teeth', effect: 'Job: wall that hurts. Tadpoles can grow nematocysts', dna: 2 },
+  // Jobs for cells: fighters first, workers from the Proterozoic on
+  differentiation: { at: [3, 1], needs: ['nucleus', 'endocytosis'], icon: '🎭', name: 'Differentiation', hint: 'Be one thing, and be it forever', effect: 'Cells can become fighters: Swimmer, Stinger or Protector', dna: 2 },
   turgor: { at: [3, 2], needs: 'differentiation', icon: '🎈', name: 'Turgor', hint: 'What fills you holds you up', effect: 'Jobs: vacuole for storage, and cell wall', dna: 2 },
-  powerhouse: { at: [4, 2], needs: 'differentiation', icon: '⚡', name: 'Powerhouse', hint: 'A fire that burns underwater', effect: 'Job: makes ATP out of 2 plankton. By hand it takes 10', dna: 2 },
+  spines: { at: [3, 2, 1], needs: 'turgor', icon: '🌵', name: 'Spines', hint: 'Even stillness has teeth', effect: 'Job: wall that hurts. Tadpoles can grow nematocysts', dna: 2 },
+  filter: { at: [4, 2], needs: 'differentiation', icon: '🧽', name: 'Filter Feeding', hint: 'Stand still, and let the sea come to you', effect: 'Job: collar cell. It takes plankton out of the water over a vent', dna: 2 },
+  powerhouse: { at: [4, 2, 1], needs: 'filter', icon: '⚡', name: 'Powerhouse', hint: 'A fire that burns underwater', effect: 'Job: makes ATP out of 2 plankton. By hand it takes 10', dna: 3 },
   immunity: { at: [3, 3], needs: 'powerhouse', icon: '🛡️', name: 'Immunity', hint: 'Know what is yours. Fight the rest', effect: 'Tadpoles can become guards of a Protector', dna: 3 },
   toxinGland: { at: [4, 3], needs: 'powerhouse', icon: '🧪', name: 'Toxin Gland', hint: 'A whisper that kills from afar', effect: 'Job: shoots enemies with ATP', dna: 3 },
   ribosome: { at: [5, 3], needs: 'powerhouse', icon: '🧶', name: 'Ribosome', hint: 'Read the thread, weave the world', effect: 'Job: makes enzymes', dna: 3 },
   packHunting: { at: [4, 4], needs: 'toxinGland', icon: '🐺', name: 'Pack Hunting', hint: 'The second bite goes deeper', effect: '+25% damage on an enemy another of yours just hit', dna: 3 },
   // Living off the ocean
-  endocytosis: { at: [6, 0], icon: '🫧', name: 'Endocytosis', hint: 'What you embrace becomes yours', effect: 'Pick up items, not just plankton', dna: 1 },
-  adaptation: { at: [6, 1], needs: 'endocytosis', icon: '✨', name: 'Adaptation', hint: 'Change, before the sea changes you', effect: 'Opens abilities for all your creatures, such as a dash', dna: 1 },
+  endocytosis: { at: [5, 0], icon: '🫧', name: 'Endocytosis', hint: 'What you embrace becomes yours', effect: 'Pick up items, not just plankton', dna: 1 },
+  adaptation: { at: [5, 1], needs: 'endocytosis', icon: '✨', name: 'Adaptation', hint: 'Change, before the sea changes you', effect: 'Opens abilities for all your creatures, such as a dash', dna: 1 },
   startle: { at: [5, 2], needs: 'adaptation', icon: '👁️', name: 'Startle Reflex', hint: 'Be gone before the bite arrives', effect: 'SPACE to dodge a strike, alone or in twos', dna: 2 },
   chemotaxis: { at: [6, 2], needs: 'adaptation', icon: '👃', name: 'Chemotaxis', hint: 'Distant places have a taste', effect: 'Landmarks show on the map. Tadpoles can grow receptors', dna: 2 },
   reefBuilders: { at: [6, 3], needs: 'chemotaxis', icon: '🪸', name: 'Reef Dwellers', hint: 'The coral mends what the sea breaks', effect: 'Reefs heal 2× more', ranks: 2, gene: 'reef' },
   currentRiders: { at: [5, 4], needs: 'reefBuilders', icon: '🌊', name: 'Current Riders', hint: 'Stop swimming. Start arriving.', effect: 'Currents carry you 35% faster', ranks: 2, gene: 'rider' },
   thermophily: { at: [6, 4], needs: 'reefBuilders', icon: '🌋', name: 'Thermophily', hint: 'What burns others keeps you warm', effect: 'Vent plumes don\'t burn your colony', dna: 3 }
 };
+const needsOf = (node) => [].concat(node.needs || []); // Their names
 
 const TREE_ERAS = ['Hadean', 'Archean', 'Proterozoic', 'Ediacaran', 'Cambrian'];
-const TREE_LANES = 7;
 
 // ---------- Creature abilities ----------
 // Bought by one creature with its own items, and kept for life (a tadpole keeps
@@ -61,8 +65,8 @@ const CREATURE_ABILITIES = {
     { id: 'venom', perk: 'venom', tech: 'spines', icon: '💉', name: 'Nematocyst', effect: 'Hits poison for 4s', cost: { plankton: 10, sulfur: 1 } },
     { id: 'grip', perk: 'grip', tech: 'adhesion', icon: '🐙', name: 'Grabbing Arms', effect: 'Your strikes hold an enemy fast for a moment', cost: { plankton: 10, tendril: 1 } },
     { id: 'magnet', perk: 'magnet', tech: 'chemotaxis', icon: '🧲', name: 'Receptors', effect: 'Pulls in nearby plankton', cost: { plankton: 8, pyrite: 1 } },
-    { id: 'guard', perk: 'guard', tech: 'immunity', icon: '🛡️', name: 'Guard', effect: 'Swims round a Protector and fights by itself, also while you are away. Takes 2 ATP an hour', cost: { plankton: 10, enzyme: 2, atp: 15 } },
-    { id: 'gather', perk: 'gather', tech: 'foraging', icon: '🧺', name: 'Gatherer', effect: 'Collects plankton around a base and brings it home by itself, also while you are away', cost: { plankton: 10, enzyme: 1, atp: 8 } }
+    { id: 'guard', perk: 'guard', tech: 'immunity', icon: '🛡️', name: 'Guard', effect: 'Can guard a base: it swims round the Protector and fights by itself, also while you are away. Takes 2 ATP an hour', cost: { plankton: 10, enzyme: 2, atp: 15 } },
+    { id: 'gather', perk: 'gather', tech: 'foraging', icon: '🧺', name: 'Gatherer', effect: 'Can gather for a base: it collects plankton around it and brings it home by itself, also while you are away', cost: { plankton: 10, enzyme: 1, atp: 8 } }
   ],
   cell: [
     { id: 'mito', perk: 'mito', icon: '🔆', name: 'Mitochondria', effect: 'Heal 2.5× faster', cost: { plankton: 14, enzyme: 1 } },
@@ -102,6 +106,7 @@ const techFor = (ability) => ability.tech || (isJob(ability) ? 'differentiation'
 const canPickUp = (kind) => kind === 'plankton' || hasTech('endocytosis');
 // A colony from before these were needed knows them if one of its creatures shows it: by an
 // ability, a job, or an item (which every cell has taken to become one)
+const RULES = 2; // Colonies know by which ones they were founded, or brought up to date: 2 since splitting and bacteria have a technology of their own
 function rememberTechs() {
   const learn = (id, shown) => {
     if (hasTech(id) || !shown()) return;
@@ -114,10 +119,18 @@ function rememberTechs() {
   learn('turgor', () => hasTech('vacuole') || hasTech('cellWall') || myTadpoles.some(t => Structures.jobOf(t)?.tech === 'turgor'));
   learn('differentiation', () => hasTech('turgor') || myTadpoles.some(Structures.jobOf) || learned(isJob));
   learn('endocytosis', () => myTadpoles.some(t => t.type !== 'tadpole' || itemCount(t) > 0));
+  if ((colony.v || 1) < 2 && myTadpoles.length) { // Nobody forgets what they could do before
+    learn('fission', () => hasTech('nucleus') && (colony.tech.length > 2 || myTadpoles.filter(t => t.type === 'cell').length > 1));
+    learn('photosynthesis', () => hasTech('hibernate') || myTadpoles.some(t => t.type === 'bacteria'));
+    colony.v = RULES;
+    colonyDirty = true;
+  }
 }
 
 // The calling a cell has taken up instead, when that rules an ability out
 function closedBy(tad, ability) {
+  const duty = Home.DUTIES[ability.id] && Object.keys(Home.DUTIES).find(id => id !== ability.id && hasPerk(tad, id)); // A tadpole is one or the other, as cells are
+  if (duty) return hasPerk(tad, ability.id) ? '' : CREATURE_ABILITIES.tadpole.find(a => a.id === duty).name;
   if (ability.track && Structures.jobOf(tad)) return Structures.jobOf(tad).name;
   if (!ability.track || hasPerk(tad, 'hybrid')) return '';
   const owned = CREATURE_ABILITIES.cell.filter(a => a.track && ownsAbility(tad, a.id)).map(a => a.track);
@@ -131,7 +144,7 @@ function missingStep(tad, ability) {
 }
 
 // What else is in its way
-const whyNotNow = (tad, ability) => (Home.DUTIES[ability.id] && !Home.postFor(tad, ability.id) ? `Needs a Protector that has fewer than ${Home.DUTIES[ability.id].most}` : noWayOut(tad, ability));
+const whyNotNow = (tad, ability) => noWayOut(tad, ability);
 function buyAbility(tad, ability) {
   if (isDead || isSecondaryWindow || ownsAbility(tad, ability.id) || !hasItems(tad, ability.cost)) return;
   if (missingStep(tad, ability) || closedBy(tad, ability) || whyNotNow(tad, ability)) return;
@@ -140,7 +153,7 @@ function buyAbility(tad, ability) {
   if (ability.perk) tad.perks = [...(tad.perks || []), ability.perk];
   else tad[ability.flag] = true;
   if (ability.id === 'protector') Object.assign(tad, { atp: tad.atp || 0, ebb: 1, open: 0, circle: 0 }); // It needs ATP before it can do anything
-  if (Home.DUTIES[ability.id]) Home.toggleDuty(tad, ability.id);
+  Sound.play('upgrade');
   if (bodyOf(tad) && ability.flag && pointOut(tad, matesOf(tad))) refreshBodies();
   applyColonyTech(tad);
   heal(tad, maxHealthOf(tad) - healthBefore);
@@ -210,6 +223,7 @@ function buyCreatureLevel(tad, track) {
   const healthBefore = maxHealthOf(tad);
   spendItems(tad, cost);
   tad[track.field] = level + 1;
+  Sound.play('upgrade');
   heal(tad, maxHealthOf(tad) - healthBefore);
   applyColonyTech(tad);
   syncCreaturesToServer();
@@ -238,6 +252,7 @@ function takeJob(tad, id) {
   spendItems(tad, job.cost);
   tad.job = id;
   tad.atp = 0;
+  Sound.play('upgrade');
   heal(tad, maxHealthOf(tad) - healthBefore);
   if (selectedTadpoles.has(tad.id)) { tad.moveTarget = tad.attackTarget = null; }
   syncCreaturesToServer();
@@ -246,7 +261,7 @@ function takeJob(tad, id) {
 }
 
 
-const newColony = () => ({ level: 1, xp: 0, picks: 0, mutations: {}, tech: [], found: [] });
+const newColony = () => ({ level: 1, xp: 0, picks: 0, mutations: {}, tech: [], found: [], v: RULES });
 let colony = newColony(); // picks = unspent DNA, mutations = gene ranks
 let colonyLoadedFor = null; // Whose saved colony we have
 let lastColonyLoadAttempt = 0;
@@ -320,7 +335,7 @@ function farmFactor(tad) {
   return factor;
 }
 
-const hibernationDuration = () => HIBERNATION_DURATION * (hasTech('gestation') ? 0.5 : 1);
+const hibernationDuration = (cell) => (Structures.grown(cell, 'sleep') || HIBERNATION_DURATION) * (hasTech('gestation') ? 0.5 : 1);
 
 // Pack Hunting: a hit lands harder when another of your creatures hit the same enemy just before
 const packMarks = new Map(); // enemy id → { by, at }
@@ -443,7 +458,7 @@ function showXpGain(amount) {
 // What can be done with a node: 'full', 'locked', 'poor' or 'ready'
 function nodeState(node) {
   if (node.ranks ? mutationCount(node.gene) >= node.ranks : hasTech(node.id)) return 'full';
-  if (node.needs && !isResearched(node) && !isResearched(COLONY_TREE[node.needs])) return 'locked'; // What has begun can go on
+  if (!isResearched(node) && !needsOf(node).every(id => isResearched(COLONY_TREE[id]))) return 'locked'; // What has begun can go on
   return colony.picks >= dnaCost(node) ? 'ready' : 'poor';
 }
 
@@ -458,7 +473,9 @@ function research(id) {
   colony.picks -= dnaCost(node);
   if (node.ranks) colony.mutations[node.gene] = mutationCount(node.gene) + 1;
   else colony.tech.push(id);
+  Sound.play('tech');
   researched(healthBefore);
+  document.getElementById(`node-${id}`).animate([{ boxShadow: '0 0 0 0 rgba(255, 226, 140, 0.95)', scale: 1.06 }, { boxShadow: '0 0 0 26px rgba(255, 226, 140, 0)', scale: 1 }], { duration: 900, easing: 'ease-out' });
 }
 
 // Cheat (/research): everything at once, for free
@@ -485,7 +502,7 @@ function researched(healthBefore) {
 
 // Fields that follow from the colony's research and the creature's own levels
 function applyColonyTech(tad) {
-  tad.canHibernate = hasTech('hibernate');
+  tad.canHibernate = tad.job === 'brood' && hasTech('hibernate');
   tad.cellSpeedBonus = tad.cellSpeedLevel ? CELL_SPEED_BONUSES[tad.cellSpeedLevel - 1] : 0;
   if (tad.type === 'cell' && tad.hasCellTail && !tad.cellTail) tad.cellTail = []; // Filled in by updateCellTail
 }
@@ -509,7 +526,7 @@ function syncColony(now) {
     socket.emit('colonyLoad', (reply) => {
       if (who !== me.name) return;
       if (reply.colony && !isDead) {
-        colony = { ...newColony(), ...reply.colony };
+        colony = { ...newColony(), v: 1, ...reply.colony };
       }
       colonyLoadedFor = who;
       colonyDirty = true;
@@ -719,21 +736,42 @@ function drawExpansionWorld() {
 const PLAYER_ARROW_RANGE = 2000;
 const ARROW_PANELS = ['#creatureList', '#statsDisplay', '#colonyHud', '#selectionMenu', '.overlay-bottom', '#ranks', '#actions', '.overlay-top', '#goalPanel'];
 
+// What one of ours is doing out there, in a word or two
+function doingOf(tad) {
+  if (Alerts.isCalling(tad)) return 'under attack';
+  if (tad.isHibernating) return `gives birth in ${Math.max(1, Math.ceil((tad.hibernationStartTime + hibernationDuration(tad) - Date.now()) / 1000))} s`;
+  if (Works.statusFor(tad)?.is === 'lacks') return 'needs something';
+  if (tad.health < maxHealthOf(tad) * 0.35) return 'badly hurt';
+  return hasOrders(headOf(unitOf(tad))) || hasOrders(tad) ? 'on its way' : tad.isFarming ? 'farms' : '';
+}
 function drawCreatureArrows() {
   const outOfView = (t) => Math.abs(t.x - camera.x) > view.width / 2 + 10 || Math.abs(t.y - camera.y) > view.height / 2 + 10;
-  const distance = (t) => Math.hypot(t.x - camera.x, t.y - camera.y);
-  const arrows = [];
-  myTadpoles.forEach((tad, i) => {
-    const isCalling = Alerts.isCalling(tad);
-    if (Base.isOnDuty(tad) && !isCalling && !selectedTadpoles.has(tad.id)) return; // They come and go around their base all the time
-    if (outOfView(tad)) arrows.push({ x: tad.x, y: tad.y, names: [`#${i + 1}`], isOurs: true, isCalling, color: '111, 211, 160' });
-  });
+  const distance = (t) => Math.hypot(t.x - camera.x, t.y - camera.y), arrows = [];
+  const goTo = (list) => () => { moveTarget = attackTarget = null; selectThose(list); updateSelectionCount(); };
+  // A whole base is one thing, and so is a joined creature
+  const far = new Set(myTadpoles.filter(outOfView)), isIn = new Map(myTadpoles.map(t => [t, t.circle > 0 ? t : Base.coverOf(t, myTadpoles)]));
+  for (const pool of Base.poolsOf(myTadpoles)) {
+    const homes = pool.filter(t => t.circle > 0), all = pool.filter(t => isIn.get(t));
+    if (!homes.length || !all.every(t => far.has(t))) continue;
+    const home = homes.reduce((a, b) => (distance(b) < distance(a) ? b : a)), hours = Base.hoursOf(home, myTadpoles, farmsAnHour), isCalling = all.some(Alerts.isCalling);
+    all.forEach(t => far.delete(t));
+    arrows.push({ x: home.x, y: home.y, tads: all, icon: '⛨', name: 'Base', note: isCalling ? 'under attack' : hours === Infinity ? `${all.length} inside` : `${Safety.inWords(hours)} of ATP`, health: Math.min(...homes.map(t => t.health / maxHealthOf(t))), isOurs: true, isBase: true, isCalling, color: hours < 1 ? '255, 176, 120' : '128, 236, 222', click: goTo([home]) });
+  }
+  for (const tad of far) {
+    if (!far.has(tad) || (tad.body && matesOf(tad)[0] !== tad && far.has(matesOf(tad)[0]))) continue; // Its first cell speaks for a joined one
+    const mates = matesOf(tad), isCalling = mates.some(Alerts.isCalling);
+    if (Base.isOnDuty(tad) && !isCalling && !selectedTadpoles.has(tad.id)) continue; // They come and go around their base all the time
+    arrows.push({
+      x: tad.x, y: tad.y, tads: mates, icon: kindOf(tad).icon, name: mates.length > 1 ? `Body of ${mates.length}` : kindOf(tad).name, number: mates.length > 1 ? '' : ` #${myTadpoles.indexOf(tad) + 1}`,
+      note: isCalling ? 'under attack' : doingOf(tad), health: mates.reduce((n, t) => n + t.health / maxHealthOf(t), 0) / mates.length, isOurs: true, isCalling, color: '111, 211, 160', click: goTo(mates)
+    });
+  }
   for (const player of Object.values(players)) {
     // One arrow per player, to the closest of their creatures; none while any is in view
     const theirs = player.creatures?.length ? player.creatures : [player];
     const closest = theirs.reduce((a, b) => (distance(b) < distance(a) ? b : a));
     if (theirs.every(outOfView) && distance(closest) < PLAYER_ARROW_RANGE) {
-      arrows.push({ x: closest.x, y: closest.y, names: [player.name || 'Player'], color: '255, 170, 120' });
+      arrows.push({ x: closest.x, y: closest.y, icon: '👤', name: player.name || 'Player', note: theirs.length > 1 ? `${theirs.length} creatures` : '', color: '255, 170, 120' });
     }
   }
   if (!arrows.length) return;
@@ -753,35 +791,58 @@ function drawCreatureArrows() {
     for (let i = 0; i < 40 && covered(...at()); i++) scale *= 0.96; // In from behind a panel
     const [x, y] = at();
     // Arrows that would overlap share one label
-    const same = placed.find(p => p.isOurs === a.isOurs && Math.abs(p.x - x) < 110 && Math.abs(p.y - y) < 20);
-    if (same) { same.names.push(...a.names); same.isCalling ||= a.isCalling; }
-    else placed.push({ ...a, x, y, dx, dy, far: distance(a) });
+    const same = placed.find(p => p.isOurs && a.isOurs && !p.isBase && !a.isBase && Math.abs(p.x - x) < 130 && Math.abs(p.y - y) < 34);
+    if (same) {
+      same.tads.push(...a.tads);
+      same.count = (same.count || 1) + 1;
+      same.health = Math.min(same.health, a.health);
+      if (a.isCalling && !same.isCalling) Object.assign(same, { isCalling: true, note: a.note });
+      if (same.name !== a.name) Object.assign(same, { name: 'creatures', icon: '✳' });
+      same.click = goTo(same.tads);
+    } else placed.push({ ...a, tads: [...(a.tads || [])], x, y, dx, dy, far: distance(a) });
   }
-
-  for (const { x, y, dx, dy, names, far, isCalling, color: usual } of placed) {
-    const color = isCalling ? '255, 98, 92' : usual;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.save();
-    ctx.rotate(Math.atan2(dy, dx));
-    if (isCalling) { const beat = 1.3 + 0.35 * Math.sin(performance.now() / 130); drawGlow(0, 0, 24 * beat, color, 0.7); ctx.scale(beat, beat); }
-    ctx.beginPath();
-    ctx.moveTo(12, 0);
-    ctx.lineTo(-7, 8);
-    ctx.lineTo(-3, 0);
-    ctx.lineTo(-7, -8);
-    ctx.closePath();
-    ctx.fillStyle = `rgba(${color}, 0.9)`;
-    ctx.fill();
-    ctx.restore();
-    ctx.font = 'bold 12px sans-serif';
-    ctx.textAlign = dx > 0 ? 'right' : 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = `rgba(${color}, 0.9)`;
-    const label = names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '');
-    ctx.fillText(`${label} · ${Math.round(far)}`, dx > 0 ? -18 : 18, 0);
-    ctx.restore();
+  placed.forEach(drawArrow);
+}
+// A round badge with what it is, its health around it, and beside it its name, how far it is and what it does
+function drawArrow({ x, y, dx, dy, icon, name, number = '', note = '', count = 1, health = null, far, isCalling, isBase, color: usual, click, tads }) {
+  const color = isCalling ? '255, 98, 92' : usual, way = Math.atan2(dy, dx), beat = isCalling ? 1.12 + 0.1 * Math.sin(performance.now() / 130) : 1, R = isBase ? 15 : 13, isLeft = dx > 0;
+  ctx.save();
+  ctx.translate(x - Math.cos(way) * 7, y - Math.sin(way) * 7);
+  if (isCalling) drawGlow(0, 0, 40, color, 0.6);
+  ctx.save();
+  ctx.rotate(way);
+  ctx.translate(R + 7, 0);
+  ctx.scale(beat, beat);
+  ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-3, 6.5); ctx.lineTo(-0.5, 0); ctx.lineTo(-3, -6.5); ctx.closePath();
+  ctx.fillStyle = `rgb(${color})`; ctx.fill();
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(6, 20, 34, 0.86)'; ctx.fill();
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = `rgba(${color}, 0.25)`; ctx.stroke();
+  if (health !== null) {
+    const share = Math.max(0.02, Math.min(1, health));
+    ctx.beginPath(); ctx.arc(0, 0, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * share);
+    ctx.strokeStyle = share > 0.6 ? 'rgb(120, 232, 170)' : share > 0.3 ? 'rgb(255, 206, 110)' : 'rgb(255, 110, 96)'; ctx.stroke();
   }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = `rgb(${color})`;
+  if (icon.startsWith('<')) { ctx.beginPath(); for (let i = 0; i < 8; i++) ctx.lineTo(Math.cos((i + 0.5) / 8 * Math.PI * 2) * 6.2, Math.sin((i + 0.5) / 8 * Math.PI * 2) * 6.2); ctx.closePath(); ctx.strokeStyle = `rgb(${color})`; ctx.lineWidth = 1.7; ctx.stroke(); }
+  else { ctx.font = `600 ${isBase ? 16 : 13}px ${LOOK_FONT}`; ctx.fillText(icon, 0, 1); }
+  const side = isLeft ? -1 : 1, tx = side * (R + 9), label = count > 1 ? `${tads.length} ${name === 'creatures' ? name : `× ${name}`}` : `${name}${number}`, more = [`${Math.round(far / 10) * 10}`, note].filter(Boolean).join(' · ');
+  ctx.textAlign = isLeft ? 'right' : 'left';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(3, 12, 22, 0.6)';
+  ctx.lineWidth = 3;
+  for (const [text, font, style, ty] of [[label, `700 12px ${LOOK_FONT}`, `rgb(${color})`, -6.5], [more, `500 11px ${LOOK_FONT}`, isCalling ? 'rgb(255, 168, 158)' : 'rgba(214, 230, 242, 0.8)', 7.5]]) {
+    ctx.font = font;
+    ctx.strokeText(text, tx, ty);
+    ctx.fillStyle = style;
+    ctx.fillText(text, tx, ty);
+  }
+  ctx.restore();
+  Hover.add(x - Math.cos(way) * 7 - view.width / 2 + camera.x, y - Math.sin(way) * 7 - view.height / 2 + camera.y, R + 5, click ? 'Click to go there' : '', click || null);
 }
 
 // ---------- HUD ----------
@@ -840,53 +901,32 @@ function renderColonyHud() {
 // what you can research next. The step after that is a small token: hovering
 // shows its card, a click keeps it open and brings up what follows.
 const lookedAt = new Set(); // Tokens that were opened, until the tree is closed
-const isOpenTech = (node) => !node.needs || lookedAt.has(node.id) || isResearched(node) || isResearched(COLONY_TREE[node.needs]);
+const isOpenTech = (node) => lookedAt.has(node.id) || isResearched(node) || needsOf(node).every(id => isResearched(COLONY_TREE[id]));
 
 function buildColonyTree() {
-  const svgNS = 'http://www.w3.org/2000/svg';
-  const tree = document.getElementById('colonyTree');
-  TREE_ERAS.forEach((name, era) => {
-    const heading = Object.assign(document.createElement('div'), { id: `era-${era}`, innerHTML: `${name}${era < 4 ? `<small>Tadpoles: level ${['II', 'III', 'IV', 'V'][era]}</small>` : ''}` }); // See levelsOpen()
-    heading.style.gridColumn = era + 1; // Fills its column, behind the cards
-    tree.append(heading);
+  const tree = document.getElementById('colonyTree'), svgNS = 'http://www.w3.org/2000/svg';
+  tree.append(Object.assign(document.createElementNS(svgNS, 'svg'), { id: 'treeLines' }));
+  const rows = TREE_ERAS.map((name, era) => {
+    const band = Object.assign(document.createElement('section'), { id: `era-${era}`, innerHTML: `<h3>${name}${era < 4 ? `<small>Tadpoles: level ${['II', 'III', 'IV', 'V'][era]}</small>` : ''}</h3><div class="tree-rows"></div>` }); // See levelsOpen()
+    tree.append(band);
+    return band.lastElementChild;
   });
-  // Lines are drawn in grid units: one era wide, one lane tall
-  const lines = document.createElementNS(svgNS, 'svg');
-  lines.id = 'treeLines';
-  lines.setAttribute('preserveAspectRatio', 'none');
-  tree.append(lines);
-
-  for (const node of Object.values(COLONY_TREE)) {
-    const [lane, era] = node.at;
-    if (node.needs) {
-      const path = document.createElementNS(svgNS, 'path');
-      path.id = `line-${node.id}`;
-      path.setAttribute('d', treeLine(COLONY_TREE[node.needs].at, node.at));
-      lines.append(path);
-    }
-    const button = document.createElement('button');
+  const order = ({ at: [column, era, row = 0] }) => era * 100 + row * 10 + column;
+  for (const node of Object.values(COLONY_TREE).sort((a, b) => order(a) - order(b))) {
+    const [column, era, row = 0] = node.at, button = document.createElement('button');
     button.id = `node-${node.id}`;
-    button.style.gridArea = `${lane + 2} / ${era + 1}`; // The headings are the first row
-    button.innerHTML = `
-      <span class="node-icon">${node.icon}</span>
-      <span class="node-name">${node.name}</span>
-      <span class="node-cost"></span>
-      <span class="node-effect"></span>`;
+    button.style.gridArea = `${row + 1} / ${column + 1}`;
+    button.innerHTML = '<span class="node-icon"></span><span class="node-name"></span><span class="node-effect"></span><span class="node-cost"></span>';
+    button.children[0].textContent = node.icon;
+    button.children[1].textContent = node.name;
     button.addEventListener('click', () => {
       if (isOpenTech(node)) return research(node.id);
       lookedAt.add(node.id);
       renderColonyTree();
     });
-    tree.append(button);
+    rows[era].append(button);
   }
-}
-
-// From one card to the next. Between two lanes it turns halfway; both ends lie under the cards
-function treeLine([from, era], [to]) {
-  const x = era + 1, y = from + 0.5, end = to + 0.5;
-  if (y === end) return `M${era + 0.8},${y} H${x + 0.12}`;
-  const turn = 0.13 * Math.sign(end - y);
-  return `M${era + 0.8},${y} H${x - 0.035} Q${x},${y} ${x},${y + turn} V${end - turn} Q${x},${end} ${x + 0.035},${end} H${x + 0.12}`;
+  new ResizeObserver(drawTreeLines).observe(tree); // Also when the page opens
 }
 
 function renderColonyTree() {
@@ -899,29 +939,33 @@ function renderColonyTree() {
   const eras = TREE_ERAS.map((_, era) => (era ? 'tree-era' : 'tree-era reached'));
   let seen = 1; // Eras with something to see, always the first ones
   for (const node of nodes) {
-    const state = nodeState(node);
-    const owned = isResearched(node);
-    const open = isOpenTech(node);
-    const token = !open && isOpenTech(COLONY_TREE[node.needs]);
-    const button = document.getElementById(`node-${node.id}`);
+    const state = nodeState(node), owned = isResearched(node), open = isOpenTech(node), token = !open && needsOf(node).some(id => isOpenTech(COLONY_TREE[id])), button = document.getElementById(`node-${node.id}`);
     if (open || token) seen = Math.max(seen, node.at[1] + 1);
     button.className = ['colony-node', state, owned && 'owned', open ? 'card' : token ? 'token' : 'hidden'].filter(Boolean).join(' ');
-
-    // What a tech does stays a riddle until you have it
-    button.querySelector('.node-effect').textContent = owned ? node.effect : node.hint;
-    const rank = mutationCount(node.gene);
-    const pips = node.ranks > 1 ? `${'●'.repeat(rank)}${'○'.repeat(node.ranks - rank)} ` : '';
+    // What a tech does stays a riddle until you have it. But not what it needs
+    const lacks = owned ? [] : needsOf(node).filter(id => !isResearched(COLONY_TREE[id])).map(id => COLONY_TREE[id].name);
+    button.querySelector('.node-effect').textContent = owned ? node.effect : lacks.length ? `Needs ${lacks.join(' and ')}` : node.hint;
+    const rank = mutationCount(node.gene), pips = node.ranks > 1 ? `${rank}/${node.ranks} · ` : '';
     button.querySelector('.node-cost').textContent = pips + (state === 'full' ? '✓' : `${dnaCost(node)} 🧬`);
-    document.getElementById(`line-${node.id}`)?.setAttribute('class', owned ? (isResearched(COLONY_TREE[node.needs]) ? 'lit' : 'hidden') : token ? '' : !open ? 'hidden' : state === 'locked' ? 'ahead' : 'next');
     if (owned) eras[node.at[1]] = 'tree-era reached';
   }
   eras.forEach((name, era) => { document.getElementById(`era-${era}`).className = name + (era < seen ? '' : ' far'); });
-  document.getElementById('colonyTree').style.gridTemplateColumns = `repeat(${seen}, minmax(256px, 1fr))${seen < TREE_ERAS.length ? ` repeat(${TREE_ERAS.length - seen}, 112px)` : ''}`;
-  // Lines share their first stretch, so the brightest go on top
-  const lines = document.getElementById('treeLines');
-  lines.style.gridColumnEnd = seen + 1;
-  lines.setAttribute('viewBox', `0 0 ${seen} ${TREE_LANES}`);
-  for (const kind of ['.ahead', '.next', '.lit']) lines.append(...lines.querySelectorAll(kind));
+  drawTreeLines();
+}
+
+// From the lower edge of what something needs down to it, wherever they stand. The brightest go on top
+function drawTreeLines() {
+  const tree = document.getElementById('colonyTree'), lines = document.getElementById('treeLines');
+  if (!tree.clientWidth) return;
+  const from = tree.getBoundingClientRect(), spot = (id) => { const r = document.getElementById(`node-${id}`).getBoundingClientRect(); return r.width ? { x: r.left + r.width / 2 - from.left + tree.scrollLeft, top: r.top - from.top + tree.scrollTop, low: r.bottom - from.top + tree.scrollTop } : null; };
+  const all = Object.values(COLONY_TREE).flatMap(node => needsOf(node).map(id => {
+    const a = spot(id), b = spot(node.id), isOwned = isResearched(node), isMet = isResearched(COLONY_TREE[id]);
+    if (!a || !b) return null;
+    const half = Math.max(12, (b.top - a.low) / 2), kind = isOwned && isMet ? 'lit' : isMet && isOpenTech(node) ? 'next' : isOpenTech(node) ? 'ahead' : '';
+    return { kind, d: `M${a.x},${a.low - 2} C${a.x},${a.low + half} ${b.x},${b.top - half} ${b.x},${b.top + 2}` };
+  })).filter(Boolean).sort((a, b) => ['', 'ahead', 'next', 'lit'].indexOf(a.kind) - ['', 'ahead', 'next', 'lit'].indexOf(b.kind));
+  lines.style.height = `${tree.scrollHeight}px`;
+  lines.innerHTML = all.map(({ kind, d }) => `<path class="${kind}" d="${d}"/>`).join('');
 }
 
 // Evolution checklist: what an option needs and whether you have it
@@ -931,6 +975,7 @@ const planktonNeed = (tad, n) => ({
   text: `Plankton ${Math.min(heldOf(tad, 'plankton'), n)}/${n}`, met: hasItems(tad, { plankton: n }),
   ...(storageOf(tad) < n ? { hint: `holds ${storageOf(tad)}`, about: 'Upgrade its Storage first', page: 'upgrades' } : getFoodCapacity(tad) < n && { hint: `room for ${getFoodCapacity(tad)}`, about: 'Its items take up the room: drop some, or upgrade its Storage' })
 });
+const itemNeed = (tad, kind, n) => ({ text: `${Landmarks.ITEMS[kind].name} ${Math.min(heldOf(tad, kind), n)}/${n}`, met: hasItems(tad, { [kind]: n }), about: `From ${Landmarks.ITEMS[kind].from}` });
 const nucleotideNeed = (count) => ({ text: `Nucleotide ${Math.min(count, 1)}/1`, met: count >= 1 || freeItems, hint: 'from cells', about: 'Cells drop it when you kill them' });
 
 function showEvolutionNeeds(option, needs) {
@@ -970,7 +1015,9 @@ function linkToResearch(button, id) {
 function showTreeNode(id) {
   openColonyTree();
   // Show the whole way there, even where it isn't in reach yet
-  for (let node = COLONY_TREE[id]; node; node = COLONY_TREE[node.needs]) lookedAt.add(node.id);
+  const way = new Set([id]);
+  for (const step of way) needsOf(COLONY_TREE[step]).forEach(need => way.add(need));
+  way.forEach(step => lookedAt.add(step));
   renderColonyTree();
   const button = document.getElementById(`node-${id}`);
   button.scrollIntoView({ block: 'center', inline: 'center' });
@@ -993,10 +1040,10 @@ function showMenuPage(name) {
   lookedAt.clear();
   updateUpgradeMenu();
   Badges.renderPage();
-  // Where the tree is wider than the window, start at the first era with something left to research
+  // Where the tree is taller than the window, start at the first era with something left to research
   const next = Object.values(COLONY_TREE).filter(n => ['ready', 'poor'].includes(nodeState(n))).map(n => n.at[1]);
-  const tree = document.getElementById('colonyTree');
-  tree.scrollLeft = document.getElementById(`era-${next.length ? Math.min(...next) : 0}`).offsetLeft - document.getElementById('era-0').offsetLeft;
+  const first = next.length ? Math.min(...next) : 0;
+  if (name === 'colony') document.querySelector('.upgrade-container').scrollTop = first ? document.getElementById(`era-${first}`).offsetTop : 0;
 }
 const openUpgradeMenu = () => showMenuPage('upgrades');
 const openColonyTree = () => showMenuPage('colony');

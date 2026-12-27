@@ -557,11 +557,25 @@ body {
 .atp-more > .waits { color: #ffe3a6; } .atp-more > .waits::before { background: #ffcf5c; }
 .atp-more > .lacks { color: #ffb4a2; } .atp-more > .lacks::before { background: #ff6b52; box-shadow: 0 0 7px #ff6b52; }
 @keyframes runs { 50% { opacity: 0.45; } }
+.atp-more > .manual { color: #a9d4ff; } .atp-more > .manual::before { background: #58a8ff; box-shadow: 0 0 8px #58a8ff; }
+#guardBtn.begin, #gatherBtn.begin { flex-basis: 100%; color: #06281f; font-weight: 700; background: linear-gradient(#8ff5d6, #3fcf9f); border-color: #c4ffe9; box-shadow: 0 0 14px rgba(110, 240, 200, 0.55); animation: begin 1.7s ease-in-out infinite; }
+#guardBtn.begin:hover, #gatherBtn.begin:hover { background: linear-gradient(#adffe6, #56dfb1); }
+@keyframes begin { 50% { box-shadow: 0 0 24px rgba(140, 255, 215, 0.95); } }
 #guardBtn.posted, #gatherBtn.posted { color: rgb(128, 236, 222); background: rgba(128, 236, 222, 0.16); }
 .atp-more button { flex: none; padding: 4px 8px; border: 1px solid rgba(var(--tone), 0.6); border-radius: 13px; color: rgb(var(--tone)); font: 600 12px var(--font); background: rgba(var(--tone), 0.12); cursor: pointer; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .atp-more button:hover { background: rgba(var(--tone), 0.24); }
 .atp-more button:active { transform: scale(0.96); }
 .atp-more button.lack { border-color: var(--edge); color: var(--muted); background: none; }
+.atp-more .burn-more { padding: 3px 6px; font-size: 12px; }
+.fuel { display: grid; gap: 3px; margin-top: 5px; max-height: 190px; overflow-y: auto; }
+.fuel button { display: flex; align-items: center; gap: 6px; padding: 4px 9px; color: var(--text); font: 500 12px var(--font); background: var(--tile); border: 1px solid var(--edge); border-radius: 10px; cursor: pointer; }
+.fuel button:hover { background: rgba(var(--tone), 0.2); }
+.fuel small { color: var(--muted); } .fuel b { margin-left: auto; color: rgb(var(--tone)); }
+.fuel p { margin: 2px 0; color: var(--muted); font-size: 11.5px; }
+.fuel.hidden { display: none; }
+.hover { position: fixed; top: 0; left: 0; z-index: 900; max-width: min(300px, 80vw); padding: 7px 11px; color: var(--text); font: 500 12.5px/1.35 var(--font); background: var(--panel-solid); border: 1px solid var(--edge); border-radius: 12px; pointer-events: none; box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45); }
+.hover.hidden { display: none; }
+canvas.on-spot { cursor: pointer; }
 .atp-more small { margin-left: 1px; color: var(--muted); font-size: 11px; font-weight: 500; white-space: nowrap; }
 .atp-more .cost-icon { width: 13px; height: 13px; vertical-align: -2px; }
 /* In the circle of a Protector */
@@ -1803,70 +1817,28 @@ body:not(.may-cheat) .only-cheats { display: none; }
 .wallet-note { color: var(--muted); font-size: 12px; }
 .evolution-empty { color: var(--muted); text-align: center; }
 
-.colony-tree {
-  --lane: clamp(62px, calc((80vh - 196px) / 7), 96px);
-  display: grid;
-  /* Its columns, one per era, are set by renderColonyTree(): those with nothing to see yet are narrow */
-  grid-template-rows: 32px repeat(7, var(--lane));
-  padding-bottom: 12px;
-  overflow-x: auto;
-}
-
-.tree-era {
-  --line: rgba(150, 215, 240, 0.16);
-  --shaft: rgba(150, 215, 240, 0.045);
-  grid-row: 1 / -1;
-  margin: 0 13px;
-  color: rgba(147, 176, 198, 0.55);
-  font-size: 13px;
-  font-weight: 700;
-  background:
-    linear-gradient(var(--line) 0 0) 0 23px / 100% 2px no-repeat,
-    linear-gradient(var(--shaft), transparent 75%) 0 25px no-repeat;
-}
-.tree-era small { float: right; padding-top: 2px; font-size: 11px; font-weight: 400; opacity: 0.75; }
-.tree-era.far small { display: none; }
-.tree-era.reached { --line: #c9a040; --shaft: rgba(222, 180, 76, 0.08); color: #ffe3a1; }
-
-#treeLines {
-  grid-area: 2 / 1 / -1 / -1;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-#treeLines path { fill: none; stroke: rgba(150, 190, 220, 0.2); stroke-width: 2; vector-effect: non-scaling-stroke; }
-#treeLines .ahead { stroke: #5d8099; stroke-width: 3; }
+/* It grows from top to bottom, era by era. Lines run between the cards, wherever they stand */
+.colony-tree { position: relative; display: grid; gap: 8px; width: min(1160px, 94vw - 76px); padding-bottom: 10px; }
+.tree-era { --line: rgba(150, 215, 240, 0.16); color: rgba(147, 176, 198, 0.55); }
+.tree-era h3 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 10px; padding-bottom: 5px; font-size: 13px; font-weight: 700; border-bottom: 2px solid var(--line); }
+.tree-era small { font-size: 11px; font-weight: 400; opacity: 0.75; }
+.tree-era.reached { --line: #c9a040; color: #ffe3a1; }
+.tree-era.far { opacity: 0.55; }
+.tree-era.far .tree-rows, .tree-era.far small { display: none; }
+.tree-rows { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 24px 10px; justify-items: center; align-items: start; padding: 4px 0 12px; }
+#treeLines { position: absolute; inset: 0; width: 100%; overflow: visible; pointer-events: none; }
+#treeLines path { fill: none; stroke: rgba(150, 190, 220, 0.2); stroke-width: 2; }
+#treeLines .ahead { stroke: #5d8099; stroke-width: 2.5; }
 #treeLines .next { stroke: #3f9a70; stroke-width: 3; }
 #treeLines .lit { stroke: #d8b04a; stroke-width: 3; }
 
-.colony-node {
-  align-self: center;
-  margin: 0 13px;
-  font: inherit;
-  color: #fff;
-  background: #0f2233;
-  border: 1.5px solid rgba(150, 215, 240, 0.2);
-  cursor: default;
-}
-.node-icon { grid-area: icon; display: grid; place-items: center; width: 38px; height: 38px; font-size: 19px; line-height: 1; border-radius: 50%; border: 1.5px solid rgba(150, 215, 240, 0.25); background: radial-gradient(circle at 35% 30%, #27506c, #081826 80%); }
-
-.colony-node.card,
-.colony-node.token:hover {
-  display: grid;
-  grid-template: "icon name cost" auto "icon effect effect" auto / 38px 1fr auto;
-  align-items: center;
-  align-content: center;
-  gap: 1px 10px;
-  min-height: calc(var(--lane) - 12px);
-  padding: 4px 12px 4px 8px;
-  text-align: left;
-  border-radius: 14px;
-  animation: tech-in 0.25s ease-out;
-}
-@keyframes tech-in { from { opacity: 0; transform: translateX(-14px); } }
-.node-name { grid-area: name; font-size: 13px; font-weight: 700; white-space: nowrap; }
-.node-cost { grid-area: cost; font-size: 12px; font-weight: 700; color: #ff9d8a; white-space: nowrap; }
-.node-effect { grid-area: effect; font-size: 11px; line-height: 1.25; text-wrap: balance; color: rgba(230, 242, 251, 0.75); }
+.colony-node { font: inherit; color: #fff; background: #0f2233; border: 1.5px solid rgba(150, 215, 240, 0.2); cursor: default; }
+.node-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; font-size: 17px; line-height: 1; border-radius: 50%; border: 1.5px solid rgba(150, 215, 240, 0.25); background: radial-gradient(circle at 35% 30%, #27506c, #081826 80%); }
+.colony-node.card, .colony-node.token:hover { display: flex; flex-direction: column; align-items: center; gap: 3px; box-sizing: border-box; width: 100%; max-width: 172px; min-height: 112px; padding: 8px 7px 7px; text-align: center; border-radius: 14px; animation: tech-in 0.25s ease-out; }
+@keyframes tech-in { from { opacity: 0; transform: translateY(-12px); } }
+.node-name { font-size: 12.5px; font-weight: 700; line-height: 1.15; }
+.node-effect { flex: 1; font-size: 11px; line-height: 1.25; text-wrap: balance; color: rgba(230, 242, 251, 0.78); }
+.node-cost { font-size: 12px; font-weight: 700; color: #ff9d8a; white-space: nowrap; }
 
 /* In the colony tree, and in that of a creature (growth.css): green can be had next, gold is yours */
 :is(.colony-node, .bud).poor { background: linear-gradient(#14382f, #0e2825); border-color: rgba(111, 224, 160, 0.4); }
@@ -1883,8 +1855,13 @@ body:not(.may-cheat) .only-cheats { display: none; }
 
 /* What comes after the next step: just its icon, until you point at it */
 .colony-node.token { cursor: pointer; z-index: 1; }
-.colony-node.token:not(:hover) { justify-self: start; padding: 0; border: none; border-radius: 50%; filter: saturate(0.35) brightness(0.62); }
+.colony-node.token:not(:hover) { margin-top: 30px; padding: 0; border: none; border-radius: 50%; filter: saturate(0.35) brightness(0.62); }
 .colony-node.token:not(:hover) > :not(.node-icon) { display: none; }
+@media (max-width: 860px) { /* No room for seven side by side: as many as fit */
+  .tree-rows { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px 8px; }
+  .colony-node.card, .colony-node.token:hover { width: calc(33.3% - 6px); min-width: 104px; min-height: 104px; }
+  .colony-node.token:not(:hover) { margin: 34px 14px 0; }
+}
 
 .evolution-needs { margin-top: 8px; display: flex; flex-flow: row wrap; gap: 3px 14px; }
 .need { padding: 0; font: inherit; font-size: 13px; text-align: left; color: #ff9d8a; background: none; border: none; }

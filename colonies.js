@@ -86,14 +86,14 @@ module.exports = function createColonies(ctx) {
   }
 
   // ---------- Work while away ----------
-  const farmsOf = (c) => 3600 * FARM_PER_SECOND * ctx.farmRate(c.x, c.y) * (c.perks?.includes('chloro') ? 3 : 1) * (c.perks?.includes('thylakoid') ? 2 : 1); // Plankton an hour
+  const farmsOf = (c) => (c.job === 'collector' ? Structures.grown(c, 'filters') * ctx.filterRate(c.x, c.y) : 3600 * FARM_PER_SECOND * ctx.farmRate(c.x, c.y)) * (c.perks?.includes('chloro') ? 3 : 1) * (c.perks?.includes('thylakoid') ? 2 : 1); // Plankton an hour
   const atpPace = (c) => Biomes.valueAt('atp', c.x, c.y), richAt = (c) => Biomes.valueAt('food', c.x, c.y);
-  const isAtFarm = (c) => c.type === 'bacteria' && c.isFarming;
+  const isEndless = (cells) => { const home = Base.homeOf(cells); return !!home && Base.hoursOf(home, cells, farmsOf, atpPace, richAt) === Infinity; };
   // What there is to be done every second by these: it stays the same as long as they do
   function shiftOf(cells) {
     const pools = Base.poolsOf(cells), gathered = pools.map(pool => { const homes = pool.filter(c => c.hasProtector && c.health > 0); return { pool, homes, rate: homes.length ? Base.broughtTo(homes, cells, richAt(homes[0])) / 3600 : 0 }; }).filter(base => base.rate);
     const paces = new Map(), pace = (c) => { if (!paces.has(c)) paces.set(c, atpPace(c)); return paces.get(c); };
-    return { n: cells.length, farmers: cells.filter(isAtFarm).map(c => ({ c, rate: farmsOf(c) / 3600 })), work: Structures.shiftOf(cells, pools), gathered, pace };
+    return { n: cells.length, farmers: cells.filter(Structures.isFarmer).map(c => ({ c, rate: farmsOf(c) / 3600 })), work: Structures.shiftOf(cells, pools), gathered, pace };
   }
   const roomIn = (c) => (c.job === 'storage' ? Structures.storageRoom(c, 'plankton') : Creature.roomForFood(c) - (c.food || 0));
   // What gatherers bring home. It goes to one of them for a while, then to who needs it most by then
@@ -108,7 +108,7 @@ module.exports = function createColonies(ctx) {
     if (night.step(owner, cells, now, 1)) Absence.faded(away, now);
     for (const { c, rate } of shift.farmers) if ((c.food || 0) < Creature.roomForFood(c)) c.food = Math.min(Creature.roomForFood(c), (c.food || 0) + rate);
     for (const base of shift.gathered) bringHome(base, away.made);
-    Structures.workStep(shift.work, away.made, shift.pace);
+    Structures.workStep(shift.work, away.made, shift.pace, null, roomIn);
   }
 
   // cells: those who are left
@@ -365,5 +365,5 @@ module.exports = function createColonies(ctx) {
     if (colony?.cells.length) startRaid(owner, colony.cells);
   }
 
-  return { register, stepRaider, block, catchUp, save, hurtIdle, rename, forget, raid, owners, resolveRaid, workAway, struck, sleeperLost, colonyLost, night }; // Also for tests
+  return { register, stepRaider, block, catchUp, save, hurtIdle, rename, forget, raid, owners, resolveRaid, workAway, struck, sleeperLost, colonyLost, night, isEndless }; // Also for tests
 };

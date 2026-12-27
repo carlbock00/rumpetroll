@@ -481,7 +481,7 @@ function refreshBodies() {
       const w = weight(t), dir = (t.body.turn || 0) * QUARTER;
       return { x: v.x + Math.cos(dir) * w, y: v.y + Math.sin(dir) * w };
     }, { x: 0, y: 0 });
-    const push = sum(t => (t.hasCellTail ? 1 + (hasPerk(t, 'twin') ? 0.5 : 0) + (t.cellSpeedBonus || 0) * 0.5 : t.type === 'tadpole' ? 0.5 : 0));
+    const push = sum(t => (t.hasCellTail ? (hasPerk(t, 'twin') ? 2 : 1) * (1 + (t.cellSpeedBonus || 0)) : t.type === 'tadpole' ? 0.5 : 0));
     // Slow jobs weigh a body down, though tails make up for most of that. Only ten walls and two tails crawl
     const weight = best.length / best.reduce((n, t) => n + 1 / Structures.towedSpeedOf(t), 0);
     const sting = sum(t => (t.hasSword ? 1 : 0));
@@ -490,8 +490,8 @@ function refreshBodies() {
     bodyMap.set(id, {
       mates: best, anchor, middle, forward, // Which way it swims, and which way it fights
       strike: bite > 0.1 ? Math.atan2(sting.y, sting.x) : forward,
-      // One tail drives two cells at full speed; more tails than that make it faster
-      thrust: (0.4 + 0.9 * Math.min(1.35, drive / best.length * 2)) * weight
+      // The larger it is, the heavier it is by itself, and the less each tail can do. Better ones make up for much of that
+      thrust: (0.4 * best.length ** -0.15 + 0.9 * Math.min(1.3, 1.35 * drive / best.length ** 1.1)) * weight
     });
   }
   if (!anyLeft) return;
@@ -786,15 +786,32 @@ function drawJoining() {
 }
 
 // ---------- Nanotubes ----------
-// Lines between creatures that aren't joined. Both ends carry the line's id in
-// tad.lines, so it survives saving and logging off
-const LINE_REACH = 600;   // How far apart two creatures can be when a line is set up
-const LINE_SNAP = 1000;   // Stretched further than this, it breaks
-let lining = null;        // The creature a new line starts from, while choosing the other end
+// Between any two creatures. Both ends carry the tube's id in tad.lines, and the one it starts from in tad.outs as well, so it
+// survives saving and logging off. What goes through them is up to structures.js
+const TUBE_REACH = 440;   // How far apart two creatures can be when one is set up
+const TUBE_SNAPS = 620;   // Stretched further than this, it breaks
+let lining = null;        // The creature a new tube starts from, while choosing the other end
+const tubeLimits = new Map(); // id → how far it stretches. Those from before there was a limit are as long as they were
 
 const lineBetween = (a, b) => (a.lines || []).find(id => b.lines?.includes(id));
+const drop = (list, id) => (list || []).filter(l => l !== id);
 function cutLine(id) {
-  for (const t of myTadpoles) if (t.lines?.includes(id)) t.lines = t.lines.filter(l => l !== id);
+  for (const t of myTadpoles) if (t.lines?.includes(id)) { t.lines = drop(t.lines, id); t.outs = drop(t.outs, id); }
+  tubeLimits.delete(id);
+}
+const tubeOf = (id) => Structures.tubesOf(myTadpoles.filter(t => t.lines?.includes(id)))[0] || null;
+function turnTube(id) {
+  const tube = tubeOf(id);
+  if (!tube) return;
+  tube.from.outs = drop(tube.from.outs, id);
+  tube.to.outs = [...drop(tube.to.outs, id), id];
+  Sound.play('take');
+  syncCreaturesToServer();
+}
+function removeTube(id) {
+  cutLine(id);
+  Sound.play('slip');
+  syncCreaturesToServer();
 }
 
 // Joined into one body or linked by lines, directly or through others
@@ -809,8 +826,9 @@ function isConnected(a, b) {
 
 function updateLines() {
   for (const a of myTadpoles) for (const id of a.lines || []) {
-    const b = myTadpoles.find(t => t !== a && t.lines?.includes(id));
-    if (b && Math.hypot(a.x - b.x, a.y - b.y) <= LINE_SNAP) continue;
+    const b = myTadpoles.find(t => t !== a && t.lines?.includes(id)), long = b && Math.hypot(a.x - b.x, a.y - b.y);
+    if (b && !tubeLimits.has(id)) tubeLimits.set(id, Math.max(TUBE_SNAPS, long + 60));
+    if (b && long <= tubeLimits.get(id)) continue;
     if (b) spawnDamageText(a.x, a.y - 14, 0, 'Nanotube snapped');
     cutLine(id);
   }
@@ -823,18 +841,22 @@ function stopLining() {
   return true;
 }
 
-// While choosing: sets up a line to this creature, or cuts the one already there
+// While choosing: sets up a tube that leads to this creature. If there is one already that leads the other way, it turns round
 function lineTo(tad) {
   if (!lining) return false;
   const from = lining, old = lineBetween(from, tad);
   if (tad === from || !myTadpoles.includes(from)) return stopLining();
-  if (old) cutLine(old);
-  else if (Math.hypot(from.x - tad.x, from.y - tad.y) > LINE_REACH) {
-    spawnDamageText(tad.x, tad.y - 14, 0, 'Too far apart');
+  if (old) {
+    if (tubeOf(old)?.to === from) turnTube(old);
+    else spawnDamageText(tad.x, tad.y - 14, 0, 'Linked already');
+  } else if (Math.hypot(from.x - tad.x, from.y - tad.y) > TUBE_REACH) {
+    spawnDamageText(tad.x, tad.y - 14, 0, 'Too far for a nanotube');
     return true;
   } else {
     const id = `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     for (const t of [from, tad]) t.lines = [...(t.lines || []), id];
+    from.outs = [...(from.outs || []), id];
+    Sound.play('bubble', { x: from.x });
   }
   syncCreaturesToServer();
   return stopLining();
@@ -852,7 +874,8 @@ function updateLineButton() {
   if (lining && !myTadpoles.includes(lining)) lining = null;
   button.classList.toggle('hidden', !lining && !(hasTech('nanotubes') && myTadpoles.length > 1 && selectedTadpoles.size > 0));
   button.classList.toggle('active', !!lining);
-  button.textContent = lining ? 'Click the other creature' : 'Nanotube';
+  button.textContent = lining ? 'Click where it leads' : 'Nanotube';
+  button.title = 'From this creature to another one, and that is the way things go. Select one of the two to turn it round or to remove it';
 }
 
 // A tube sways between its ends: where the middle of the curve is drawn to, and a point of it
@@ -877,22 +900,67 @@ function drawTubeSkin(ax, ay, bx, by, alpha, wide = 1) {
     ctx.stroke();
   }
 }
+// Little arrows on their way along it show which way it leads
+function drawTubeWay(a, b, alpha) {
+  const [ax, ay, bx, by] = [a, b].flatMap(c => [c.x, c.y]), long = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(long / 62)), go = performance.now() / 2600 % 1;
+  ctx.strokeStyle = `rgba(190, 232, 250, ${0.75 * alpha})`;
+  ctx.lineWidth = 1.8;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (let i = 0; i < n; i++) {
+    const s = (i + go) / n, p = tubePoint(ax, ay, bx, by, s), q = tubePoint(ax, ay, bx, by, Math.min(1, s + 0.02)), way = Math.atan2(q.y - p.y, q.x - p.x);
+    ctx.globalAlpha = Math.min(1, Math.sin(s * Math.PI) * 2.2);
+    ctx.beginPath();
+    for (const side of [-1, 1]) { ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - Math.cos(way + side * 0.62) * 6, p.y - Math.sin(way + side * 0.62) * 6); }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+// Those of whoever is selected can be turned round, and taken away
+function drawTubeKnobs(tube, a, b) {
+  const at = tubePoint(a.x, a.y, b.x, b.y, 0.5), way = Math.atan2(b.y - a.y, b.x - a.x), flat = Math.abs(Math.cos(way)) > 0.7, dx = flat ? 13 : 0, dy = flat ? 0 : 13;
+  for (const [side, mark, text, click] of [[-1, 'turn', 'Turn it round', () => turnTube(tube.id)], [1, 'cut', 'Remove this nanotube', () => removeTube(tube.id)]]) {
+    const x = at.x + dx * side, y = at.y + dy * side;
+    ctx.beginPath(); ctx.arc(x, y, 10.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(8, 26, 42, 0.94)'; ctx.fill();
+    ctx.strokeStyle = mark === 'cut' ? 'rgb(255, 140, 122)' : 'rgb(150, 222, 250)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.beginPath();
+    if (mark === 'cut') { ctx.moveTo(x - 3.6, y - 3.6); ctx.lineTo(x + 3.6, y + 3.6); ctx.moveTo(x + 3.6, y - 3.6); ctx.lineTo(x - 3.6, y + 3.6); }
+    else for (const s of [-1, 1]) { ctx.moveTo(x - 4.6 * s, y - 2.6 * s); ctx.lineTo(x + 4.6 * s, y - 2.6 * s); ctx.lineTo(x + 1.8 * s, y - 5.2 * s); }
+    ctx.stroke();
+    Hover.add(x, y, 10.5, text, click);
+  }
+}
+let tubeKnobs = [];
 function drawLines() {
-  const tube = drawTubeSkin;
+  const placed = (c) => ({ x: c.easedX ?? c.renderX ?? c.x, y: c.easedY ?? c.renderY ?? c.y });
+  tubeKnobs = [];
   const draw = (creatures) => {
-    for (const [i, a] of creatures.entries()) for (const b of creatures.slice(i + 1)) {
-      if (!lineBetween(a, b) || (a.seams && b.seams && sameBody(a, b))) continue; // Inside of a joined creature it runs over the cells, see Works.draw()
-      const [ax, ay, bx, by] = [a, b].flatMap(c => [c.easedX ?? c.renderX ?? c.x, c.easedY ?? c.renderY ?? c.y]);
-      tube(ax, ay, bx, by, 1);
-      if (creatures === myTadpoles) Works.drawTube(a, b); // What flows in it (works.js)
+    for (const tube of Structures.tubesOf(creatures)) {
+      const { from, to } = tube, isMine = creatures === myTadpoles, a = placed(from), b = placed(to), isInside = from.seams && to.seams && sameBody(from, to);
+      if (isMine && (isPicked(from) || isPicked(to)) && selectedTadpoles.size) tubeKnobs.push([tube, a, b]);
+      if (isInside) continue; // Inside of a joined creature it runs over the cells, see Works.draw()
+      drawTubeSkin(a.x, a.y, b.x, b.y, 1);
+      if (!isMine || !Works.drawTube(from, to)) drawTubeWay(a, b, isMine ? 1 : 0.6); // What flows in it (works.js)
     }
   };
   draw(myTadpoles);
   for (const p of Object.values(players)) if (p.creatures?.length > 1) draw(p.creatures);
   const asleep = Object.values(npcs).filter(n => n.isIdlePlayer && n.lines?.length);
   if (asleep.length > 1) draw(asleep);
-  if (lining && mouseWorld) tube(lining.x, lining.y, mouseWorld.x - view.width / 2 + camera.x, mouseWorld.y - view.height / 2 + camera.y, 0.6);
+  if (!lining) return;
+  // So far one can go from here
+  const from = placed(lining);
+  ctx.setLineDash([5, 10]);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(150, 222, 250, 0.45)';
+  ctx.beginPath(); ctx.arc(from.x, from.y, TUBE_REACH, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  if (!mouseWorld) return;
+  const to = { x: mouseWorld.x - view.width / 2 + camera.x, y: mouseWorld.y - view.height / 2 + camera.y }, long = Math.hypot(to.x - from.x, to.y - from.y), s = Math.min(1, TUBE_REACH / (long || 1)), end = { x: from.x + (to.x - from.x) * s, y: from.y + (to.y - from.y) * s };
+  drawTubeSkin(from.x, from.y, end.x, end.y, 0.6);
+  drawTubeWay(from, end, 0.7);
 }
+const drawKnobs = () => { ctx.save(); for (const knob of tubeKnobs) drawTubeKnobs(...knob); ctx.restore(); }; // Over everything else
 
 function initBodies() {
   document.getElementById('joinBtn').addEventListener('click', () => { if (!stopJoining()) startJoining(); });

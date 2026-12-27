@@ -6,7 +6,7 @@ const { accounts, saves, stats } = require('./db');
 
 const LOOK_EVERY = 2000, SAVE_EVERY = 10000; // ms
 
-module.exports = function createBadges({ players, colonyOf, tell }) {
+module.exports = function createBadges({ players, colonyOf, tell, isEndless = () => false }) {
   // name → { earned: { badge: { tier, at } }, n: what has been counted, kinds: items held so far }
   const records = new Map();
   const unsaved = new Set(), untold = new Set(); // Names
@@ -35,7 +35,7 @@ module.exports = function createBadges({ players, colonyOf, tell }) {
       if (isDead) continue;
       const r = recordOf(name), news = [];
       for (const c of creatures) for (const kind in c.items) if (c.items[kind] > 0 && !r.kinds.includes(kind)) { r.kinds.push(kind); changed(name); }
-      const m = Goals.measure({ creatures, colony: colonyOf(name), ...r });
+      const m = Goals.measure({ creatures, colony: colonyOf(name), isEndless: isEndless(creatures), ...r });
       for (const badge of Object.values(Goals.BADGES)) {
         const tier = Goals.reached(badge, m);
         if (tier <= (r.earned[badge.id]?.tier || 0)) continue;

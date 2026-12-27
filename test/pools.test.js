@@ -11,7 +11,8 @@ const names = (pools) => pools.map(pool => pool.map(c => c.id).sort().join(' '))
 test('everybody in a bubble shares its ATP, and bubbles that overlap are one base', () => {
   const near = cell('near', 140), between = cell('between', 160), far = cell('far', 900), all = [protector(0), near, between, protector(290), far, protector(2000), cell('other', 2100)];
   assert.deepEqual(names(Base.poolsOf(all)), ['between near p0 p290', 'far', 'other p2000']);
-  assert.deepEqual(names(Base.poolsOf([protector(0), protector(301)])), ['p0', 'p301']); // They don't touch
+  assert.deepEqual(names(Base.poolsOf([protector(0), protector(400)])), ['p0', 'p400']); // Too far from each other
+  assert.deepEqual(names(Base.poolsOf([protector(0), protector(380), cell('waist', 190)])), ['p0 p380 waist']); // The skin between two that are close holds them together, and what is there is inside
   assert.deepEqual(names(Base.poolsOf([protector(0), protector(150), protector(290), protector(430)])), ['p0 p150 p290 p430']); // One leads to the next
   assert.deepEqual(names(Base.poolsOf([protector(0, { open: 0 }), near])), ['near', 'p0']); // On the move
   assert.deepEqual(names(Base.poolsOf([protector(0, { atp: 0, circle: 0, ebb: 1 }), near])), ['near p0']); // Without ATP it is still their home, or they could never help it up again
@@ -58,4 +59,40 @@ test('nobody burns plankton for ATP there is no room for', () => {
   Structures.takeAtp(Base.poolOf(p, all), 1);
   for (let i = 0; i < 61; i++) Structures.workStep(shift, {}, () => 1);
   assert.equal(power.food, 18); // One round, for what somebody has used
+});
+
+test('two bubbles that grow together cover more than both apart, and have one clean edge', () => {
+  const up = (x, more) => protector(x, { circle: 150, ...more }), alone = Base.shapeOf([up(0)]), both = Base.shapeOf([up(0), up(340)]), apart = Base.shapeOf([up(0), up(420)]);
+  const area = (shape) => { let n = 0; for (let x = -250; x < 800; x += 10) for (let y = -250; y < 250; y += 10) if (Base.gapIn(shape, x, y) <= 0) n++; return n; };
+  assert.ok(area(both) > 2.3 * area(alone));
+  assert.deepEqual([Base.partsOf(both).length, Base.partsOf(apart).length, apart.necks.length], [1, 2, 0]);
+  assert.ok(Base.gapIn(both, 170, 0) < -60 && Base.gapIn(apart, 210, 0) > 0); // Halfway between them
+  const skin = Base.skinOf(Base.partsOf(both)[0]);
+  assert.ok(skin.every(p => Math.abs(Base.gapIn(both, p.x, p.y)) < 0.5 && Math.abs(Math.hypot(p.nx, p.ny) - 1) < 1e-6));
+  assert.ok(Math.hypot(skin[0].x - skin.at(-1).x, skin[0].y - skin.at(-1).y) < 20); // It closes
+  const waist = cell('w', 170);
+  assert.ok(Base.coverOf(waist, [up(0), up(340)]) && !Base.coverOf(waist, [up(0)]));
+  assert.deepEqual([...Base.leftAlone([up(0), up(340), waist, cell('far', 900)])].sort(), ['p0', 'p340', 'w']);
+});
+
+test('a nanotube has a direction, and two that start in one place share', () => {
+  const run = (cells, seconds) => { const shift = Structures.shiftOf(cells, Base.poolsOf(cells)), told = []; for (let i = 0; i < seconds; i++) Structures.workStep(shift, {}, () => 1, (from, to, kind) => to && told.push(`${from.id}>${to.id} ${kind}`), (c) => 30 - (c.food || 0)); return told; };
+  const store = (id, x, more) => cell(id, x, { job: 'storage', ...more });
+  const from = store('a', 0, { food: 40, items: { lipid: 4 }, lines: ['1', '2'], outs: ['1', '2'] }), b = store('b', 100, { food: 0, lines: ['1'] }), c = store('c', -100, { food: 0, lines: ['2'] });
+  run([from, b, c], 40);
+  assert.deepEqual([from.food, b.food, c.food, b.items, c.items], [0, 20, 20, { lipid: 2 }, { lipid: 2 }]);
+  // One of them is full: then the other one gets it all, and no more than its share once there is room again
+  const one = store('a', 0, { food: 60, lines: ['1', '2'], outs: ['1', '2'] }), full = store('b', 100, { food: 150, lines: ['1'] }), other = store('c', -100, { food: 0, lines: ['2'] });
+  run([one, full, other], 10);
+  assert.equal(other.food, 20);
+  full.food = 0;
+  run([one, full, other], 5);
+  assert.deepEqual([full.food, other.food], [10, 30]);
+  // Nothing goes back up, and tubes from before they had a direction lead from who makes something to who uses it
+  assert.deepEqual(new Set(run([store('a', 0, { food: 9, lines: ['1'] }), cell('w', 80, { job: 'power', food: 0, lines: ['1'] })], 5)), new Set(['a>w plankton']));
+  assert.deepEqual(run([store('a', 0, { food: 9, lines: ['1'] }), store('b', 80, { food: 0, lines: ['1'], outs: ['1'] })], 5), []);
+  const collar = cell('k', 0, { job: 'collector', food: 3, lines: ['1'] }), [tube] = Structures.tubesOf([cell('w', 80, { job: 'power', lines: ['1'] }), collar]);
+  assert.deepEqual([tube.from.id, tube.to.id], ['k', 'w']);
+  const flow = Structures.currentsOf(Structures.tubesOf([from, b, c]), (t) => (t === from ? 60 : 0), () => 0);
+  assert.deepEqual([...flow.values()], [30, 30]);
 });

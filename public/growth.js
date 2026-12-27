@@ -67,17 +67,16 @@ const Growth = (() => {
       limbs.push({ name: byId(id).track, icon: byId(id).icon, twigs: [levelTwig(tad, fighterLevels(id)), { steps: chain.map(a => step(tad, a)) }], research: 'adaptation' });
     }
     if (mine.length && !hasPerk(tad, 'hybrid')) return limbs;
-    const open = FIGHTERS.filter(id => !mine.includes(id));
-    if (open.length) limbs.push({
-      name: 'Fighters', note: mine.length ? '' : 'One job, for good', research: 'differentiation',
-      twigs: open.map(id => { const { flag, track } = byId(id); return { steps: [step(tad, byId(id), track), ...levels(tad, fighterLevels(id), { ...tad, [flag]: true }), ...rest(id).map(a => step(tad, a))] }; })
-    });
-    if (!mine.length) limbs.push({
-      name: 'Workers', note: 'One job, for good', research: 'differentiation', more: Structures.JOB_ORDER.some(id => !hasTech(Structures.JOBS[id].tech)) && hasTech('differentiation'),
-      twigs: Structures.JOB_ORDER.filter(id => hasTech(Structures.JOBS[id].tech)).map(id => {
-        const { name, icon, effect, cost } = Structures.JOBS[id];
-        return { steps: [{ icon, name, effect, cost, state: 'next', buy: () => takeJob(tad, id) }, ...levels(tad, jobTrack(id), { ...tad, job: id })] };
-      })
+    const open = FIGHTERS.filter(id => !mine.includes(id)), jobs = mine.length ? [] : Structures.JOB_ORDER, known = jobs.filter(id => hasTech(Structures.JOBS[id].tech));
+    if (open.length) limbs.push({ // Fighters first, then the workers that the colony knows
+      name: 'Jobs', note: mine.length ? '' : 'One, for good', research: 'differentiation', more: known.length < jobs.length && hasTech('differentiation'),
+      twigs: [
+        ...open.map(id => { const { flag, track } = byId(id); return { steps: [step(tad, byId(id), track), ...levels(tad, fighterLevels(id), { ...tad, [flag]: true }), ...rest(id).map(a => step(tad, a))] }; }),
+        ...known.map(id => {
+          const { name, icon, effect, cost } = Structures.JOBS[id];
+          return { steps: [{ icon, name, effect, cost, state: 'next', buy: () => takeJob(tad, id) }, ...levels(tad, jobTrack(id), { ...tad, job: id })] };
+        })
+      ]
     });
     return limbs;
   }

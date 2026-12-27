@@ -342,7 +342,7 @@ function settleToss(item) {
 // all: as many as the other one has room for, and not just one. Plankton always goes like that
 function passItem(from, to, kind, all = inStacks(kind)) {
   if (whyNotPass(from, to, kind)) return false;
-  if (isConnected(from, to)) handovers.push({ from, to, kind, all, startedAt: 0 });
+  if (isConnected(from, to) || Home.shareBubble(from, to)) handovers.push({ from, to, kind, all, startedAt: 0 });
   else throwItem(from, kind, all ? roomFor(to, kind, comingTo(to)) : 1, to);
   return true;
 }
@@ -354,7 +354,7 @@ function whyNotPass(from, to, kind) {
   if (!myTadpoles.includes(from) || !myTadpoles.includes(to)) return 'Gone';
   const queued = handovers.filter(h => h.from === from && h.kind === kind);
   if (heldOf(from, kind) <= queued.length || queued.some(h => h.all)) return 'On its way';
-  if (isConnected(from, to)) return roomFor(to, kind) ? '' : whyNoRoom(to, kind);
+  if (isConnected(from, to) || Home.shareBubble(from, to)) return roomFor(to, kind) ? '' : whyNoRoom(to, kind);
   if (distanceBetween(from, to) > PASS_RANGE) return 'Too far away';
   if (to.isHibernating) return 'Asleep';
   return roomFor(to, kind, comingTo(to)) ? '' : whyNoRoom(to, kind, comingTo(to));
@@ -375,21 +375,24 @@ function updatePasses(now) {
   }
 }
 
+// In a bubble it drifts over slowly, however far that is. Nobody has to swim for it
+const driftTime = ({ from, to }) => (isConnected(from, to) ? GIVE_TIME : 700 + distanceBetween(from, to) * 9);
 function updateHandovers(now) {
   const occupied = new Set(); // A creature does one handover at a time
   for (const h of [...handovers]) {
     const { from, to, kind, all } = h;
     const isOver = !myTadpoles.includes(from) || !myTadpoles.includes(to) || !heldOf(from, kind);
-    if (isOver || !isConnected(from, to) || !roomFor(to, kind)) {
+    const drifts = !isConnected(from, to);
+    if (isOver || (drifts && !Home.shareBubble(from, to)) || !roomFor(to, kind)) {
       handovers.splice(handovers.indexOf(h), 1);
       // They may have come apart meanwhile: then it is dropped for the other one
       if (!isOver && !passItem(from, to, kind, all)) spawnDamageText(to.x, to.y - 14, 0, whyNotPass(from, to, kind));
       continue;
     }
-    const waiting = occupied.has(from) || occupied.has(to);
+    const waiting = !drifts && (occupied.has(from) || occupied.has(to));
     if (!waiting && !h.startedAt) h.startedAt = now;
-    occupied.add(from).add(to);
-    if (waiting || now - h.startedAt < GIVE_TIME) continue;
+    if (!drifts) occupied.add(from).add(to);
+    if (waiting || now - h.startedAt < driftTime(h)) continue;
     handovers.splice(handovers.indexOf(h), 1);
     const n = all ? Math.min(heldOf(from, kind), roomFor(to, kind)) : 1;
     changeItem(from, kind, -n);
@@ -403,13 +406,19 @@ function updateHandovers(now) {
 // The item crossing from one to the other, and who can have what is being dragged
 function drawHandovers() {
   const now = Date.now();
-  for (const { from, to, kind, all, startedAt } of handovers) {
+  for (const h of handovers) {
+    const { from, to, kind, all, startedAt } = h, n = all && !inStacks(kind) ? Math.min(4, heldOf(from, kind)) : 1, R = n > 1 ? 17 : 13;
     if (!startedAt) continue;
-    const done = Math.min(1, (now - startedAt) / GIVE_TIME);
-    const x = from.x + (to.x - from.x) * done, y = from.y + (to.y - from.y) * done;
-    ctx.fillStyle = 'rgba(8, 12, 24, 0.75)';
-    const n = all && !inStacks(kind) ? Math.min(4, heldOf(from, kind)) : 1;
-    ctx.beginPath(); ctx.arc(x, y, n > 1 ? 17 : 13, 0, Math.PI * 2); ctx.fill();
+    const u = Math.min(1, (now - startedAt) / driftTime(h)), drifts = !isConnected(from, to), done = drifts ? u * u * (3 - 2 * u) : u, long = distanceBetween(from, to) || 1;
+    // In the water of a bubble it drifts in a small one of its own, a little off the straight way
+    const off = drifts ? Math.sin(done * Math.PI) * Math.min(26, long * 0.12) + Math.sin(now / 420 + startedAt) * 3 : 0;
+    const x = from.x + (to.x - from.x) * done - (to.y - from.y) / long * off, y = from.y + (to.y - from.y) * done + (to.x - from.x) / long * off;
+    ctx.fillStyle = drifts ? 'rgba(160, 225, 235, 0.13)' : 'rgba(8, 12, 24, 0.75)';
+    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill();
+    if (drifts) {
+      ctx.strokeStyle = 'rgba(190, 244, 246, 0.65)'; ctx.lineWidth = 1.3; ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y, R - 3.5, -2.6, -1.9); ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)'; ctx.lineWidth = 1.7; ctx.lineCap = 'round'; ctx.stroke();
+    }
     drawPile(kind, n, x, y, 7.5);
   }
   for (const tad of draggedItem?.takers || []) {
@@ -446,6 +455,7 @@ function dragTo(e) {
 function dropSpot({ x, y }) {
   const el = document.elementFromPoint(x, y), row = el?.closest('.creature-item');
   if (row) return { tad: myTadpoles.find(t => t.id === row.dataset.creatureId) };
+  if (el?.closest('#atpBar')) return { isFire: true };
   if (el !== canvas) return {};
   const at = { x: x - view.width / 2 + camera.x, y: y - view.height / 2 + camera.y };
   const tad = myTadpoles.filter(t => distanceBetween(t, at) < t.radius + 14).sort((a, b) => distanceBetween(a, at) - distanceBetween(b, at))[0];
@@ -479,7 +489,8 @@ function letGo(e) {
   if (!draggedItem) return;
   hasJustDragged = true;
   setTimeout(() => { hasJustDragged = false; });
-  const { from, kind, all } = draggedItem, { tad, isWater } = dropSpot(draggedItem);
+  const { from, kind, all } = draggedItem, { tad, isWater, isFire } = dropSpot(draggedItem);
+  if (isFire && Base.FUEL[kind]) { for (let n = all ? heldOf(from, kind) : 1; n > 0 && Home.burn(shownCreature(), kind, from); n--); draggedItem.icon.remove(); return stopDragging(); }
   const why = tad && tad !== from && whyNotPass(from, tad, kind);
   if (why) spawnDamageText(tad.x, tad.y - 14, 0, why);
   const isPassed = !!tad && tad !== from && passItem(from, tad, kind, all);
@@ -827,6 +838,38 @@ function drawItemShape(g, kind, x, y, r) {
       face(hexagon(cx, 0.42), cx ? '#f0a51c' : '#ffd84a');
       face(hexagon(cx, 0.22), cx ? '#ffe08a' : '#fffbe0');
     }
+  } else if (kind === 'capsid') {
+    // The shell of a virus: twenty faces, six corners to be seen, and a leg or two
+    const corners = Array.from({ length: 6 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 3; return [Math.cos(a) * 0.92, Math.sin(a) * 0.92]; }), inner = [0, 2, 4].map(i => { const a = -Math.PI / 2 + i * Math.PI / 3; return [Math.cos(a) * 0.5, Math.sin(a) * 0.5]; });
+    face(corners, '#c4602e');
+    const shades = ['#f7a262', '#ffc48c', '#e88446', '#d4702f', '#f29452', '#ffb273'];
+    for (let i = 0; i < 6; i++) { const near = inner[Math.floor(((i + 1) % 6) / 2)]; face([corners[i], corners[(i + 1) % 6], near], shades[i]); }
+    face(inner, '#ffd9ae');
+    for (let i = 0; i < 3; i++) face([inner[i], inner[(i + 1) % 3], corners[(i * 2 + 1) % 6]], shades[(i * 2 + 2) % 6]);
+  } else if (kind === 'pearl') {
+    for (const [px, py, pr, dark] of [[-0.42, 0.34, 0.5, '#5b6b9c'], [0.46, 0.4, 0.46, '#6a5b94'], [0.04, -0.28, 0.62, '#5a7396']]) {
+      const ball = g.createRadialGradient(x + (px - pr * 0.35) * r, y + (py - pr * 0.4) * r, 0, x + px * r, y + py * r, pr * r);
+      ball.addColorStop(0, '#ffffff'); ball.addColorStop(0.3, '#e9efff'); ball.addColorStop(0.72, '#aebfe6'); ball.addColorStop(1, dark);
+      g.fillStyle = ball;
+      g.beginPath(); g.arc(x + px * r, y + py * r, pr * r, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(255, 200, 235, 0.55)'; g.lineWidth = r * 0.07;
+      g.beginPath(); g.arc(x + px * r, y + py * r, pr * r * 0.78, 0.5, 1.7); g.stroke();
+    }
+  } else if (kind === 'mitochondrion') {
+    // A bean with folds inside
+    g.save();
+    g.translate(x, y); g.rotate(-0.5);
+    const skin = g.createLinearGradient(0, -r * 0.6, 0, r * 0.6);
+    skin.addColorStop(0, '#ffb27a'); skin.addColorStop(1, '#d6502c');
+    g.fillStyle = skin; g.strokeStyle = '#8c2a16'; g.lineWidth = r * 0.12;
+    g.beginPath(); g.ellipse(0, 0, r * 0.98, r * 0.58, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = '#7d2414';
+    g.beginPath(); g.ellipse(0, 0, r * 0.78, r * 0.4, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#ffcf9a'; g.lineWidth = r * 0.13; g.lineCap = g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(-r * 0.68, 0);
+    for (let i = 0; i <= 10; i++) g.lineTo((-0.6 + i * 0.12) * r, (i % 2 ? 1 : -1) * r * 0.24 * Math.sin((i + 1) / 12 * Math.PI) ** 0.5);
+    g.lineTo(r * 0.68, 0); g.stroke();
+    g.restore();
   } else {
     // Enzyme: a folded blob with an active site
     g.fillStyle = '#e86fa8';
@@ -874,7 +917,7 @@ function drawRubble(x, y, radius, seed, color) {
 
 const RUBBLE = {
   pumice: 'rgba(150, 150, 155, 0.3)', pyrite: 'rgba(150, 120, 60, 0.35)', meteorite: 'rgba(120, 100, 110, 0.4)',
-  ice: 'rgba(190, 225, 245, 0.3)', geode: 'rgba(160, 150, 170, 0.35)', spawner: 'rgba(120, 70, 90, 0.45)', bloomVent: 'rgba(200, 215, 200, 0.4)', sulfur: 'rgba(200, 180, 50, 0.3)', vesicles: 'rgba(240, 190, 90, 0.15)'
+  ice: 'rgba(190, 225, 245, 0.3)', geode: 'rgba(160, 150, 170, 0.35)', pearls: 'rgba(170, 190, 235, 0.4)', spawner: 'rgba(120, 70, 90, 0.45)', bloomVent: 'rgba(200, 215, 200, 0.4)', sulfur: 'rgba(200, 180, 50, 0.3)', vesicles: 'rgba(240, 190, 90, 0.15)'
 };
 
 function drawObjects(t) {
@@ -975,6 +1018,21 @@ function drawGlint(x, y, r, alpha) {
   ctx.fill();
 }
 
+// A nest of cave pearls. Their light shows from outside that there is something in that rock
+function drawPearls(o, x, y, t) {
+  const R = o.radius, breath = 0.5 + 0.5 * Math.sin(t * 0.9 + o.seed);
+  drawGlow(x, y, 78, '176, 200, 255', 0.2 + 0.1 * breath);
+  drawGlow(x, y, 34, '232, 240, 255', 0.3 + 0.15 * breath);
+  ctx.fillStyle = 'rgba(16, 26, 48, 0.55)';
+  ctx.beginPath(); ctx.ellipse(x, y + R * 0.35, R * 1.15, R * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.4 + o.seed, d = i ? R * 0.27 * Math.sqrt(i + 0.6) : 0, r = R * (i ? 0.3 - i * 0.014 : 0.4), px = x + Math.cos(a) * d * 1.35, py = y + Math.sin(a) * d, ball = ctx.createRadialGradient(px - r * 0.35, py - r * 0.4, 0, px, py, r);
+    ball.addColorStop(0, '#ffffff'); ball.addColorStop(0.35, '#e4ecff'); ball.addColorStop(0.75, '#9fb3e2'); ball.addColorStop(1, '#4c5f92');
+    ctx.fillStyle = ball;
+    ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+  }
+  if (myTadpoles.length) Hover.add(x, y, R + 6, 'Cave pearls. Only a tadpole fits through the gap in this rock');
+}
 function drawObjectHealth(o) {
   const state = objectStates[o.id];
   if (!state || state.broken) return;
@@ -1022,6 +1080,7 @@ function drawHover(objects) {
 
 function drawObject(o, x, y, t) {
   const R = o.radius;
+  if (o.kind === 'pearls') return drawPearls(o, x, y, t);
   if (o.kind === 'geode') {
     drawGeode(o, x, y, t);
   } else if (o.kind === 'pumice') {

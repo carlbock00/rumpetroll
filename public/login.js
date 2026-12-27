@@ -38,14 +38,14 @@ function showWho() {
     const info = Object.assign(document.createElement('div'), { className: 'user-info' });
     info.append(name, button('Log out', 'logout-btn', logout));
     box.replaceChildren(info);
-  } else box.replaceChildren(button('Log in', 'auth-btn', () => openLogin('login')));
+  } else box.replaceChildren(Object.assign(button('Register', 'auth-btn', () => openLogin('register')), { title: 'Keeps your colony for good, and on every device. You can also log in there' }));
   for (const tad of myTadpoles) tad.name = me.name;
   window.Ranks?.news();
 }
 
 function openLogin(page) {
   loginModal.classList.remove('hidden');
-  for (const [name, title] of [['login', 'Log in'], ['register', 'Sign up'], ['forgot', 'New password']]) {
+  for (const [name, title] of [['login', 'Log in'], ['register', 'Register'], ['forgot', 'New password']]) {
     document.getElementById(`${name}Form`).classList.toggle('hidden', name !== page);
     if (name === page) document.getElementById('loginTitle').textContent = title;
   }

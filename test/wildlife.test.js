@@ -22,7 +22,7 @@ const isOpenWater = (x, y) => Array.from({ length: 40 }, (_, i) => Terrain.dista
 const hasRock = (x, y) => Terrain.distanceAt(x, y) > 40 && Terrain.distanceAt(x, y) < Terrain.FAR - 5;
 
 let server;
-before(async () => { server = await startServer({ env: { CHEATS: 'on' } }); });
+before(async () => { server = await startServer({ env: { CHEATS: 'on', HUNTERS_COME: '1' } }); });
 after(() => server.stop());
 
 // A player there, with one creature of this kind, and an animal that comes when it is called

@@ -217,6 +217,7 @@ const colonies = createColonies({
   sleepersOf: (name) => people.sleepersOf(name),
   tellNear: (x, y, event, data) => sight.near(x, y, event, data),
   farmRate: (x, y) => Biomes.valueAt('farm', x, y) * Landmarks.ventFeeding(x, y, items.isBroken),
+  filterRate: (x, y) => Landmarks.ventFiltering(x, y, items.isBroken),
   moveSpeed: NPC_MOVE_SPEED,
   friction: FRICTION
 });
@@ -781,19 +782,31 @@ const leavesAlone = (npc, player, id, now = Date.now()) => !!player.safe?.has(id
 
 // The wall of a bubble holds back whoever has no business in there: all wild creatures but raiders, the Leviathan, and
 // those that one from inside has just struck. Whoever is inside already may leave
-let bubbles = []; // As of this step: { x, y, r, by, owner }
+// They bounce off it, slide on along it and go elsewhere: nobody is stuck there because what it wants lies behind
+let bubbles = []; // As of this step: { shape, x, y, r: what it fits into, by, owner }
+function bubblesOf(protectors, more) {
+  return Base.partsOf(Base.shapeOf(protectors.filter(p => p.circle > 40))).map(shape => {
+    const x = shape.discs.reduce((n, c) => n + c.x, 0) / shape.discs.length, y = shape.discs.reduce((n, c) => n + c.y, 0) / shape.discs.length;
+    return { shape, x, y, r: Math.max(...shape.discs.map(c => Math.hypot(c.x - x, c.y - y) + c.r)), ...more };
+  });
+}
 function keepOut(npc, now) {
   if (npc.isIdlePlayer || npc.variant === 'raider' || npc.variant === 'boss') return;
-  for (const { x, y, r, by, owner } of bubbles) {
-    const dx = npc.x - x, dy = npc.y - y, far = r + Math.min(npc.radius, 40) * 0.8;
-    if (Math.abs(dx) > far || Math.abs(dy) > far) continue;
-    const d = Math.hypot(dx, dy);
-    if (d >= far || d < r - 40) continue;
+  const rim = Math.min(npc.radius, 40) * 0.8;
+  for (const { shape, x, y, r, by, owner } of bubbles) {
+    if (Math.abs(npc.x - x) > r + rim || Math.abs(npc.y - y) > r + rim) continue;
+    const gap = Base.gapIn(shape, npc.x, npc.y);
+    if (gap >= rim || gap < -40) continue;
     if (now - (npc.lastHit || 0) < HOLDS_GRUDGE && (npc.provokedBy === by || owner)) continue;
-    const nx = dx / d, ny = dy / d, v = npc.vx * nx + npc.vy * ny, back = Math.min(1.6, (far - d) * 0.25);
+    const { x: nx, y: ny } = Base.outOf(shape, npc.x, npc.y), v = npc.vx * nx + npc.vy * ny, back = Math.min(2.2, (rim - gap) * 0.3);
     npc.x += nx * back;
     npc.y += ny * back;
-    if (v < 0) { npc.vx -= nx * v * 1.2; npc.vy -= ny * v * 1.2; }
+    if (v >= 0) continue;
+    const along = npc.vy * nx - npc.vx * ny, side = Math.sign(along) || (npc.id.charCodeAt(npc.id.length - 1) % 2 ? 1 : -1), push = Math.min(0.5, -v * 0.6);
+    npc.vx += -nx * v * 1.75 - ny * side * push;
+    npc.vy += -ny * v * 1.75 + nx * side * push;
+    npc.moveTarget = null;
+    wildlife.turnAway(npc, { x: npc.x + (nx * 0.6 - ny * side) * 260, y: npc.y + (ny * 0.6 + nx * side) * 260 }, now);
   }
 }
 
@@ -818,8 +831,10 @@ function stepSea(time) {
     player.realm = realmOf(player);
     player.safe = Base.leftAlone(player.creatures);
   }
-  bubbles = present.filter(p => !p.isInactive && !p.isDead).flatMap(p => p.creatures.filter(c => c.hasProtector && c.circle > 40).map(c => ({ x: c.x, y: c.y, r: c.circle, by: p.id })));
-  for (const id in npcs) if (npcs[id].circle > 40) bubbles.push({ x: npcs[id].x, y: npcs[id].y, r: npcs[id].circle, owner: npcs[id].ownerName });
+  bubbles = present.filter(p => !p.isInactive && !p.isDead).flatMap(p => (p.creatures.some(c => c.circle > 40) ? bubblesOf(p.creatures, { by: p.id }) : []));
+  const asleep = new Map();
+  for (const id in npcs) if (npcs[id].circle > 40) asleep.set(npcs[id].ownerName, [...(asleep.get(npcs[id].ownerName) || []), npcs[id]]);
+  for (const [owner, protectors] of asleep) bubbles.push(...bubblesOf(protectors, { owner }));
   sortIntoSquares();
   const bodies = bodiesAsleep();
 
@@ -1171,7 +1186,7 @@ const sight = createSight({ io, players, npcs, food, playerOf: people.playerOf }
 setTimeout(keepTime, Motion.STEP);
 const fights = createFights({ players, npcs, food, people, sight, expansion, combat, wildlife, colonies, attackRange: ATTACK_RANGE });
 const chat = createChat({ io, people });
-const badges = createBadges({ players, colonyOf: expansion.colonyOf, tell: people.tell });
+const badges = createBadges({ players, colonyOf: expansion.colonyOf, tell: people.tell, isEndless: colonies.isEndless });
 const ranks = createRanks({ people, levelOf: expansion.levelOf, badgesOf: badges.listOf });
 
 io.engine.use(sessions);

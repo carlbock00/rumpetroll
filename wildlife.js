@@ -22,17 +22,18 @@ const HOMES = {
   shallows: { calm: 3, foes: 2, hunters: 1, kinds: { grazer: 3, glimmer: 3, cleaner: 2, bell: 1, snare: 3, burster: 2, amoeba: 1 } },
   rift: { calm: 1, foes: 3, hunters: 0, kinds: { grazer: 1, glimmer: 1, burster: 4, harpooner: 2 } }, // Wounds hardly heal there
   ice: { calm: 2, foes: 2, hunters: 1, kinds: { bell: 3, grazer: 2, harpooner: 3, snare: 1, amoeba: 1 } },
-  abyss: { calm: 2, foes: 3, hunters: 2, kinds: { bell: 4, glimmer: 3, amoeba: 3, harpooner: 2, burster: 1 } },
+  abyss: { calm: 2, foes: 3, hunters: 1, kinds: { bell: 4, glimmer: 3, amoeba: 3, harpooner: 2, burster: 1 } },
   lostcity: { calm: 2, foes: 2, hunters: 1, kinds: { cleaner: 3, glimmer: 2, bell: 1, snare: 3, harpooner: 2 } },
   gardens: { calm: 3, foes: 2, hunters: 1, kinds: { grazer: 3, cleaner: 2, glimmer: 2, bell: 1, amoeba: 3, snare: 2 } },
-  iron: { calm: 1, foes: 3, hunters: 2, kinds: { grazer: 2, bell: 1, burster: 3, harpooner: 2, amoeba: 2 } },
+  iron: { calm: 1, foes: 3, hunters: 1, kinds: { grazer: 2, bell: 1, burster: 3, harpooner: 2, amoeba: 2 } },
   anemones: { calm: 4, foes: 2, hunters: 1, kinds: { cleaner: 4, glimmer: 4, grazer: 1, snare: 3, amoeba: 1, burster: 1 } }
 };
 const SIZES = { burster: [1, 2], grazer: [3, 4], glimmer: [7, 9], cleaner: [3, 4] }; // Of a group. The others live alone
 const CALM = ['grazer', 'glimmer', 'bell', 'cleaner'], FOES = ['burster', 'snare', 'amoeba', 'harpooner'];
 const KINDS = [...CALM, ...FOES, 'hunter'];
 const sideOf = (kind) => (CALM.includes(kind) ? 'calm' : kind === 'hunter' ? 'hunters' : 'foes');
-const EMPTY = { calm: 60000, foes: 75000, hunters: 90000 }; // Once a group is dead, nobody takes its place for so long
+const EMPTY = { calm: 60000, foes: 75000, hunters: 240000 }; // Once a group is dead, nobody takes its place for so long
+const HUNTERS_COME = Number(process.env.HUNTERS_COME || 0.4); // Often no hunter comes where there is room for one, and it stays empty for that time
 
 // ---------- What they do ----------
 // Speeds in pixels a second. A player's tadpole does 168, a plain cell 67.
@@ -147,7 +148,10 @@ module.exports = function createWildlife(ctx) {
       const isArriving = arriving.has(player);
       for (const side of ['calm', 'foes', 'hunters']) {
         const here = [...groups, ...graves].filter(g => g.side === side && distanceBetween(g, player) < RANGE).length;
-        for (let left = min(isArriving ? 9 : 1, wanted(side, player, players) - here); left > 0; left--) settle(side, player, players, isArriving);
+        for (let left = min(isArriving ? 9 : 1, wanted(side, player, players) - here); left > 0; left--) {
+          if (side === 'hunters' && random() > HUNTERS_COME) graves.push({ side, x: player.x, y: player.y, until: now + EMPTY.hunters * (0.6 + random() * 0.8) });
+          else settle(side, player, players, isArriving);
+        }
       }
     }
   }
@@ -195,6 +199,14 @@ module.exports = function createWildlife(ctx) {
       m.goalUntil = now + 5000 + random() * 5000;
     }
     steer(npc, angleTo(npc, m.goal), speed, 0.05);
+  }
+  // It has bumped into something it can't get through: on it goes, another way
+  function turnAway(npc, to, now) {
+    const m = minds.get(npc.id);
+    if (!m) return;
+    const way = angleTo(npc, to);
+    Object.assign(m, { goal: to, goalUntil: now + 4000, way, turnAt: now + 1500 });
+    if (m.group.way !== undefined) Object.assign(m.group, { way, turnAt: now + 1500 });
   }
   // Straight on, a little to and fro, and round whatever is in the way
   function wander(thing, m, now, radius) {
@@ -557,5 +569,5 @@ module.exports = function createWildlife(ctx) {
     leave(npc);
   }
 
-  return { step, died, tend, call, tornLoose, splits: (npc) => !!SPLITS[npc.variant], KINDS };
+  return { step, died, tend, call, turnAway, tornLoose, splits: (npc) => !!SPLITS[npc.variant], KINDS };
 };

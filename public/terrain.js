@@ -371,18 +371,40 @@
     }
   };
 
+  // ---------- Hollow rocks ----------
+  // Beside or between the parts of a structure lie hollow ones, with a gap that only a tadpole fits through. Cave pearls
+  // grow in there (cavesOf()). They stand clear of everything else, so nobody is shut in between
+  const HOLLOW = { outer: 90, wall: 18, gap: 17 }; // wall: half as thick as it is. gap: half as wide
+  function hollows(made, r, size, count) {
+    const out = [], room = (x, y) => {
+      let mine = Infinity;
+      for (const p of made.solids) mine = Math.min(mine, p.d(x, y));
+      if ((made.holes || []).some(p => p.d(x, y) < HOLLOW.outer + 30)) return 0;
+      if (made.lava && made.lava(x, y) < HOLLOW.outer + 40) return 0;
+      return Math.min(mine, made.heart ? Math.hypot(x - made.heart.x, y - made.heart.y) : Infinity, ...out.map(h => Math.hypot(h.x - x, h.y - y) - HOLLOW.outer));
+    };
+    for (let n = 0; n < count; n++) for (let tries = 0; tries < 40; tries++) {
+      const at = r(7000 + n * 90 + tries) * TAU, far = size * (0.35 + 1.05 * r(7040 + n * 90 + tries)), x = Math.cos(at) * far, y = Math.sin(at) * far;
+      if (room(x, y) < HOLLOW.outer + 66) continue;
+      const gate = at + Math.PI + (r(7080 + n) - 0.5) * 2.4, open = gated([{ angle: gate, half: HOLLOW.gap }]), bump = r(7083 + n) * 9;
+      out.push({ x, y, reach: HOLLOW.outer + 8, d: (px, py) => { const dx = px - x, dy = py - y, a = Math.atan2(dy, dx); return open(Math.abs(Math.hypot(dx, dy) - (HOLLOW.outer - HOLLOW.wall) * (1 + 0.035 * Math.sin(a * 3 + bump))) - HOLLOW.wall, dx, dy); } });
+      break;
+    }
+    return out;
+  }
+
   // ---------- Where they stand ----------
   // { id, kind, x, y, size, reach, solids, holes, lava(x, y), heart }
   function build(id, kind, x, y, size, cx, cy, salt, great) {
-    const made = MAKERS[kind]((n) => hash(cx * 31 + n, cy * 17 - n, salt), size);
+    const dice = (n) => hash(cx * 31 + n, cy * 17 - n, salt), made = MAKERS[kind](dice, size), hollow = hollows(made, dice, size, great ? 2 : dice(7999) < 0.6 ? 1 : 0);
     const angle = hash(cx, cy, salt + 5) * TAU, cos = Math.cos(angle), sin = Math.sin(angle);
     const place = (p) => ({ x: x + p.x * cos - p.y * sin, y: y + p.x * sin + p.y * cos });
     const turned = (fn) => (px, py) => fn((px - x) * cos + (py - y) * sin, -(px - x) * sin + (py - y) * cos);
     const settle = (part) => ({ ...part, ...place(part), d: turned(part.d) });
     const solids = made.solids.map(settle), holes = (made.holes || []).map(settle);
     return {
-      id, kind, x, y, size, great, turn: angle, solids, holes, lava: made.lava && turned(made.lava), heart: great && made.heart ? place(made.heart) : null,
-      style: KINDS[kind].style, reach: Math.max(...solids.map(p => Math.hypot(p.x - x, p.y - y) + p.reach)), seed: Math.floor(hash(cx, cy, salt + 6) * 1000)
+      id, kind, x, y, size, great, turn: angle, solids, holes, hollows: hollow.map(settle).filter(h => !Landmarks.landmarksNear(h.x, h.y, 0).some(l => landmarkRoom(l, h.x, h.y) > -HOLLOW.outer - 12)), lava: made.lava && turned(made.lava), heart: great && made.heart ? place(made.heart) : null,
+      style: KINDS[kind].style, reach: Math.max(...solids.map(p => Math.hypot(p.x - x, p.y - y) + p.reach), ...hollow.map(p => Math.hypot(p.x, p.y) + p.reach)), seed: Math.floor(hash(cx, cy, salt + 6) * 1000)
     };
   }
 
@@ -479,9 +501,9 @@
     if (known !== undefined) return known;
     const left = cx * CHUNK, top = cy * CHUNK, mx = left + CHUNK / 2, my = top + CHUNK / 2, reach = CHUNK * 0.7072 + FAR;
     let result = null;
-    const parts = structuresNear(mx, my, reach).map(s => ({
-      s, solids: s.solids.filter(p => Math.hypot(p.x - mx, p.y - my) < p.reach + reach), holes: s.holes.filter(p => Math.hypot(p.x - mx, p.y - my) < p.reach + reach)
-    })).filter(p => p.solids.length || p.s.lava);
+    const isIn = (p) => Math.hypot(p.x - mx, p.y - my) < p.reach + reach, near = structuresNear(mx, my, reach);
+    // Hollow rocks count as something of their own: their surface is smooth, or it would close the gap here and there
+    const parts = [...near.map(s => ({ s, solids: s.solids.filter(isIn), holes: s.holes.filter(isIn) })), ...near.map(s => ({ s: { kind: s.kind, style: s.style, isSmooth: true }, solids: s.hollows.filter(isIn), holes: [] }))].filter(p => p.solids.length || p.s.lava);
     if (parts.length) {
       const d = new Float32Array(N * N), glow = new Uint8Array(N * N), style = new Uint8Array(N * N);
       const rooms = Landmarks.landmarksNear(mx, my, reach + 320);
@@ -495,7 +517,7 @@
         const here = [];
         for (const { s, solids, holes } of parts) {
           const some = solids.filter(p => close(p) && p.d(bx, by) < near + 25);
-          if (some.length || (s.lava && s.lava(bx, by) < 60 + half * 2)) here.push({ s, solids: some, holes: holes.filter(close), rough: KINDS[s.kind].rough });
+          if (some.length || (s.lava && s.lava(bx, by) < 60 + half * 2)) here.push({ s, solids: some, holes: holes.filter(close), rough: s.isSmooth ? 0 : KINDS[s.kind].rough });
         }
         if (!here.length) continue;
         for (let j = bj; j < Math.min(N, bj + 8); j++) for (let i = bi; i < Math.min(N, bi + 8); i++) {
@@ -764,9 +786,11 @@
     }
     return s.geodes;
   }
+  // In every hollow rock a few of them, in a nest
+  const cavesOf = (s) => s.caves ||= s.hollows.map(({ x, y }, n) => ({ id: `t:${s.id}:p${n}`, kind: 'pearls', x, y, radius: 17, hp: 45, drops: { pearl: 1 }, seed: s.seed + n * 31 }));
   function geodesNear(x, y, range) {
     const out = [];
-    for (const s of structuresNear(x, y, range)) for (const g of geodesOf(s)) if (Math.abs(g.x - x) < range && Math.abs(g.y - y) < range) out.push(g);
+    for (const s of structuresNear(x, y, range)) for (const g of [...geodesOf(s), ...cavesOf(s)]) if (Math.abs(g.x - x) < range && Math.abs(g.y - y) < range) out.push(g);
     return out;
   }
   const byId = (id) => {
@@ -775,7 +799,7 @@
   };
   function geodeById(id) {
     const [, structure] = id.split(':'), s = byId(structure || '');
-    return (s && geodesOf(s).find(g => g.id === id)) || null;
+    return (s && [...geodesOf(s), ...cavesOf(s)].find(g => g.id === id)) || null;
   }
   // Hearts: where a strand of ancient genes waits. Always at a spot with some room
   function heartsNear(x, y, range) {

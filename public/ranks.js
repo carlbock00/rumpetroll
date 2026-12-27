@@ -91,7 +91,7 @@ window.Ranks = (() => {
     const list = make('ol', 'rank-list', ...rows.slice(3).map((row, i) => line(i + 4, row)));
     if (mine?.place > rows.length) list.append(make('li', 'rank-gap', '⋯'), line(mine.place, { ...mine, name: me.name, isHere: true }));
     if (me.isGuest) {
-      const signUp = Object.assign(make('button', 'rank-join', 'Sign up'), { onclick: () => openLogin('register') });
+      const signUp = Object.assign(make('button', 'rank-join', 'Register'), { onclick: () => openLogin('register') });
       list.append(make('li', 'mine', make('div', 'rank-row', make('i', '', '–'), make('b', '', me.name), signUp)));
     }
     body.replaceChildren(...(rows.length ? [make('div', 'rank-podium', steps[1], steps[0], steps[2], stage)] : [make('p', 'rank-empty', 'Nobody yet')]), list);

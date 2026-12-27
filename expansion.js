@@ -148,6 +148,7 @@ module.exports = function createExpansion(ctx) {
       level: Math.max(1, whole(data.level, MAX_LEVEL)),
       xp: whole(data.xp, 100000),
       picks: whole(data.picks, MAX_LEVEL),
+      v: whole(data.v, 99), // By which rules it was founded (rememberTechs() in the browser)
       mutations,
       tech,
       // What it has discovered: kinds of landmarks, biomes, strands of ancient genes

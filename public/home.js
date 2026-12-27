@@ -31,7 +31,7 @@ const Home = (() => {
       if (hasOrders(lead) || dockOf(lead) || hypot(lead.vx, lead.vy) > STILL) p.wentAt = now;
       const isStill = now - (p.wentAt ?? -1e9) > SETTLES;
       p.open = isStill ? min(1, (p.open ?? 1) + passed / OPENS_IN) : max(0, (p.open ?? 1) - passed / SHUTS_IN);
-      p.circle = Base.reachOf(p);
+      Structures.setCircle(p, Base.reachOf(p));
     }
     for (const tad of returning) if (!myTadpoles.includes(tad) || !isOnTheWay(tad)) { returning.delete(tad); if (tad.type === 'bacteria') tad.isFarming = true; }
   }
@@ -42,7 +42,7 @@ const Home = (() => {
   const TUG = 300;               // Or so long it has to swim on, in ms
   const GIVES = 9;               // Pixels it stretches meanwhile
   const sides = new WeakMap();   // Who steers a creature → Map of Protector's id → { is: 1 in, -1 out, 0 in the wall, r, since }
-  const presses = new Map();     // Where somebody stretches a wall: key → { id, a, depth, wide, at, shown }
+  const presses = new Map();     // Where somebody stretches a wall: who steers it → { x, y: on the skin, depth, wide, at, shown }
   // Where it is bound for by an order, after a foe, or to fetch something. Not if it only makes room, or falls in
   function boundFor(lead) {
     if (isSteered(lead)) {
@@ -52,66 +52,81 @@ const Home = (() => {
     const task = tasks.get(lead), dock = dockOf(lead);
     return (isOnTheWay(lead) && goalOf(lead)) || sentAt(lead) || task?.foe || task?.find?.at || (dock && (anchorOf(dock.guest) === lead ? dock.host : dock.guest)) || posts.get(lead) || null;
   }
-  const press = (p, lead, a, depth, wide) => { const key = `${p.id} ${lead.id}`; presses.set(key, { shown: 0, ...presses.get(key), id: p.id, a, depth, wide, at: performance.now() }); };
+  const press = (lead, { x, y }, depth, wide) => presses.set(lead.id, { shown: 0, ...presses.get(lead.id), x, y, depth, wide, at: performance.now() });
   const ownerOf = (p) => p.ownerName || p.playerId || '';
+  // All bubbles there are, each as one shape with those it has grown together with: { key, shape, homes, nums, form }.
+  // form: counts up when it moves or changes. Then nobody is held for a moment
+  let walls = new Map();
+  function lookAtWalls() {
+    const colonies = new Map(), seen = new Map();
+    for (const p of [...myTadpoles, ...Object.values(strangers), ...Object.values(npcs)]) if (p.hasProtector && p.circle > 40) colonies.set(ownerOf(p), [...(colonies.get(ownerOf(p)) || []), p]);
+    for (const protectors of colonies.values()) {
+      const spots = protectors.map(p => (npcs[p.id] || strangers[p.id] ? { ...placeOf(p), id: p.id, circle: p.circle, hasProtector: true } : p));
+      for (const shape of Base.partsOf(Base.shapeOf(spots))) {
+        const homes = shape.discs.map(d => d.p), key = homes.map(p => p.id).sort().join(' '), nums = homes.flatMap(p => [p.x, p.y, p.circle]), old = walls.get(key);
+        const hasMoved = !old || nums.some((n, i) => abs(n - old.nums[i]) > 0.75);
+        seen.set(key, { key, shape, homes, nums: hasMoved ? nums : old.nums, form: hasMoved ? (old?.form || 0) + 1 : old.form });
+      }
+    }
+    return walls = seen;
+  }
   // The last thing in every step, when everybody has moved, been carried and been pushed
   function hold() {
     if (isSecondaryWindow || isDead) return;
-    const now = performance.now(), open = [...myTadpoles, ...Object.values(strangers), ...Object.values(npcs)].filter(p => p.hasProtector && p.circle > 40);
-    if (!open.length) return;
+    const now = performance.now();
+    if (!lookAtWalls().size) return;
+    const rim = (t) => min(t.radius, 30) * 0.92;
     for (const lead of unitsOf(myTadpoles)) {
       const mates = matesOf(lead), speed = topSpeedOf(lead);
       if (lead.bornFrom || Base.isOnDuty(lead)) continue; // Guards and gatherers go in and out as they please
       let known = sides.get(lead);
       if (!known) sides.set(lead, known = new Map());
-      for (const p of open) {
-        if (mates.includes(p)) continue;
-        const { x, y } = npcs[p.id] || strangers[p.id] ? placeOf(p) : p, r = p.circle, rim = (t) => min(t.radius, 30) * 0.92;
+      for (const { key, shape, homes, form } of walls.values()) {
+        if (homes.some(p => mates.some(t => t.id === p.id))) continue;
         let outer = null, inner = null, most = -Infinity, least = Infinity;
         for (const t of mates) {
-          const d = hypot(t.x - x, t.y - y);
-          if (d + rim(t) > most) { most = d + rim(t); outer = t; }
-          if (d - rim(t) < least) { least = d - rim(t); inner = t; }
+          const gap = Base.gapIn(shape, t.x, t.y);
+          if (gap + rim(t) > most) { most = gap + rim(t); outer = t; }
+          if (gap - rim(t) < least) { least = gap - rim(t); inner = t; }
         }
-        if (least > r + 60) { known.delete(p.id); continue; }
-        const side = most <= r ? 1 : least >= r ? -1 : 0;
-        let s = known.get(p.id);
-        if (!s) known.set(p.id, s = { is: side, r, since: 0 });
-        if (abs(s.r - r) > 0.5) { Object.assign(s, { is: side, r, since: 0 }); continue; } // The wall itself is on the move
+        if (least > 60) { known.delete(key); continue; }
+        const side = most <= 0 ? 1 : least >= 0 ? -1 : 0;
+        let s = known.get(key);
+        if (!s) known.set(key, s = { is: side, form, since: 0 });
+        if (s.form !== form) { Object.assign(s, { is: side, form, since: 0 }); continue; } // The wall itself is on the move
         const move = (dx, dy) => { for (const t of mates) { t.x += dx; t.y += dy; t.renderX += dx; t.renderY += dy; } };
         if (!s.is) {
-          if (side) { s.is = side; wave(p, lead, 0.8); continue; }
-          if (most - least > r || boundFor(lead) || hypot(lead.vx, lead.vy) > speed * 0.4) continue; // On its way, or too large for it
-          const at = centreOf(lead), d = hypot(at.x - x, at.y - y) || 1, to = d < r ? -1 : 1; // Nobody rests in the wall: it closes, and slides off to the nearer side
-          move((at.x - x) / d * 0.35 * to, (at.y - y) / d * 0.35 * to);
+          if (side) { s.is = side; waveAt(homes, lead, 0.8); continue; }
+          if (most - least > homes[0].circle || boundFor(lead) || hypot(lead.vx, lead.vy) > speed * 0.4) continue; // On its way, or too large for it
+          const at = centreOf(lead), out = Base.outOf(shape, at.x, at.y), to = Base.gapIn(shape, at.x, at.y) < 0 ? -0.35 : 0.35; // Nobody rests in the wall: it closes, and slides off to the nearer side
+          move(out.x * to, out.y * to);
           continue;
         }
-        const over = s.is > 0 ? most - r : r - least, t = s.is > 0 ? outer : inner;
+        const over = s.is > 0 ? most : -least, t = s.is > 0 ? outer : inner;
         if (over <= 0) { if (over < -3) s.since = 0; continue; }
         // nx, ny: the way through
-        const d = hypot(t.x - x, t.y - y) || 1, nx = (t.x - x) / d * s.is, ny = (t.y - y) / d * s.is, v = lead.vx * nx + lead.vy * ny;
-        if (open.some(q => q !== p && ownerOf(q) === ownerOf(p) && hypot(t.x + nx * rim(t) - q.x, t.y + ny * rim(t) - q.y) < q.circle - 4)) { Object.assign(s, { is: side, since: 0 }); continue; } // Two bubbles that overlap are one base
-        const to = boundFor(lead), wants = !!to && (hypot(to.x - x, to.y - y) > r) === (s.is > 0), a = atan2(t.y - y, t.x - x);
+        const out = Base.outOf(shape, t.x, t.y), nx = out.x * s.is, ny = out.y * s.is, v = lead.vx * nx + lead.vy * ny;
+        const to = boundFor(lead), wants = !!to && (Base.gapIn(shape, to.x, to.y) > 0) === (s.is > 0), gap = Base.gapIn(shape, t.x, t.y), skin = { x: t.x - out.x * gap, y: t.y - out.y * gap };
         s.since ||= now;
         if (lead.dash || lead.slip || v > speed * (wants ? GRIP : SLACK) || (wants && now - s.since > TUG)) {
+          press(lead, skin, 15 * s.is, rim(t) + 16);
           s.is = s.since = 0;
           lead.vx *= 0.6;
           lead.vy *= 0.6;
           move(nx * 2, ny * 2);
-          press(p, lead, a, 15 * (hypot(t.x + nx - x, t.y + ny - y) > d ? 1 : -1), rim(t) + 16);
           continue;
         }
         const give = min(over, GIVES) * 0.88;
         move(-nx * (over - give), -ny * (over - give));
         if (v > 0) { const lost = v * (wants ? 0.3 : 0.92); lead.vx -= nx * lost; lead.vy -= ny * lost; }
-        press(p, lead, a, give * s.is, rim(t) + 16);
+        press(lead, skin, give * s.is, rim(t) + 16);
       }
     }
   }
   // Nobody shoves about whoever is in it, nor what they are joined to
   const isKept = (tad) => matesOf(tad).some(t => (t.hasProtector && t.circle > 0) || coverOf(t));
   // Is there a wall between the two?
-  const isAcross = (tad, spot) => { const p = Base.coverOf(tad, myTadpoles); return !!p && hypot(spot.x - p.x, spot.y - p.y) > p.circle; };
+  const isAcross = (tad, spot) => !!Base.coverOf(tad, myTadpoles) && !Base.coverOf({ x: spot.x, y: spot.y }, myTadpoles);
 
   // Every second
   function live() {
@@ -144,10 +159,11 @@ const Home = (() => {
     const ring = rings.get(p.id);
     if (ring && ring.waves.length < 12) ring.waves.push({ a: atan2(from.y - p.y, from.x - p.x), at: performance.now(), power });
   }
+  const waveAt = (homes, from, power) => wave(homes.reduce((a, b) => (hypot(b.x - from.x, b.y - from.y) < hypot(a.x - from.x, a.y - from.y) ? b : a)), from, power);
   // A blow at somebody who sleeps in one: whoever struck it sees why that did so little
   let toldAt = 0;
   function sleeperHit(npc, { by, angle = 0 }) {
-    const now = Date.now(), p = Object.values(npcs).find(o => o.ownerName === npc.ownerName && Base.covers(o, npc));
+    const now = Date.now(), p = Base.coverOf(npc, Object.values(npcs).filter(o => o.ownerName === npc.ownerName && o.hasProtector));
     if (!p) return;
     wave(p, { x: npc.x - cos(angle) * 60, y: npc.y - sin(angle) * 60 });
     Bubbles.hit(npc);
@@ -157,40 +173,73 @@ const Home = (() => {
     if (now - toldAt > 20000) announce('Its bubble takes nine tenths of every blow. Break the Protector first', 'base');
     toldAt = now;
   }
+  // Two that come close don't become one at a stroke: the skin between them grows, and springs a little
+  const ties = new Map();        // Pair of Protectors → { v: how far, by now, speed, seen }
+  function tieOf(p, q) {
+    const key = p.id < q.id ? `${p.id} ${q.id}` : `${q.id} ${p.id}`;
+    let tie = ties.get(key);
+    if (!tie) ties.set(key, tie = { v: drawnAt - openedAt < 3000 ? 1 : 0, speed: 0 }); // They were together when the page opened
+    tie.seen = true;
+    return max(0, tie.v);
+  }
+  let openedAt = 0, skins = new Map(); // The skin of those that are more than one: key → { nums, points }
   // Under the creatures: the far side of every bubble. Each is worked out here for this picture, see drawFront()
   let inSight = [];
   function draw() {
     const now = performance.now(), passed = min(0.1, (now - drawnAt) / 1000), ease = 1 - exp(-passed * 7);
+    openedAt ||= now;
     drawnAt = now;
-    const all = [...myTadpoles.map(c => [c, true]), ...[...Object.values(strangers), ...Object.values(npcs)].map(c => [c, false])].filter(([c]) => c.hasProtector);
-    const seen = new Set();
+    const seen = new Set(), colonies = new Map(), known = skins;
     inSight = [];
+    skins = new Map();
     for (const [key, w] of presses) {
       w.shown += ((now - w.at < 90 ? w.depth : 0) - w.shown) * (1 - exp(-passed * 16));
       if (now - w.at > 90 && abs(w.shown) < 0.2) presses.delete(key);
     }
-    for (const [p, isMine] of all) {
-      const { x, y } = placeOf(p), full = Structures.protects(p, 'radius');
-      if (abs(x - camera.x) > view.width / 2 + full + 40 || abs(y - camera.y) > view.height / 2 + full + 40) { seen.add(p.id); rings.delete(p.id); continue; }
+    for (const [key, tie] of ties) {
+      if (!tie.seen) { ties.delete(key); continue; }
+      tie.speed += ((1 - tie.v) * 46 - tie.speed * 6.5) * passed;
+      tie.v = min(1.25, tie.v + tie.speed * passed);
+      tie.seen = false;
+    }
+    for (const p of [...myTadpoles, ...Object.values(strangers), ...Object.values(npcs)]) {
+      if (!p.hasProtector) continue;
+      const isMine = !p.ownerName && !p.playerId, { x, y } = placeOf(p), full = Structures.protects(p, 'radius');
+      seen.add(p.id);
       let ring = rings.get(p.id);
       if (!ring) rings.set(p.id, ring = { r: p.circle || 0, waves: [], seed: ((x * 0.013 + y * 0.007) % TAU + TAU) % TAU }); // Never below 0, wherever it is
-      seen.add(p.id);
       ring.r += ((p.circle || 0) - ring.r) * ease;
       ring.waves = ring.waves.filter(w => now - w.at < 1500);
       Object.assign(ring, { x, y, isMine });
-      if (ring.r > 3) {
-        const isFading = isMine && !p.atp, flicker = isFading ? 0.62 + 0.2 * sin(now / 210) * sin(now / 590) : 1, tone = isFading ? '255, 190, 104' : isMine ? '122, 240, 222' : '190, 176, 255';
-        const beat = (now / 2700 + ring.seed) % 1, out = isFading ? 1 : min(1, beat / 0.62), shown = { x, y, r: ring.r, path: Soap.outline(x, y, ring.r, ring.waves, now, ring.seed, [...presses.values()].filter(w => w.id === p.id)), tone, seed: ring.seed, now };
-        shown.alpha = flicker * min(1, ring.r / 40);
-        shown.glow = max(isFading || beat < 0.62 ? 0 : (1 - (beat - 0.62) / 0.38) ** 1.6 * 0.55, ...ring.waves.map(w => 0.9 * exp(-(now - w.at) / 260)));
-        shown.owner = isMine ? me.name : ownerOf(p);
-        inSight.push(shown);
-        if (out < 1 && ring.r > 60) pulse(x, y, 34 + (ring.r - 34) * (1 - (1 - out) ** 1.6), (1 - out) * shown.alpha); // Its heart beats: every beat runs out to the skin, and its colours light up
-      }
+      if (ring.r > 3) colonies.set(ownerOf(p), [...(colonies.get(ownerOf(p)) || []), { id: p.id, x, y, r: ring.r, hasProtector: true, p, ring }]);
       if (isMine && !p.circle && selectedTadpoles.has(p.id)) drawPlan(x, y, full, now);
       if (pointed.get(p.id) > Date.now()) drawTargetRing(x, y, p.radius + 12 + 3 * sin(now / 130), '255, 190, 90');
     }
-    for (const shown of inSight) eachPart(shown, (alpha) => Soap.drawBack(shown.path, shown.x, shown.y, shown.r, shown.tone, shown.alpha * alpha));
+    for (const [owner, spots] of colonies) for (const part of Base.partsOf(Base.shapeOf(spots, s => s.r, tieOf))) {
+      const form = Soap.formOf(part.discs), homes = part.discs.map(d => d.p), isMine = homes[0].ring.isMine;
+      if (abs(form.x - camera.x) > view.width / 2 + form.long + 60 || abs(form.y - camera.y) > view.height / 2 + form.long + 60) continue;
+      const lit = homes.map(({ p, ring }) => { // Its heart beats: every beat runs out to the skin, and its colours light up
+        const isFading = isMine && !p.atp, beat = (now / 2700 + ring.seed) % 1, out = isFading ? 1 : min(1, beat / 0.62), flicker = isFading ? 0.62 + 0.2 * sin(now / 210) * sin(now / 590) : 1, alpha = flicker * min(1, ring.r / 40);
+        return { p, ring, isFading, out, alpha, glow: max(isFading || beat < 0.62 ? 0 : (1 - (beat - 0.62) / 0.38) ** 1.6 * 0.55, ...ring.waves.map(w => 0.9 * exp(-(now - w.at) / 260))) };
+      });
+      let points;
+      if (part.discs.length === 1) points = Soap.ring(part.discs[0].x, part.discs[0].y, part.discs[0].r);
+      else { // Working it out takes a moment, so only when something has changed
+        const key = homes.map(s => s.id).join(' '), nums = [...part.discs.flatMap(d => [d.x, d.y, d.r]), ...part.necks.map(n => n.bend)], old = known.get(key);
+        points = old && old.nums.length === nums.length && old.nums.every((n, i) => abs(n - nums[i]) < 0.15) ? old.points : Base.skinOf(part);
+        skins.set(key, { nums: points === old?.points ? old.nums : nums, points });
+      }
+      const waves = lit.flatMap(({ ring }) => ring.waves.map(w => ({ x: ring.x + cos(w.a) * ring.r, y: ring.y + sin(w.a) * ring.r, at: w.at, power: w.power })));
+      const near = [...presses.values()].filter(w => abs(Base.gapIn(part, w.x, w.y)) < 30), wide = part.discs.reduce((n, d) => n + d.r, 0) / part.discs.length;
+      inSight.push({
+        part, form, owner, isMine, path: Soap.outline(points, wide, waves, now, homes[0].ring.seed, near), tone: lit.every(l => l.isFading) ? '255, 190, 104' : isMine ? '122, 240, 222' : '190, 176, 255', now, seed: homes[0].ring.seed,
+        alpha: max(...lit.map(l => l.alpha)), glow: max(...lit.map(l => l.glow)), name: isMine ? me.name : homes[0].p.ownerName || players[homes[0].p.playerId]?.name || '',
+        panes: part.discs.filter(d => Base.gapIn(part, d.x - 0.62 * d.r, d.y - 0.62 * d.r) > -0.3 * d.r)
+      });
+      const shown = inSight.at(-1);
+      Soap.drawBack(shown.path, form, shown.tone, shown.alpha);
+      for (const { ring, out, alpha } of lit) if (out < 1 && ring.r > 60) pulse(ring.x, ring.y, 34 + (ring.r - 34) * (1 - (1 - out) ** 1.6), (1 - out) * alpha);
+    }
     for (const [id, ring] of rings) if (!seen.has(id)) { rings.delete(id); if (ring.r > 30) Bubbles.pop(ring, now); } // It has died: its bubble bursts
     drawFlights(now);
   }
@@ -202,26 +251,6 @@ const Home = (() => {
     g.addColorStop(1, 'rgba(255, 232, 160, 0)');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(x, y, r + wide, 0, TAU); ctx.fill();
-  }
-  // Bubbles of one colony that overlap are one: what of a skin lies inside of another one is hardly there
-  function eachPart(shown, paint) {
-    const others = inSight.filter(o => o !== shown && o.owner === shown.owner && hypot(o.x - shown.x, o.y - shown.y) < o.r + shown.r);
-    if (!others.length) return paint(1);
-    ctx.save();
-    for (const { path } of others) {
-      const outside = new Path2D();
-      outside.rect(shown.x - shown.r * 2, shown.y - shown.r * 2, shown.r * 4, shown.r * 4);
-      outside.addPath(path);
-      ctx.clip(outside, 'evenodd');
-    }
-    paint(1);
-    ctx.restore();
-    const inside = new Path2D();
-    for (const { path } of others) inside.addPath(path);
-    ctx.save();
-    ctx.clip(inside);
-    paint(0.14);
-    ctx.restore();
   }
   // Over everybody: the near side, with its colours and what it mirrors. All that is inside looks a little faded behind it.
   // inFront: how those are shaped who have lost its protection. It opens around them, so they stand out
@@ -235,21 +264,28 @@ const Home = (() => {
       around.addPath(path, new DOMMatrix([l.a, l.b, l.c, l.d, l.e, l.f]));
       ctx.clip(around, 'evenodd');
     }
-    for (const owner of new Set(inSight.map(o => o.owner))) { // Bubbles that overlap are one: nothing fades twice
-      const ours = inSight.filter(o => o.owner === owner), all = new Path2D(), much = max(...ours.map(o => o.alpha));
-      for (const { path } of ours) all.addPath(path);
+    for (const { path, alpha } of inSight) {
       if (Sea.on) { // The sea lies on a canvas below this one, and shines through
         ctx.globalCompositeOperation = 'destination-out';
-        ctx.fillStyle = `rgba(0, 0, 0, ${FADED * much})`;
-        ctx.fill(all);
+        ctx.fillStyle = `rgba(0, 0, 0, ${FADED * alpha})`;
+        ctx.fill(path);
         ctx.globalCompositeOperation = 'source-over';
       }
-      ctx.fillStyle = `rgba(${HAZE[1]}, ${(Sea.on ? HAZE[0] : 0.2) * much})`;
-      ctx.fill(all);
+      ctx.fillStyle = `rgba(${HAZE[1]}, ${(Sea.on ? HAZE[0] : 0.2) * alpha})`;
+      ctx.fill(path);
     }
-    for (const shown of inSight) { const { path, x, y, r, ...how } = shown; eachPart(shown, (alpha) => Soap.drawFront(path, x, y, r, { ...how, alpha: how.alpha * alpha })); }
+    for (const { path, form, ...how } of inSight) Soap.drawFront(path, form, how);
     ctx.restore();
   }
+  const isBehindFilm = (x, y) => inSight.some(({ part }) => Base.gapIn(part, x, y + 24) < 12);
+  // Both in the same bubble? Then things drift over from one to the other
+  function shareBubble(a, b) {
+    const isIn = (c) => c.circle > 0 || !!Base.coverOf(c, myTadpoles);
+    if (!isIn(a) || !isIn(b)) return false;
+    return [...walls.values()].some(({ shape, homes }) => homes.some(p => myTadpoles.includes(p)) && [a, b].every(c => Base.gapIn(shape, c.x, c.y) <= 1));
+  }
+  // Whose bubble it is stands once above each, instead of above everybody in it: { x, y: its top, name, isMine }
+  const labels = () => inSight.map(({ part, name, isMine }) => { const top = part.discs.reduce((a, b) => (b.y - b.r < a.y - a.r ? b : a)); return { x: top.x, y: top.y - top.r, name, isMine }; });
   // Where the circle of a selected one would be
   function drawPlan(x, y, r, now) {
     ctx.save();
@@ -296,6 +332,28 @@ const Home = (() => {
     tad.atp = (tad.atp || 0) + 1;
     Structures.level(poolOf(tad)); // It is there for all of them
     spawnDamageText(tad.x, tad.y - tad.radius - 14, 0, '+1 ATP');
+    Sound.play('take');
+    shownKey = '';
+    syncCreaturesToServer();
+    return true;
+  }
+
+  // Other things burn as well. How many of each there are around: [{ kind, n, atp }], the best fuel first
+  function fuelAround(tad) {
+    const net = poolOf(tad), near = myTadpoles.filter(t => net.includes(t) || distanceBetween(t, tad) < HAND_RANGE), all = {};
+    for (const t of near) for (const [kind, n] of Object.entries(t.items || {})) if (Base.FUEL[kind] && n > 0) all[kind] = (all[kind] || 0) + n;
+    return Object.entries(all).map(([kind, n]) => ({ kind, n, atp: Base.FUEL[kind] })).sort((a, b) => b.atp - a.atp);
+  }
+  // One of them, of whoever has it. from: that of this one
+  function burn(tad, kind, from = null) {
+    const net = poolOf(tad), giver = from || [tad, ...net, ...myTadpoles.filter(t => distanceBetween(t, tad) < HAND_RANGE)].find(t => t.items?.[kind] > 0), atp = Base.FUEL[kind];
+    if (isDead || isSecondaryWindow || !takesAtp(tad) || !giver || !atp) return false;
+    if (roomIn(net) < 0.5) { spawnDamageText(tad.x, tad.y - tad.radius - 14, 0, 'Full'); return false; }
+    changeItem(giver, kind, -1);
+    fly('atp', giver, tad);
+    tad.atp = (tad.atp || 0) + min(atp, roomIn(net));
+    Structures.level(net);
+    spawnDamageText(tad.x, tad.y - tad.radius - 14, 0, `+${atp} ATP`);
     Sound.play('take');
     shownKey = '';
     syncCreaturesToServer();
@@ -395,8 +453,8 @@ const Home = (() => {
   // What a tadpole can do for a base by itself, once it has learnt how. field: holds the id of the Protector it does it for.
   // most: so many each Protector can have
   const DUTIES = {
-    guard: { field: 'guards', most: Base.GUARDS, start: 'Guard', stop: 'Stand down' },
-    gather: { field: 'gathers', most: Base.GATHERERS, start: 'Gather', stop: 'Stand down' }
+    guard: { field: 'guards', most: Base.GUARDS, start: 'Start guarding', stop: 'Stand down' },
+    gather: { field: 'gathers', most: Base.GATHERERS, start: 'Start gathering', stop: 'Stand down' }
   };
   const canDo = (tad, duty) => tad?.type === 'tadpole' && hasPerk(tad, duty) && !bodyOf(tad);
   // The closest Protector that has a place left for it
@@ -423,6 +481,7 @@ const Home = (() => {
     return false;
   }
   const isWaiting = (tad) => Date.now() - (orderedAt.get(tad) || 0) < RETURNS && !wasJustHit(tad, Date.now()); // For another order
+  const isSteeredByHand = (tad) => Base.isOnDuty(tad) && (hasOrders(tad) || isSteered(tad) || isWaiting(tad));
 
   let plan = { at: -1e9, of: new Map() }; // guard → { foe } or { to }, looked at a few times a second
   const orderedAt = new Map();   // guard → when it last had an order of yours
@@ -456,7 +515,7 @@ const Home = (() => {
   let round = { at: -1e9, of: new Map() }; // gatherer → what it does now, see planGatherers() in base.js
   const roomAt = (c) => (c.job === 'storage' ? Structures.storageRoom(c, 'plankton') : roomFor(c, 'plankton'));
   function planGatherers() {
-    const before = round.of, foes = [...Object.values(npcs).filter(n => !n.isIdlePlayer).map(n => ({ x: n.x, y: n.y, scare: Base.scareOf(n) })).filter(f => f.scare), ...strangersAtUs().map(({ x, y }) => ({ x, y, scare: 330 }))];
+    const before = round.of, foes = [...Object.values(npcs).filter(n => !n.isIdlePlayer).map(n => ({ x: n.x, y: n.y, scare: Base.scareOf(n), npc: n })).filter(f => f.scare), ...strangersAtUs().map(({ x, y }) => ({ x, y, scare: 330 }))];
     round = { at: performance.now(), of: new Map() };
     const gatherers = myTadpoles.filter(t => Base.isGatherer(t) && !hasOrders(t));
     if (!gatherers.length) return;
@@ -467,7 +526,8 @@ const Home = (() => {
       if (!team.length) continue;
       const plan = Base.planGatherers(homes, team, {
         meals, foes, pool, now: clock.now(), held: (t) => heldOf(t, 'plankton'), room: (t) => roomFor(t, 'plankton'), roomIn: roomAt, was: (t) => before.get(t), sees: canGetTo, isSafe: isSafeFor(team, homes[0]),
-        isFit: (t) => t.health > maxHealthOf(t) * (before.get(t)?.why === 'hide' ? 0.8 : 0.4), isFree: ({ x, y }) => Terrain.distanceAt(x, y) > 14
+        isFit: (t) => t.health > maxHealthOf(t) * (before.get(t)?.why === 'hide' ? 0.8 : 0.4), isFree: ({ x, y }) => Terrain.distanceAt(x, y) > 14,
+        might: (t) => ({ health: t.health, damage: attackDamageOf(t) })
       });
       for (const [t, task] of plan) round.of.set(t, task);
     }
@@ -487,6 +547,7 @@ const Home = (() => {
     if (performance.now() - round.at > 220) planGatherers();
     const task = round.of.get(tad);
     if (!task) return { rest: true };
+    if (task.why === 'fight') return isAlive(task.foe) ? { attack: task.foe } : { rest: true };
     if (task.why === 'fetch') return { swim: { to: task.meal, through: 1 } }; // Through it, on to the next
     const to = task.taker || task.to, far = distanceBetween(tad, to);
     if (task.taker && far < task.taker.radius + 30) {
@@ -507,9 +568,22 @@ const Home = (() => {
       <div class="charge">${Array.from({ length: CHARGES }, (_, i) => `<i style="--i: ${i}"></i>`).join('')}</div>
       <b></b>
     </div>
-    <div class="atp-more"><span></span><button tabindex="-1"></button></div>`
+    <div class="atp-more"><span></span><button tabindex="-1"></button><button tabindex="-1" class="burn-more" title="Other things burn as well: click for a list, or drag them here" aria-label="Burn other things">🔥</button></div>
+    <div class="fuel hidden"></div>`
   });
-  const number = bar.querySelector('b'), note = bar.querySelector('span'), button = bar.querySelector('button');
+  const number = bar.querySelector('b'), note = bar.querySelector('span'), button = bar.querySelector('button'), more = bar.querySelector('.burn-more'), fuel = bar.querySelector('.fuel');
+  // The list of what else could be burnt for this one
+  let fuelKey = '';
+  function showFuel(tad) {
+    const list = tad ? fuelAround(tad) : [], key = `${tad?.id} ${JSON.stringify(list)}`;
+    if (key === fuelKey) return;
+    fuelKey = key;
+    fuel.replaceChildren(...(list.length ? list.map(({ kind, n, atp }) => {
+      const row = Object.assign(document.createElement('button'), { innerHTML: `<img class="cost-icon" src="${itemIcon(kind)}" alt="">${Landmarks.ITEMS[kind].name} <small>×${n}</small><b>+${atp} ATP</b>` });
+      row.addEventListener('click', () => burn(shownCreature(), kind));
+      return row;
+    }) : [Object.assign(document.createElement('p'), { textContent: 'Nobody close by carries anything else that burns' })]));
+  }
   button.innerHTML = `Make ATP <small>${BY_HAND} <img class="cost-icon" alt="plankton"> → 1</small>`;
   button.title = `${BY_HAND} plankton of creatures close by for 1 ATP. A Powerhouse needs only 2. Hold it down for more`;
   let shownKey = '', shownAt = 0;
@@ -538,6 +612,9 @@ const Home = (() => {
     note.className = status?.is || '';
     button.classList.toggle('hidden', !takesAtp(tad) || isSecondaryWindow);
     button.classList.toggle('lack', !!why);
+    more.classList.toggle('hidden', !takesAtp(tad) || isSecondaryWindow);
+    if (more.classList.contains('hidden')) fuel.classList.add('hidden');
+    if (!fuel.classList.contains('hidden')) showFuel(tad);
   }
 
   function init() {
@@ -558,6 +635,7 @@ const Home = (() => {
       if (make()) again = setInterval(() => { if (Date.now() - from > 420 && !make()) stop(); }, 140);
     });
     for (const event of ['pointerup', 'pointercancel', 'blur']) addEventListener(event, stop);
+    more.addEventListener('click', () => { fuel.classList.toggle('hidden'); fuelKey = ''; showFuel(shownCreature()); });
     for (const [duty, { most }] of Object.entries(DUTIES)) byId(`${duty}Btn`).addEventListener('click', () => {
       const tad = selectedCreature();
       if (canDo(tad, duty) && !toggleDuty(tad, duty)) spawnDamageText(tad.x, tad.y - 20, 0, protectors().length ? `Each Protector has ${most} already` : 'Needs a Protector');
@@ -570,12 +648,13 @@ const Home = (() => {
       const button = byId(`${duty}Btn`), isOn = !!tad?.[field];
       button.classList.toggle('hidden', !canDo(tad, duty));
       button.classList.toggle('posted', isOn);
+      button.classList.toggle('begin', !isOn); // It hasn't got anything to do yet: this one wants to be pressed
       button.textContent = isOn ? stop : start;
     }
   }
 
   return {
-    init, update, hold, isKept, isAcross, draw, drawFront, show, isRooted, coverOf, softness, strikesAt, wave, sleeperHit, poolOf, isInBase, roomIn, atp, spend, takesAtp, ferment, whyNot, passed, state, hours, strays, callAll,
-    DUTIES, canDo, toggleDuty, postFor, guardDuty, gatherDuty, taskOf, updateButtons, isLit: () => !button.classList.contains('hidden') && !button.classList.contains('lack'), get button() { return button; }
+    init, update, hold, isKept, isAcross, draw, drawFront, labels, isBehindFilm, shareBubble, show, isRooted, coverOf, softness, strikesAt, wave, sleeperHit, poolOf, isInBase, roomIn, atp, spend, takesAtp, ferment, whyNot, passed, state, hours, strays, callAll,
+    DUTIES, canDo, toggleDuty, postFor, guardDuty, gatherDuty, taskOf, isSteeredByHand, burn, fuelAround, updateButtons, isLit: () => !button.classList.contains('hidden') && !button.classList.contains('lack'), get button() { return button; }
   };
 })();

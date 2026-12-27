@@ -33,7 +33,7 @@ test('whatever there is to buy, a creature can hold the price', () => {
   const sum = ({ atp = 0, ...own }) => { assert.ok(atp <= Structures.PROTECTOR.holds.at(-1)); return Object.values(own).reduce((a, b) => a + b, 0); }, most = { tadpole: TYPES.tadpole.room + t.CAPACITY.at(-1), cell: TYPES.cell.room + t.CELL_CAPACITY.at(-1), bacteria: TYPES.bacteria.room + t.BACTERIA_CAPACITY.at(-1) };
   for (const type in TYPES) {
     const prices = [...abilities[type].map(a => [a.name, a.cost]), ...tracks({ type }).flatMap(track => track.costs.map((cost, i) => [`${track.name} ${i + 1}`, cost]))];
-    if (type === 'cell') prices.push(['Splitting', { plankton: constant(game, 'SPLIT_COST'), nucleotide: 1 }], ...Object.values(Structures.JOBS).map(job => [job.name, job.cost]));
+    if (type === 'cell') prices.push(['Splitting', constant(game, 'SPLIT_PRICE')], ...Object.values(Structures.JOBS).map(job => [job.name, job.cost]));
     if (type === 'tadpole') prices.push(['Mitosis', { plankton: constant(game, 'MITOSIS_COST'), nucleotide: 1 }]);
     for (const [name, price] of prices) assert.ok(sum(price) <= most[type], `${type}: ${name} takes ${sum(price)}, and it holds ${most[type]}`);
     // Storage itself, and the first step of everything, without any Storage upgrade

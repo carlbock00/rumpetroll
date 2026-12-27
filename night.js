@@ -49,7 +49,7 @@ module.exports = function createNight(ctx) {
     for (const p of protectors) {
       const guards = Base.guardsOf(p, cells);
       isOver = Base.live(p, guards.length, seconds) || isOver;
-      p.circle = Base.reachOf(p);
+      Structures.setCircle(p, Base.reachOf(p));
     }
     if (Date.now() - now < 5000 && cells.some(Base.isOnDuty)) watch(cells, now); // Not while the past is caught up on
     for (const c of cells) {

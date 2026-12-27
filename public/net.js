@@ -123,9 +123,10 @@ socket.on('diedWhileInactive', (died) => showDeath(died));
 // still have go on where they are now; those that are gone were killed
 const LOOKS = { tadpole: '#FFFFFF', cell: '#4a5f7f', bacteria: '#7fbf7f' };
 const plain = () => ({ // What the server leaves out because there is nothing to say
-  angle: 0, food: 0, atp: 0, items: {}, perks: [], lines: [], body: null, group: null, job: null,
+  angle: 0, food: 0, atp: 0, items: {}, perks: [], lines: [], outs: [], body: null, group: null, job: null,
   healthLevel: 0, strengthLevel: 0, capacityLevel: 0, cellHealthLevel: 0, cellStrengthLevel: 0, cellCapacityLevel: 0, cellSpeedLevel: 0, jobLevel: 0,
-  ebb: 0, circle: 0, bare: false, guards: null, gathers: null, hasProtector: false, hasSword: false, hasCellTail: false, isFarming: false, isHibernating: false, isSplitting: false, isTransforming: false
+  ebb: 0, circle: undefined, bare: false, // circle: not known yet. Until then its health is that of one with a bubble
+  guards: null, gathers: null, hasProtector: false, hasSword: false, hasCellTail: false, isFarming: false, isHibernating: false, isSplitting: false, isTransforming: false
 });
 function wakeUpWith(records) {
   const before = new Map(myTadpoles.map(t => [t.id, t]));
@@ -197,7 +198,7 @@ function isWrong(id, tad, time) {
   return !told || Motion.isOff(told.line, tad.x, tad.y, time, WRONG_BY) || Math.abs(wrapAngle((tad.angle || 0) - told.angle)) > TURNED;
 }
 
-const TOLD = ['type', 'radius', 'health', 'food', 'atp', 'act', 'items', 'perks', 'body', 'lines', 'group', 'job',
+const TOLD = ['type', 'radius', 'health', 'food', 'atp', 'act', 'items', 'perks', 'body', 'lines', 'outs', 'group', 'job',
   'healthLevel', 'strengthLevel', 'capacityLevel', 'cellHealthLevel', 'cellStrengthLevel', 'cellCapacityLevel', 'cellSpeedLevel', 'jobLevel',
   'hasProtector', 'hasSword', 'hasCellTail', 'canHibernate', 'isFarming', 'ebb', 'circle', 'bare', 'guards', 'gathers'];
 const serverKnows = new Map(); // creature id → what the server knows of it

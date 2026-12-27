@@ -42,12 +42,15 @@
     lipid: { name: 'Lipid', about: "Fatty molecules that close into bubbles: the first cell membranes.", from: 'vesicles by soup pools and in the Abyss, cells and jellies', color: '245, 190, 90' },
     silica: { name: 'Silica', about: "Glassy mineral. Good for hard, sharp skeletons.", from: 'ice crystals in Glacial Waters, floating pumice and harpooners', color: '150, 215, 245' },
     pyrite: { name: 'Pyrite', about: "Fool's gold, a mix of iron and sulfur that drives early chemistry.", from: 'pyrite nodules and meteorites', color: '240, 200, 90' },
-    sulfur: { name: 'Sulfur', about: "Volcanic crystals. A key ingredient of toxins.", from: 'crystals round vents and in the Volcanic Rift, and bursters', color: '255, 235, 70' },
+    sulfur: { name: 'Sulfur', about: "Volcanic crystals. A key ingredient of toxins.", from: 'crystals round vents and in the Volcanic Rift', color: '255, 235, 70' },
     lime: { name: 'Lime', about: "Rock laid down layer by layer by ancient bacteria. Makes hard armour.", from: 'stromatolite reefs and shelled grazers', color: '215, 210, 175' },
     enzyme: { name: 'Enzyme', about: "A protein that speeds up reactions, taken from other creatures.", from: 'creatures you kill, and meteorites', color: '240, 120, 175' },
     nucleotide: { name: 'Nucleotide', about: 'A building block of DNA and RNA. A creature can only hold one.', from: 'cells you kill', uses: ['Mitosis', 'Hibernation', 'Splitting'], max: 1, color: '90, 190, 255' },
     ribozyme: { name: 'Ribozyme', about: 'RNA that can copy itself: the first spark of life.', from: 'the middle of a primordial soup pool, and its phage nest, once the guards are dead', uses: ['Giving birth to bacteria'], color: '190, 130, 255' },
     tendril: { name: 'Tendril', about: 'A sticky arm that still wriggles. Grown in, it holds on to whatever its new owner strikes.', from: 'grabbers, which wait on the rocks', color: '168, 200, 96' },
+    capsid: { name: 'Capsid', about: 'The empty shell of a virus. Whatever lies in it is safe for a very long sleep.', from: 'bursters that you kill before they burst', color: '236, 150, 96' },
+    pearl: { name: 'Cave Pearl', about: 'Iron and sulfur, grown layer by layer in still water. The spark in every Powerhouse.', from: 'hollow rocks, through a gap that only a tadpole fits through', color: '214, 226, 255' },
+    mitochondrion: { name: 'Mitochondrion', about: 'It once lived alone. Taken in, it burns plankton for its host.', from: 'the phage nest in a primordial soup pool: kill all its guards, then break it', color: '255, 138, 92' },
     flavin: { name: 'Flavin', about: 'A golden molecule that carries energy around a cell. The secret of quick swimmers.', from: 'golden tadpoles, if you are fast enough to catch one', color: '255, 205, 60' }
   };
 
@@ -55,13 +58,14 @@
   // Drops are averages: 0.5 means one item half the time.
   const OBJECTS = {
     dome: { name: 'Stromatolite', regrow: 5 * 60000 },
-    vesicles: { name: 'Lipid Vesicles', regrow: 3 * 60000 },
-    sulfur: { name: 'Sulfur Crystals', regrow: 4 * 60000 },
-    ice: { name: 'Ice Crystal', regrow: 5 * 60000 },
+    vesicles: { name: 'Lipid Vesicles', regrow: 6 * 60000 },
+    sulfur: { name: 'Sulfur Crystals', regrow: 7 * 60000 },
+    ice: { name: 'Ice Crystal', regrow: 8 * 60000 },
     pumice: { name: 'Pumice', regrow: 5 * 60000 },
-    pyrite: { name: 'Pyrite Nodule', regrow: 5 * 60000 },
+    pyrite: { name: 'Pyrite Nodule', regrow: 8 * 60000 },
     meteorite: { name: 'Meteorite', regrow: 10 * 60000 },
     geode: { name: 'Geode', regrow: 10 * 60000 }, // Grows on the walls of the great structures (see terrain.js)
+    pearls: { name: 'Cave Pearls', regrow: 20 * 60000 }, // In hollow rocks that only tadpoles get into (see terrain.js)
     spawner: { name: 'Phage Nest', regrow: Infinity }, // Breeds the guards of a pool, until someone breaks it
     bloomVent: { name: 'Bloom Vent', regrow: 20000 } // Temporary: its rubble is cleared away instead
   };
@@ -211,12 +215,12 @@
         id: `${l.id}:d${i}`, kind: 'dome', x: l.x + d.x, y: l.y + d.y, radius: d.size,
         hp: Math.round(d.size * 2.2), drops: { lime: i === 0 ? 1 : 0.25 }, seed: l.seed + i * 13
       }));
-    } else if (l.kind === 'vent') l.objects = ring('sulfur', 's', 2, 165, 19, 45, { sulfur: 0.5 });
+    } else if (l.kind === 'vent') l.objects = ring('sulfur', 's', 2, 165, 19, 45, { sulfur: 1 });
     else if (l.kind === 'soup') {
       const angle = hash(cx, cy, 60) * Math.PI * 2, d = l.radius * 0.6;
       l.objects = [
-        ...ring('vesicles', 'v', 2, l.radius + 35, 20, 15, { lipid: 0.4 }),
-        { id: `${l.id}:n0`, kind: 'spawner', x: l.x + Math.cos(angle) * d, y: l.y + Math.sin(angle) * d, radius: 24, hp: 300, drops: { ribozyme: 1 }, seed: l.seed % 1000 }
+        ...ring('vesicles', 'v', 2, l.radius + 35, 20, 15, { lipid: 1 }),
+        { id: `${l.id}:n0`, kind: 'spawner', x: l.x + Math.cos(angle) * d, y: l.y + Math.sin(angle) * d, radius: 24, hp: 300, drops: { ribozyme: 1, mitochondrion: 1 }, seed: l.seed % 1000 }
       ];
     }
     else l.objects = [];
@@ -242,11 +246,11 @@
       const roll = r(4), size = r(5);
       const base = { id: 'o:' + key, x, y, seed: Math.floor(r(6) * 1000) };
       const kind = Biomes.pick(Biomes.at(x, y).objects, roll);
-      if (kind === 'pumice') result = { ...base, kind: 'pumice', radius: 24 + size * 9, hp: 40, drops: { silica: 0.4 } };
-      else if (kind === 'ice') result = { ...base, kind, radius: 22 + size * 12, hp: 50, drops: { silica: 0.6 } };
-      else if (kind === 'sulfur') result = { ...base, kind, radius: 19 + size * 5, hp: 45, drops: { sulfur: 0.5 } };
-      else if (kind === 'vesicles') result = { ...base, kind, radius: 20, hp: 15, drops: { lipid: 0.4 } };
-      else if (kind === 'pyrite') result = { ...base, kind: 'pyrite', radius: 23 + size * 7, hp: 70, drops: { pyrite: 0.4 } };
+      if (kind === 'pumice') result = { ...base, kind: 'pumice', radius: 24 + size * 9, hp: 40, drops: { silica: 0.5 } };
+      else if (kind === 'ice') result = { ...base, kind, radius: 22 + size * 12, hp: 50, drops: { silica: 1 } };
+      else if (kind === 'sulfur') result = { ...base, kind, radius: 19 + size * 5, hp: 45, drops: { sulfur: 1 } };
+      else if (kind === 'vesicles') result = { ...base, kind, radius: 20, hp: 15, drops: { lipid: 1 } };
+      else if (kind === 'pyrite') result = { ...base, kind: 'pyrite', radius: 23 + size * 7, hp: 70, drops: { pyrite: 1.2 } }; // What is named after something always holds some of it
       else result = { ...base, kind: 'meteorite', radius: 38 + size * 8, hp: 220, drops: { pyrite: 1, enzyme: 1, silica: 0.5 } };
       if (terrain && terrain.distanceAt(x, y) < result.radius + 6) result = null;
     }
@@ -281,6 +285,17 @@
     return landmarksNear(x, y, 0).some(l => l.kind === 'vent' && Math.hypot(x - l.x, y - l.y) < KINDS.vent.feed) ? 2 : 1;
   }
 
+  // A collar cell lives off what a vent stirs up: all of it right above, less and less to the edge of the warm water,
+  // and nothing beyond. While a bloom vent is open there is four times as much
+  const RIGHT_ABOVE = 140;
+  function ventFiltering(x, y, isBroken) {
+    const share = (vent, wide) => Math.max(0, Math.min(1, (wide - Math.hypot(x - vent.x, y - vent.y)) / (wide - RIGHT_ABOVE)));
+    let best = 0;
+    for (const o of temporary.values()) if (o.kind === 'bloomVent' && !isBroken(o.id)) best = Math.max(best, 4 * share(o, BLOOM_FEED));
+    for (const l of landmarksNear(x, y, 0)) if (l.kind === 'vent') best = Math.max(best, share(l, KINDS.vent.feed));
+    return best;
+  }
+
   function objectById(id) {
     if (temporary.has(id)) return temporary.get(id);
     if (id.startsWith('t:')) return terrain?.geodeById(id) || null;
@@ -291,7 +306,7 @@
     return (l && objectsOf(l).find(o => o.id === id)) || null;
   }
 
-  const api = { useTerrain, ITEMS, OBJECTS, ventFeeding, objectsNear, objectById, addObject, removeObject, temporary, CELL, KINDS, landmarkInCell, landmarksNear, currentPull, currentAt, currentPoint, currentLocate, reefAt, ventPlumeAt };
+  const api = { useTerrain, ITEMS, OBJECTS, ventFeeding, ventFiltering, objectsNear, objectById, addObject, removeObject, temporary, CELL, KINDS, landmarkInCell, landmarksNear, currentPull, currentAt, currentPoint, currentLocate, reefAt, ventPlumeAt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Landmarks = api;
 })(typeof window !== 'undefined' ? window : globalThis);

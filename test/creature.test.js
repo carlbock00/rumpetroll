@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const Structures = require('../public/structures');
 const Creature = require('../creature');
 
 const clean = (more) => Creature.clean({ id: 'a', type: 'cell', x: 0, y: 0, ...more });
@@ -61,7 +62,19 @@ test('leaving in the middle of something costs nothing', () => {
   const wake = (c) => Creature.cleanAll([Creature.forSaving(c)])[0];
   assert.equal(wake(clean({ type: 'tadpole', act: ['turn', 0.5, 3000] })).type, 'cell');
   assert.equal(wake(clean({ act: ['sleep', 0.5, 3000] })).items.nucleotide, 1);
-  assert.equal(wake(clean({ food: 5, act: ['split', 0.5, 3200] })).food, 20);
+  const back = wake(clean({ food: 2, act: ['split', 0.5, 3200] }));
+  assert.deepEqual([back.food, back.items], [27, { nucleotide: 1, lipid: 2 }]);
+});
+
+test('a Protector is frail without its bubble, and that is not what is kept of it', () => {
+  const strong = clean({ hasProtector: true, circle: 150, health: 1e4 }), frail = clean({ ...strong, circle: 0, health: 1e4 }), [again] = Creature.cleanAll([Creature.forSaving({ ...frail, health: frail.maxHealth / 2 })]);
+  assert.deepEqual([strong.maxHealth, frail.maxHealth], [420, 48]);
+  assert.deepEqual([again.maxHealth, again.health], [420, 210]);
+  const p = { ...strong };
+  Structures.setCircle(p, 0);
+  assert.ok(Math.abs(p.health - 48) < 1e-6 && p.maxHealth === 48);
+  Structures.setCircle(p, 90);
+  assert.ok(Math.abs(p.health - 420) < 1e-6 && p.maxHealth === 420);
 });
 
 test('saves of older versions', () => {

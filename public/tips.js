@@ -37,7 +37,7 @@ const Tips = (() => {
       isDone: () => myTadpoles.some(t => t.hasProtector)
     },
     {
-      id: 'feed', text: 'It lives on ATP: 10 plankton for each', button: Home.button,
+      id: 'feed', text: 'Its bubble lives on ATP. Make some of plankton', button: Home.button,
       isDue: () => Home.isLit() && !!shownCreature()?.hasProtector, isDone: () => myTadpoles.some(t => t.hasProtector && t.atp >= 1)
     },
     {
@@ -56,7 +56,16 @@ const Tips = (() => {
       id: 'sleep', text: 'Make your colony safe to sleep', button: byId('goalBtn'),
       isDue: () => myTadpoles.some(t => t.type === 'cell'), isDone: () => Badges.isOpen() || Badges.isReady()
     },
+    {
+      id: 'register', text: 'Register now to save your game', get button() { return document.querySelector('.auth-btn'); }, pause: 9000,
+      isDue: () => !currentUser && !!document.querySelector('.auth-btn') && (hasCell() || colony.level >= 3), isDone: () => !!currentUser || !loginModal.classList.contains('hidden')
+    },
     // How one becomes a cell: first what it takes, then what is still missing, and in the end the moment itself
+    {
+      id: 'evolve', text: 'A nucleotide! See what it makes of you', button: byId('evolveBtn'), pause: 900,
+      isDue: () => { const t = selectedCreature(); return t?.type === 'tadpole' && heldOf(t, 'nucleotide') > 0 && !isLit(byId('evolveBtn')); },
+      isDone: () => hasCell() || (isOpen('evolution') && myTadpoles.some(t => heldOf(t, 'nucleotide')))
+    },
     {
       id: 'cell', text: 'Now you can become a cell!', button: byId('evolveBtn'), pause: 800,
       isDue: () => selectedCreature()?.type === 'tadpole' && isLit(byId('evolveBtn')), isDone: hasCell
@@ -86,12 +95,12 @@ const Tips = (() => {
   const isPrey = (t) => t.type !== 'cell'; // Wild cells leave other cells alone
   const armour = allAbilities().find(a => a.id === 'protector');
   const canBecomeProtector = (c) => c.type === 'cell' && !missingStep(c, armour) && !closedBy(c, armour) && hasItems(c, armour.cost);
-  const isPartOfSupply = (t) => !!t && (t.job === 'power' || (t.type === 'bacteria' && t.isFarming));
+  const isPartOfSupply = (t) => !!t && (t.job === 'power' || Structures.isFarmer(t));
   const ALL = TIPS.map(tip => tip.id);
 
   // What this browser is done with, and whose colony that was
   let { seen = [], owner = null, version = 1 } = JSON.parse(localStorage.getItem('tips')) || {};
-  const NEW = ['feed', 'home', 'tube', 'power']; // About bases, which work differently from before: everybody gets to see these
+  const NEW = ['register']; // Everybody gets to see these
   if (seen.length >= [5, 7, 8][version - 1] && !(version < 2 && seen.includes('sleep'))) seen = ALL.filter(id => !NEW.includes(id)); // Was done with them before there were tips about sleeping, about the box, or about wild cells
   if (version === 5 && seen.length >= 14) seen = ALL; // Or before there were more on how to become a cell
   let known = null; // The colony as of the last frame
@@ -99,7 +108,7 @@ const Tips = (() => {
 
   function save(ids) {
     seen = ids;
-    localStorage.setItem('tips', JSON.stringify({ seen, owner, version: 6 }));
+    localStorage.setItem('tips', JSON.stringify({ seen, owner, version: 7 }));
   }
 
   // The plankton to start with: near, in open water, and no hunter around it

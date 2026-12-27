@@ -95,7 +95,7 @@ function updateLandmarks(now) {
     }
 
     // Bacteria are heat lovers: the plume doesn't hurt them
-    if (tad.type !== 'bacteria' && !hasTech('thermophily') && now > (tad.ventBurnAt || 0) && Landmarks.ventPlumeAt(tad.x, tad.y, near)) burn(tad, now);
+    if (tad.type !== 'bacteria' && tad.job !== 'collector' && !hasTech('thermophily') && now > (tad.ventBurnAt || 0) && Landmarks.ventPlumeAt(tad.x, tad.y, near)) burn(tad, now);
 
     for (const l of near) {
       const id = `mark:${l.kind}`;

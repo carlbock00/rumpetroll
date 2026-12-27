@@ -102,25 +102,26 @@ const Soap = (() => {
 
   // ---------- A large bubble ----------
   // Its outline: never quite round, and it trembles wherever something has gone through it or struck it.
-  // waves: { a, at, power }. presses: whoever leans against it, { a, shown: how far, wide }, in pixels
-  function outline(x, y, r, waves, now, seed, presses = []) {
-    const t = now / 1000, points = [];
-    for (let i = 0; i < POINTS; i++) {
-      const a = i / POINTS * TAU;
-      let k = 1 + 0.0075 * sin(2 * a + 0.8 * t + seed) + 0.0055 * sin(3 * a - 0.63 * t + 2 * seed) + 0.003 * sin(5 * a + 1.1 * t);
+  // points: all along its skin, { x, y, nx, ny: the way out }. r: about how wide it is.
+  // waves: { x, y: where on the skin, at, power }. presses: whoever leans against it, { x, y, shown: how far, wide }, in pixels
+  function outline(points, r, waves, now, seed, presses = []) {
+    const t = now / 1000, n = points.length, moved = points.map(({ x, y, nx, ny }, i) => {
+      const a = i / n * TAU;
+      let out = r * (0.0075 * sin(2 * a + 0.8 * t + seed) + 0.0055 * sin(3 * a - 0.63 * t + 2 * seed) + 0.003 * sin(5 * a + 1.1 * t));
       for (const w of waves) {
-        const u = (now - w.at) / 1000, off = abs(atan2(sin(a - w.a), cos(a - w.a)));
-        k -= 0.05 * (w.power || 1) * exp(-3.4 * u) * cos(15 * u - 5.5 * off) * exp(-((off / (0.3 + 1.7 * u)) ** 2));
+        const u = (now - w.at) / 1000, off = hypot(x - w.x, y - w.y) / r;
+        out -= 0.05 * r * (w.power || 1) * exp(-3.4 * u) * cos(15 * u - 5.5 * off) * exp(-((off / (0.3 + 1.7 * u)) ** 2));
       }
-      for (const { a: at, shown, wide } of presses) k += shown / r * exp(-((atan2(sin(a - at), cos(a - at)) * r / wide) ** 2));
-      points.push([x + cos(a) * r * k, y + sin(a) * r * k]);
-    }
-    const path = new Path2D(), half = (i) => { const p = points[i % POINTS], q = points[(i + 1) % POINTS]; return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; };
-    path.moveTo(...half(POINTS - 1));
-    points.forEach((p, i) => path.quadraticCurveTo(...p, ...half(i)));
+      for (const p of presses) out += p.shown * exp(-((hypot(x - p.x, y - p.y) / p.wide) ** 2));
+      return [x + nx * out, y + ny * out];
+    });
+    const path = new Path2D(), half = (i) => { const p = moved[i % n], q = moved[(i + 1) % n]; return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; };
+    path.moveTo(...half(n - 1));
+    moved.forEach((p, i) => path.quadraticCurveTo(...p, ...half(i)));
     path.closePath();
     return path;
   }
+  const ring = (x, y, r) => Array.from({ length: POINTS }, (_, i) => { const a = i / POINTS * TAU, nx = cos(a), ny = sin(a); return { x: x + nx * r, y: y + ny * r, nx, ny }; });
   // What of a window it shows: a bright one at the upper left, and the same upside down at the far side
   const gloss = () => lookSprite('soap gloss', 384, (g, c) => {
     const image = g.createImageData(c * 2, c * 2);
@@ -136,49 +137,67 @@ const Soap = (() => {
     g.putImageData(image, 0, 0);
   });
 
+  // What it fits into, as a circle that is drawn out one way: { x, y, turn, long, wide }. discs: { x, y, r }
+  function formOf(discs) {
+    const x = discs.reduce((n, c) => n + c.x, 0) / discs.length, y = discs.reduce((n, c) => n + c.y, 0) / discs.length;
+    let turn = 0, far = 0;
+    for (const a of discs) for (const b of discs) { const d = hypot(b.x - a.x, b.y - a.y); if (d > far + 0.01) { far = d; turn = atan2(b.y - a.y, b.x - a.x); } }
+    const c = cos(turn), s = sin(turn), along = (p) => (p.x - x) * c + (p.y - y) * s, aside = (p) => (p.y - y) * c - (p.x - x) * s;
+    const [a0, a1, b0, b1] = [min(...discs.map(p => along(p) - p.r)), max(...discs.map(p => along(p) + p.r)), min(...discs.map(p => aside(p) - p.r)), max(...discs.map(p => aside(p) + p.r))], mx = (a0 + a1) / 2, my = (b0 + b1) / 2;
+    return { x: x + mx * c - my * s, y: y + mx * s + my * c, turn, long: (a1 - a0) / 2, wide: (b1 - b0) / 2 };
+  }
+  // From here on in the coordinates of such a circle, 1 wide
+  function enter({ x, y, turn, long, wide }) { ctx.translate(x, y); ctx.rotate(turn); ctx.scale(long, wide); }
+
   // The far side of a bubble, under everybody in it: a breath of light, and a little shade that lifts it off the ground
-  function drawBack(path, x, y, r, tone, alpha) {
+  function drawBack(path, form, tone, alpha) {
     ctx.save();
     ctx.globalAlpha = alpha;
-    const shade = ctx.createRadialGradient(x + r * 0.05, y + r * 0.08, r * 0.86, x + r * 0.05, y + r * 0.08, r * 1.16);
+    ctx.save();
+    enter(form);
+    const shade = ctx.createRadialGradient(0.05, 0.08, 0.86, 0.05, 0.08, 1.16);
     shade.addColorStop(0, 'rgba(2, 10, 24, 0)');
     shade.addColorStop(0.45, 'rgba(2, 10, 24, 0.3)');
     shade.addColorStop(1, 'rgba(2, 10, 24, 0)');
     ctx.fillStyle = shade;
-    ctx.beginPath(); ctx.arc(x, y, r * 1.22, 0, TAU); ctx.fill();
-    const light = ctx.createRadialGradient(x, y, r * 0.3, x, y, r); // More light towards the edge, where one looks through more of it
+    ctx.beginPath(); ctx.arc(0, 0, 1.22, 0, TAU); ctx.fill();
+    ctx.restore();
+    ctx.clip(path);
+    enter(form);
+    const light = ctx.createRadialGradient(0, 0, 0.3, 0, 0, 1); // More light towards the edge, where one looks through more of it
     light.addColorStop(0, `rgba(${tone}, 0.02)`);
     light.addColorStop(0.72, `rgba(${tone}, 0.055)`);
     light.addColorStop(1, `rgba(${tone}, 0.17)`);
     ctx.fillStyle = light;
-    ctx.fill(path);
-    ctx.clip(path);
-    const spill = ctx.createRadialGradient(x + r * 0.5, y + r * 0.62, 0, x + r * 0.5, y + r * 0.62, r * 0.55); // It gathers the light like a lens
+    ctx.fillRect(-1.1, -1.1, 2.2, 2.2);
+    const spill = ctx.createRadialGradient(0.5, 0.62, 0, 0.5, 0.62, 0.55); // It gathers the light like a lens
     spill.addColorStop(0, 'rgba(236, 255, 250, 0.12)');
     spill.addColorStop(1, 'rgba(236, 255, 250, 0)');
     ctx.fillStyle = spill;
-    ctx.fillRect(x - r, y - r, r * 2.1, r * 2.1);
+    ctx.fillRect(-1, -1, 2.1, 2.1);
     ctx.restore();
   }
-  // And its near side, over them. glow: how much its colours light up just now, 0 to 1
-  function drawFront(path, x, y, r, { tone, alpha = 1, glow = 0, now, seed = 0 }) {
+  // panes: where a window is mirrored in it, { x, y, r }
+  function drawFront(path, form, { tone, alpha = 1, glow = 0, now, seed = 0, panes = [] }) {
     flow(now);
-    const t = now / 1000, turn = seed + 0.11 * sin(t * 0.23 + seed), wide = r * 1.012;
+    const t = now / 1000, turn = seed + 0.11 * sin(t * 0.23 + seed), isLong = form.long > form.wide * 1.02, wide = isLong ? 1.17 : 1.012; // Drawn out it has to reach into all of its corners
     ctx.save();
     ctx.lineJoin = 'round';
     ctx.save();
     ctx.clip(path);
-    ctx.translate(x, y);
-    ctx.rotate(turn);
+    enter(form);
+    ctx.rotate(turn - form.turn);
     ctx.globalAlpha = alpha * (0.92 + 0.08 * glow);
     ctx.drawImage(ball.canvas, -wide, -wide, wide * 2, wide * 2);
     if (glow > 0.02) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = alpha * 0.34 * glow; ctx.drawImage(ball.canvas, -wide, -wide, wide * 2, wide * 2); }
     ctx.restore();
-    const rim = round_(x, y, t * 0.16 + seed, ROUND, r);
+    const rim = round_(form.x, form.y, t * 0.16 + seed, ROUND, form.long);
     ctx.save();
     ctx.clip(path);
     ctx.strokeStyle = rim;
-    for (const [line, much] of [[11, 0.1], [5.5, 0.24]]) { ctx.lineWidth = line; ctx.globalAlpha = alpha * much * (1 + 0.6 * glow); ctx.stroke(path); }
+    for (const [line, much] of [...(isLong ? [[74, 0.05], [52, 0.07], [34, 0.09], [20, 0.1]] : []), [11, 0.1], [5.5, 0.24]]) { ctx.lineWidth = line; ctx.globalAlpha = alpha * much * (1 + 0.6 * glow); ctx.stroke(path); }
+    ctx.globalAlpha = alpha * 0.92;
+    for (const { x, y, r } of panes) ctx.drawImage(gloss(), x - r, y - r, r * 2, r * 2);
     ctx.restore();
     ctx.strokeStyle = `rgba(${tone}, 0.5)`;
     ctx.globalAlpha = alpha;
@@ -187,10 +206,8 @@ const Soap = (() => {
     ctx.strokeStyle = rim;
     ctx.lineWidth = 1.7;
     ctx.stroke(path);
-    ctx.globalAlpha = alpha * 0.92;
-    ctx.drawImage(gloss(), x - r, y - r, r * 2, r * 2);
     ctx.restore();
   }
 
-  return { prepare, flow, outline, drawBack, drawFront, around: round_, ROUND };
+  return { prepare, flow, outline, ring, formOf, drawBack, drawFront, around: round_, ROUND };
 })();

@@ -88,6 +88,7 @@ function toggleHibernation(cell) {
   const price = { nucleotide: 1 };
   if (!cell.canHibernate || cell.isSplitting || !hasItems(cell, price)) return;
   spendItems(cell, price);
+  Sound.play('evolve');
   Object.assign(cell, { isHibernating: true, hibernationStartTime: Date.now(), offspring: 'tadpole' });
 }
 
@@ -106,7 +107,8 @@ function updateHibernationMenu() {
   const cell = sleepingCell();
   hibernationMenu.classList.toggle('hidden', !cell);
   if (!cell) return;
-  const canBearBacteria = hasItems(cell, { ribozyme: 1 }); // Carried until the birth
+  const canBearBacteria = hasTech('photosynthesis') && hasItems(cell, { ribozyme: 1 }); // Carried until the birth
+  hibernationBacteria.title = canBearBacteria ? '' : hasTech('photosynthesis') ? 'Takes a ribozyme' : 'Research Photosynthesis first';
   if (cell.offspring === 'bacteria' && !canBearBacteria) chooseOffspring('tadpole');
   hibernationBacteria.classList.toggle('locked', !canBearBacteria);
   hibernationBacteria.classList.toggle('selected', cell.offspring === 'bacteria');
@@ -305,7 +307,7 @@ const CAPACITY_BONUSES = [6, 12, 18];
 const BACTERIA_HEALTH_BONUSES = [20, 45, 75];
 const BACTERIA_CAPACITY_BONUSES = [10, 20, 35];
 const MITOSIS_COST = 20;
-const SPLIT_COST = 15;
+const SPLIT_PRICE = { plankton: 25, nucleotide: 1, lipid: 2 }; // The lipids are for the new skin
 
 // Hibernation
 const HIBERNATION_DURATION = 30 * 1000; // 30 seconds, as the menus say
@@ -345,7 +347,8 @@ const NPC_CELL_RADIUS = 40; // NPC cells are bigger than player cells
 const BACTERIA_RADIUS = 18; // Bacteria are medium-sized
 const BACTERIA_MAX_HEALTH = 60; // Bacteria are weaker
 const BACTERIA_FARM_RATE = 0.0005; // Food per frame when farming (~0.03 food/sec at 60fps, ~1 food every 33 sec)
-const farmsAnHour = (tad) => BACTERIA_FARM_RATE * 60 * 3600 * farmFactor(tad);
+// Plankton an hour: a bacterium that farms, or a collar cell
+const farmsAnHour = (tad) => (tad.job === 'collector' ? Structures.grown(tad, 'filters') * Landmarks.ventFiltering(tad.x, tad.y, isBroken) : BACTERIA_FARM_RATE * 60 * 3600 * farmFactor(tad));
 // Combat stats - NPCs have advantage until player upgrades
 const MAX_HEALTH = 70; // Player base health (weak at start)
 const CELL_MAX_HEALTH = 120; // Player cell base health
@@ -981,6 +984,7 @@ canvas.addEventListener('click', (e) => {
   const worldX = clickX - view.width / 2 + camera.x;
   const worldY = clickY - view.height / 2 + camera.y;
 
+  if (!joining && !lining && Hover.press(worldX, worldY, e.pointerType === 'touch')) return;
   if (joinClick(worldX, worldY, e.shiftKey) || lineClick(worldX, worldY)) return;
 
   // Clicking a loose item sends the selected creature to fetch it
@@ -1259,6 +1263,7 @@ function handleEvolutionAction(actionId) {
     selectedTad.isTransforming = true;
     selectedTad.transformationStartTime = Date.now();
     selectedTad.baseRadius = selectedTad.radius;
+    Sound.play('evolve');
     upgradeMenu.classList.add('hidden');
     updateSelectionCount();
     return;
@@ -1270,9 +1275,9 @@ function handleEvolutionAction(actionId) {
     toggleHibernation(selectedTad);
     upgradeMenu.classList.add('hidden');
   } else if (actionId === 'techSplit') {
-    const price = { plankton: SPLIT_COST, nucleotide: 1 };
-    if (selectedTad.isSplitting || selectedTad.isHibernating || !hasItems(selectedTad, price)) return;
-    spendItems(selectedTad, price);
+    if (!hasTech('fission') || selectedTad.isSplitting || selectedTad.isHibernating || !hasItems(selectedTad, SPLIT_PRICE)) return;
+    spendItems(selectedTad, SPLIT_PRICE);
+    Sound.play('evolve');
     const room = bodyOf(selectedTad) && roomBeside(selectedTad); // In a joined creature the new cell stays joined as well, if there is a free side
     Object.assign(selectedTad, {
       isSplitting: true, splitStartTime: Date.now(), splitStays: !!room, splitSide: room ? room.side : Cells.splitSide(selectedTad),
@@ -1359,15 +1364,15 @@ function updateEvolution() {
     // Hide Mitosis and Bacteria for cells, show Hibernate and Split
     if (techMitosis) techMitosis.classList.add('hidden');
     if (techBacteria) techBacteria.classList.add('hidden');
-    if (techHibernate) {
-      techHibernate.classList.remove('hidden');
+    if (techHibernate) { // Only a brood cell can. How any cell becomes one is on the upgrades page
+      techHibernate.classList.toggle('hidden', selectedTad.job !== 'brood');
       techHibernate.querySelector('.evolution-name').textContent =
         selectedTad.isHibernating ? 'Cancel Hibernation' : 'Hibernate';
       showEvolutionNeeds(techHibernate, selectedTad.isHibernating ? [] : [techNeed('hibernate'), nucleotideNeed(nucleotides)]);
     }
     if (techSplit) {
       techSplit.classList.remove('hidden');
-      showEvolutionNeeds(techSplit, [planktonNeed(selectedTad, SPLIT_COST), nucleotideNeed(nucleotides)]);
+      showEvolutionNeeds(techSplit, [techNeed('fission'), planktonNeed(selectedTad, SPLIT_PRICE.plankton), nucleotideNeed(nucleotides), itemNeed(selectedTad, 'lipid', SPLIT_PRICE.lipid)]);
     }
   } else {
     // Show Mitosis for tadpoles, hide Hibernate, Split, and Bacteria
@@ -2078,6 +2083,9 @@ function update(deltaTime = 1) {
           tad.farmingAccumulator -= 1;
         }
       }
+    } else if (tad.job === 'collector' && (tad.food || 0) < getFoodCapacity(tad)) {
+      tad.farmingAccumulator = (tad.farmingAccumulator || 0) + farmsAnHour(tad) / 216000; // 60 steps a second
+      if (tad.farmingAccumulator >= 1) { changeItem(tad, 'plankton', 1); tad.farmingAccumulator -= 1; }
     }
 
     if (tad.isHibernating) {
@@ -2603,6 +2611,7 @@ function render() {
   updateHibernationMenu();
 
   SeaMap.draw();
+  Hover.update();
   Alerts.update();
 }
 

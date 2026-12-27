@@ -190,8 +190,9 @@ function drawNameTag(entity, x, y, isMe) {
 }
 function drawNames() {
   // Joined cells are one creature: they share a name, above the topmost of them
-  const creatures = new Map();
-  for (const tag of nameTags) creatures.set(tag.body || tag, [...(creatures.get(tag.body) || []), tag]);
+  const creatures = new Map(), bubbles = Home.labels();
+  for (const tag of nameTags) if (!Home.isBehindFilm(tag.x, tag.y)) creatures.set(tag.body || tag, [...(creatures.get(tag.body) || []), tag]);
+  for (const { x, y, name, isMine } of bubbles) if (name) creatures.set({}, [{ name, x, y: y - 14, color: isMine ? '#8ff0cf' : '#e4f0ff' }]); // Whose bubble it is, once for all in it
   nameTags = [];
   ctx.font = `600 12px ${LOOK_FONT}`;
   ctx.textAlign = 'center';
