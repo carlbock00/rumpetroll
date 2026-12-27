@@ -12,7 +12,7 @@ const CELL = { type: 'cell', radius: 30, health: 120 }, TADPOLE = { type: 'tadpo
 // A place of its own for every test, all in the same kind of water, and with or without rock
 let lane = 0;
 function somewhere(biome, isGood) {
-  for (let i = 0, y = 40000 + 9000 * lane++; i < 4000; i++) {
+  for (let i = 0, y = 40000 + 17000 * lane++; i < 4000; i++) {
     const at = { x: (i % 80 - 40) * 900, y: y + Math.floor(i / 80) * 160 }; // Lanes far enough apart to be on one's own
     if ([[0, 0], [700, 0], [-700, 0], [0, 700], [0, -700]].every(([dx, dy]) => Biomes.idAt(at.x + dx, at.y + dy) === biome) && isGood(at.x, at.y)) return at;
   }

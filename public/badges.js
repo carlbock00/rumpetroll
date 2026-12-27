@@ -82,6 +82,12 @@ const Badges = (() => {
     return make('small', '', more.length === 1 ? '' : text, link && more.length > 1 ? ' ' : '', link);
   }
 
+  // The first great vent: what one gets for it, and the way there
+  function ventHelp() {
+    const way = Object.assign(make('button', 'help-link', 'Show the way\u00a0→'), { onclick: (e) => { e.stopPropagation(); toggle(false); if (!Vents.lead()) announce('There is none anywhere near', 'found'); } });
+    return make('p', '', 'It gives something rare every 20 minutes', ...(Vents.isKeeper(me.name) ? [] : [' ', way]));
+  }
+
   function render() {
     const isThere = myTadpoles.length > 0 && !isSecondaryWindow && !isDead;
     button.classList.toggle('hidden', !isThere);
@@ -90,14 +96,14 @@ const Badges = (() => {
     noteDone(m);
     const id = goalOf(m), badge = BADGES[id], { have, want, share, text } = badge ? Goals.progress(badge, m, FIRST.includes(id) ? 0 : tierOf(id)) : { have: 1, want: 1, share: 1 };
     const steps = badge?.steps?.map(s => [s, m[s.of] >= s.want]);
-    const key = JSON.stringify([id, have, want, earned().length, isShown && [steps?.map(([s, done]) => [done, done || helpFor(s, m)[0]]), share, Safety.inWords(hours), outside.length]]);
+    const key = JSON.stringify([id, have, want, earned().length, isShown && [steps?.map(([s, done]) => [done, done || helpFor(s, m)[0]]), id === 'keeper' && Vents.isKeeper(me.name), share, Safety.inWords(hours), outside.length]]);
     if (key === shownKey) return;
     shownKey = key;
     button.replaceChildren(make('span', '', make('i', '', id === 'sleep' ? MOONS[have] : badge?.icon || '🏅'), ` ${badge ? badge.name : 'All badges'} `), badge ? make('span', 'count', `${number(have)}/${number(want)}`) : '');
     button.style.setProperty('--share', `${share * 100}%`);
     if (!isShown) return;
     const all = Object.assign(make('button', 'all-badges', make('span', '', 'All badges', make('span', 'key', ' (B)')), make('span', 'count', `${earned().length}/${Object.keys(BADGES).length}`)), { onclick: () => { toggle(false); showMenuPage('badges'); } });
-    panel.replaceChildren(...(steps ? steps.map(([s, done]) => make('p', done ? 'done' : '', `${done ? '✓' : '○'} ${s.text}`, !done && helpOf(s, m))) : badge ? [make('p', '', text, id === 'keeper' && make('small', '', 'It gives you something rare every 20 minutes ', Object.assign(make('button', 'help-link', 'Show the way\u00a0→'), { onclick: (e) => { e.stopPropagation(); toggle(false); if (!Vents.lead()) announce('There is none anywhere near', 'found'); } }))), bar(share)] : []),
+    panel.replaceChildren(...(steps ? steps.map(([s, done]) => make('p', done ? 'done' : '', `${done ? '✓' : '○'} ${s.text}`, !done && helpOf(s, m))) : badge ? [make('p', '', text), ...(id === 'keeper' ? [ventHelp()] : []), bar(share)] : []),
       make('p', 'note', !p ? 'While you are away others can attack your colony. In the bubble of a Protector that does little harm.' : !hours ? 'Your Protector has no ATP, so it protects nobody.'
         : `Your Protector goes on for ${Safety.inWords(hours)}.${outside.length ? ` ${outside.length === 1 ? 'One of yours is' : `${outside.length} of yours are`} outside its bubble.` : ' Everybody is in its bubble.'}`), all);
   }
