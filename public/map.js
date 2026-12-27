@@ -119,6 +119,17 @@ const SeaMap = (() => {
     dot(g, px, py, r, glow);
   }
 
+  // Thin lines every 1000 steps give an idea of how far things are
+  function paintGrid(g, f, isLarge) {
+    const every = 1000, a = seaAt(f, f.left, f.top), b = seaAt(f, f.left + f.wide, f.top + f.high);
+    g.strokeStyle = `rgba(170, 214, 240, ${isLarge ? 0.06 : 0.075})`;
+    g.lineWidth = 1;
+    g.beginPath();
+    for (let x = Math.ceil(a.x / every) * every; x < b.x; x += every) { g.moveTo(across(f, x), f.top); g.lineTo(across(f, x), f.top + f.high); }
+    for (let y = Math.ceil(a.y / every) * every; y < b.y; y += every) { g.moveTo(f.left, down(f, y)); g.lineTo(f.left + f.wide, down(f, y)); }
+    g.stroke();
+  }
+
   // Vents, reefs, soup and currents. Who can taste them from afar sees them before they are explored
   function paintPlaces(g, f, isLarge) {
     const range = min(hypot(f.wide, f.high) / f.scale / 2, 12000);
@@ -136,8 +147,11 @@ const SeaMap = (() => {
         }
         g.stroke();
       } else if (isOn(f, px, py, l.radius * f.scale || 0)) {
-        const r = l.kind === 'reef' ? max(3, l.radius * f.scale) : isLarge ? 4 : 2.5;
-        dot(g, px, py, r, `rgba(${color}, ${l.kind === 'reef' ? 0.45 : 0.9})`);
+        const r = l.kind === 'reef' ? max(3, l.radius * f.scale) : isLarge ? 5 : 3.4;
+        shimmer(g, px, py, r * 2.6, color, 0.4);
+        if (l.kind === 'vent') pin(g, px, py, r, `rgb(${color})`, { corners: 3, turn: -PI / 6 - PI / 3 * 2 + PI / 3, edge: 1.2 }); // A small cone
+        else if (l.kind === 'reef') { dot(g, px, py, r, `rgba(${color}, 0.4)`); g.strokeStyle = `rgba(${color}, 0.9)`; g.lineWidth = 1.2; g.stroke(); }
+        else pin(g, px, py, r, `rgb(${color})`, { edge: 1.2 });
         mark(f, PLACE, px, py, r, tell);
       }
     }
@@ -182,54 +196,126 @@ const SeaMap = (() => {
     }
   }
 
-  // Whoever is in sight. Those that harm nobody are green, those that do red, players yellow
-  const colorOf = (c) => (c.isIdlePlayer ? 'rgba(232, 184, 110, 0.85)' : !npcs[c.id] ? 'rgba(255, 240, 100, 0.95)' : c.calm ? 'rgba(130, 225, 200, 0.75)'
-    : c.provoked || c.type === 'cell' ? 'rgba(255, 100, 100, 0.9)' : 'rgba(255, 255, 255, 0.8)');
+  // Everything that lives has a dark edge, so it stands out on whatever lies below it
+  function pin(g, px, py, r, color, { corners = 0, turn = 0, edge = 1.6, rim = 'rgba(3, 12, 24, 0.9)' } = {}) {
+    g.beginPath();
+    if (corners) for (let i = 0; i < corners; i++) g.lineTo(px + cos(turn + TAU * (i + 0.5) / corners) * r, py + sin(turn + TAU * (i + 0.5) / corners) * r);
+    else g.arc(px, py, r, 0, TAU);
+    g.closePath();
+    g.lineJoin = 'round';
+    g.lineWidth = edge * 2;
+    g.strokeStyle = rim;
+    g.stroke();
+    g.fillStyle = color;
+    g.fill();
+  }
+  // A marker at the edge, for what lies further out
+  function edgePin(g, f, x, y, size, color, tell) {
+    const px = across(f, x), py = down(f, y), aim = atan2(py - f.top - f.high / 2, px - f.left - f.wide / 2), far = 13 * size, at = [clamp(px, f.left + far, f.left + f.wide - far), clamp(py, f.top + far, f.top + f.high - far)];
+    g.save();
+    g.translate(...at);
+    g.rotate(aim);
+    g.beginPath();
+    for (const [i, j] of [[8, 0], [-4, -5.5], [-1.5, 0], [-4, 5.5]]) g.lineTo(i * size, j * size);
+    g.closePath();
+    g.lineJoin = 'round';
+    g.lineWidth = 3;
+    g.strokeStyle = 'rgba(3, 12, 24, 0.9)';
+    g.stroke();
+    g.fillStyle = color;
+    g.fill();
+    g.restore();
+    mark(f, CREATURE, ...at, 7, tell);
+  }
+
+  // Bubbles, in the shape they have grown together to. Ours glows, and a ring runs out from it now and then
+  const shapes = new Map();      // Working one out takes a moment: key → { nums, points }
+  function paintBases(g, f, isLarge) {
+    const colonies = new Map(), size = isLarge ? 1.5 : 1;
+    for (const p of [...myTadpoles, ...Object.values(strangers), ...Object.values(npcs)]) if (p.hasProtector) colonies.set(p.ownerName || p.playerId || '', [...(colonies.get(p.ownerName || p.playerId || '') || []), p]);
+    for (const [owner, protectors] of colonies) {
+      const isMine = !owner, open = protectors.filter(p => p.circle > 0);
+      for (const part of Base.partsOf(Base.shapeOf(open))) {
+        const key = part.discs.map(d => d.p.id).join(' '), nums = part.discs.flatMap(d => [d.x, d.y, d.r]), old = shapes.get(key), points = old?.nums.length === nums.length && old.nums.every((n, i) => abs(n - nums[i]) < 4) ? old.points : Base.skinOf(part, 26);
+        if (points !== old?.points) shapes.set(key, { nums, points });
+        const x = part.discs.reduce((n, d) => n + d.x, 0) / part.discs.length, y = part.discs.reduce((n, d) => n + d.y, 0) / part.discs.length, px = across(f, x), py = down(f, y), wide = max(...part.discs.map(d => hypot(d.x - x, d.y - y) + d.r)) * f.scale;
+        const tell = () => ({ title: isMine ? 'Your base' : `Base of ${protectors[0].ownerName || players[protectors[0].playerId]?.name || 'somebody'}`, about: isMine ? `${Safety.inWords(Home.hours())} of ATP` : 'Whoever is inside is well protected' });
+        if (!isMine && !isExplored(x, y)) continue;
+        if (!isOn(f, px, py, wide)) { if (isMine && !(small.isAway && f === small)) edgePin(g, f, x, y, size, 'rgb(128, 240, 224)', tell); continue; }
+        const tone = isMine ? '128, 240, 224' : '190, 176, 255';
+        if (isMine) {
+          const beat = performance.now() / 3200 % 1;
+          g.strokeStyle = `rgba(${tone}, ${0.55 * (1 - beat)})`;
+          g.lineWidth = 1.4 * size;
+          g.beginPath(); g.arc(px, py, max(wide, 6) + 16 * size * beat, 0, TAU); g.stroke();
+          shimmer(g, px, py, max(wide, 7) * 1.9, tone, 0.34);
+        }
+        g.beginPath();
+        for (const p of points) g.lineTo(across(f, p.x), down(f, p.y));
+        g.closePath();
+        g.lineJoin = 'round';
+        g.lineWidth = 4 * size; g.strokeStyle = 'rgba(3, 12, 24, 0.6)'; g.stroke();
+        g.fillStyle = `rgba(${tone}, ${isMine ? 0.3 : 0.2})`; g.fill();
+        g.lineWidth = 1.7 * size; g.strokeStyle = `rgb(${tone})`; g.stroke();
+        mark(f, PLACE, px, py, wide, tell);
+      }
+    }
+    if (shapes.size > 40) shapes.clear();
+  }
+
+  // Whoever is in sight. Peaceful ones are small green dots, dangerous ones red diamonds, players and those of theirs that sleep orange
+  const kindOnMap = (c) => (c.isIdlePlayer || !npcs[c.id] ? { color: c.isIdlePlayer ? 'rgb(226, 176, 116)' : 'rgb(255, 196, 92)', r: 3 } : c.calm ? { color: 'rgba(130, 225, 170, 0.85)', r: 1.7, edge: 1 }
+    : c.provoked || c.type === 'cell' || c.variant ? { color: 'rgb(255, 92, 88)', r: c.variant === 'boss' ? 6 : 3.4, corners: 4, turn: PI / 4 } : { color: 'rgb(226, 234, 244)', r: 2, edge: 1.1 });
+  // Cave pearls that somebody of ours has come by. Those that are broken grow again
+  function paintPearls(g, f, isLarge) {
+    if (!isLarge && f.scale < 0.02) return;
+    for (const o of Terrain.geodesNear(f.x, f.y, min(hypot(f.wide, f.high) / f.scale / 2, 6000))) {
+      if (o.kind !== 'pearls' || !isExplored(o.x, o.y)) continue;
+      const px = across(f, o.x), py = down(f, o.y), isGone = isBroken(o.id);
+      if (!isOn(f, px, py)) continue;
+      pin(g, px, py, isLarge ? 3 : 2, isGone ? 'rgba(150, 165, 200, 0.6)' : 'rgb(230, 238, 255)', { edge: 1 });
+      mark(f, STRAND, px, py, 3, () => ({ title: 'Cave pearls', about: isGone ? 'Taken. They grow again' : 'In a hollow rock. Only a tadpole fits through the gap' }));
+    }
+  }
   function paintCreatures(g, f, isLarge) {
     const size = isLarge ? 1.5 : 1;
-    for (const p of [...Object.values(npcs), ...Object.values(strangers), ...myTadpoles]) { // How far a Protector's circle reaches
-      if (!p.circle || !isExplored(p.x, p.y)) continue;
-      g.strokeStyle = myTadpoles.includes(p) ? 'rgba(128, 236, 222, 0.6)' : 'rgba(176, 196, 255, 0.5)';
-      g.lineWidth = size;
-      g.beginPath();
-      g.arc(across(f, p.x), down(f, p.y), across(f, p.x + p.circle) - across(f, p.x), 0, TAU);
-      g.stroke();
-    }
+    // What the screen shows right now
+    const left = across(f, camera.x - view.width / 2), top = down(f, camera.y - view.height / 2);
+    g.strokeStyle = 'rgba(214, 236, 250, 0.3)';
+    g.lineWidth = 1;
+    g.beginPath(); g.roundRect(left, top, view.width * f.scale, view.height * f.scale, 3); g.stroke();
+    paintBases(g, f, isLarge);
     for (const c of [...Object.values(npcs), ...Object.values(strangers)]) {
       const px = across(f, c.x), py = down(f, c.y);
       if (c.health <= 0 || !isOn(f, px, py) || Wildlife.isHidden(c) || !isExplored(c.x, c.y)) continue;
-      const r = (c.type === 'tadpole' ? 2 : 3) * size;
-      dot(g, px, py, r, colorOf(c), c.type === 'cell' ? 8 : 0);
-      mark(f, CREATURE, px, py, r, () => tellCreature(c));
+      const { color, r, corners = c.type === 'cell' ? 8 : 0, ...how } = kindOnMap(c);
+      pin(g, px, py, r * size, color, { corners, ...how });
+      mark(f, CREATURE, px, py, r * size, () => tellCreature(c));
     }
-    for (const tad of myTadpoles) {
-      const px = across(f, tad.x), py = down(f, tad.y), r = (tad.type === 'tadpole' ? 3 : 4) * size;
+    const lead = activeCreature() || myTadpoles[0], head = lead && anchorOf(unitOf(lead));
+    for (const tad of [...myTadpoles].sort((a, b) => (a === head) - (b === head))) {
+      const px = across(f, tad.x), py = down(f, tad.y), r = (tad.type === 'tadpole' ? 2.6 : 3.4) * size;
       if (!isOn(f, px, py)) continue;
       if (Alerts.isCalling(tad)) { // Attacked right now
         const beat = (performance.now() % 1000) / 1000;
         g.strokeStyle = `rgba(255, 98, 92, ${1 - beat})`;
         g.lineWidth = 2 * size;
-        g.beginPath();
-        g.arc(px, py, r + 10 * size * beat, 0, TAU);
-        g.stroke();
+        g.beginPath(); g.arc(px, py, r + 10 * size * beat, 0, TAU); g.stroke();
       }
-      if (isLarge) dot(g, px, py, r + 4, 'rgba(143, 240, 207, 0.22)');
-      dot(g, px, py, r, tad.type === 'tadpole' ? 'rgb(120, 214, 255)' : 'rgb(143, 240, 207)', tad.type === 'cell' ? 8 : 0);
-      mark(f, CREATURE, px, py, r, () => ({ title: `Your ${bodyOf(tad) ? `creature of ${bodyOf(tad).mates.length} cells` : kindOf(tad).name}`, about: 'You are here' }));
+      if (tad === head) { // The one that is steered: an arrow that points where it looks
+        shimmer(g, px, py, 13 * size, '255, 236, 160', 0.55);
+        const a = tad.angle || 0;
+        g.beginPath();
+        for (const [i, j] of [[7.5, 0], [-4.5, -5], [-2, 0], [-4.5, 5]]) g.lineTo(px + (cos(a) * i - sin(a) * j) * size, py + (sin(a) * i + cos(a) * j) * size);
+        g.closePath();
+        g.lineJoin = 'round';
+        g.lineWidth = 3.4; g.strokeStyle = 'rgba(3, 12, 24, 0.95)'; g.stroke();
+        g.fillStyle = 'rgb(255, 226, 120)'; g.fill();
+      } else pin(g, px, py, r, tad.hasProtector ? 'rgb(236, 255, 252)' : tad.type === 'tadpole' ? 'rgb(120, 214, 255)' : 'rgb(120, 240, 200)', { corners: tad.type === 'cell' ? 8 : 0 });
+      mark(f, CREATURE, px, py, r, () => ({ title: `Your ${bodyOf(tad) ? `creature of ${bodyOf(tad).mates.length} cells` : kindOf(tad).name}`, about: tad === head ? 'You are here' : '' }));
     }
     // Pushed away: the way back to us
-    const px = across(f, camera.x), py = down(f, camera.y);
-    if (isOn(f, px, py, -6)) return;
-    const aim = atan2(py - f.top - f.high / 2, px - f.left - f.wide / 2), x = clamp(px, f.left + 12, f.left + f.wide - 12), y = clamp(py, f.top + 12, f.top + f.high - 12);
-    g.save();
-    g.translate(x, y);
-    g.rotate(aim);
-    g.fillStyle = 'rgb(143, 240, 207)';
-    g.beginPath();
-    for (const [i, j] of [[7, 0], [-5, -5.5], [-2, 0], [-5, 5.5]]) g.lineTo(i * size, j * size);
-    g.fill();
-    g.restore();
-    mark(f, CREATURE, x, y, 6, () => ({ title: 'You', about: 'Your creatures are in this direction' }));
+    if (!isOn(f, across(f, camera.x), down(f, camera.y), -6)) edgePin(g, f, camera.x, camera.y, size, 'rgb(255, 226, 120)', () => ({ title: 'You', about: 'Your creatures are in this direction' }));
   }
 
   function paint(g, f, isLarge) {
@@ -238,11 +324,19 @@ const SeaMap = (() => {
     g.save();
     g.beginPath();
     g.roundRect(f.left, f.top, f.wide, f.high, isLarge ? 0 : 16);
-    g.fillStyle = isLarge ? 'rgb(5, 12, 22)' : 'rgba(5, 14, 26, 0.82)'; // Not explored yet
+    if (isLarge) g.fillStyle = 'rgb(5, 12, 22)'; // Not explored yet
+    else {
+      const deep = g.createRadialGradient(f.left + f.wide / 2, f.top + f.high * 0.4, 8, f.left + f.wide / 2, f.top + f.high / 2, f.wide * 0.8);
+      deep.addColorStop(0, 'rgba(10, 32, 54, 0.88)');
+      deep.addColorStop(1, 'rgba(3, 10, 20, 0.92)');
+      g.fillStyle = deep;
+    }
     g.fill();
     g.clip();
     paintSea(g, f);
+    paintGrid(g, f, isLarge);
     paintPlaces(g, f, isLarge);
+    paintPearls(g, f, isLarge);
     paintStrands(g, f, isLarge);
     if (isExplored(0, 0)) {
       const px = across(f, 0), py = down(f, 0);

@@ -1,6 +1,7 @@
 // Jellyfish ("bells"). Their body draws together in strokes that run from its top down to its edge, in
 // time with what drives them through the water (wildlife.js on the server). Arms and threads are chains
-// of points that hang on to it and trail behind by themselves. They never fight back, but a blow goes
+// that hang on to it and trail behind: every link slowly turns after the one before it, so they can't
+// swing or whip, and a small slow wave runs down along them. They never fight back, but a blow goes
 // through all of them: a dent that travels round, a cramp, arms that shrink back, and light that races
 // along the edge and down the threads. The worse it gets, the more threads are torn off.
 // Loaded before wildlife.js, sharing the scope of game.js.
@@ -19,13 +20,14 @@ const Jellyfish = (() => {
   const bodies = new WeakMap();          // npc → what it remembers from picture to picture
   let remains = [];                      // Threads and lights of those who have died: { b, R, at }
 
-  const chain = (n, long, more) => ({ n, seg: long / n, p: new Float64Array(2 * n + 2), q: new Float64Array(2 * n + 2), root: null, ...more });
+  // p: where its points are drawn, q: where they would be without the wave, a: which way each link points
+  const chain = (n, long, more) => ({ n, seg: long / n, p: new Float64Array(2 * n + 2), q: new Float64Array(2 * n + 2), a: new Float64Array(n + 1), root: null, ...more });
   function bodyOf(npc) {
     if (bodies.has(npc)) return bodies.get(npc);
     const R = npc.radius, b = {
       at: 0, left: 0, run: random() * TAU, seed: random() * 100, alarm: 0, blow: null, motes: [], torn: [],
-      threads: Array.from({ length: THREADS }, (_, i) => chain(9, R * between(1.5, 2.6), { round: (i + 0.5) / THREADS * TAU, pace: between(1.2, 2), phase: random() * TAU, sway: 0.024 })),
-      arms: Array.from({ length: ARMS }, (_, i) => chain(8, R * between(1.35, 1.75), { place: i - (ARMS - 1) / 2, pace: between(0.9, 1.4), phase: random() * TAU, sway: 0.018 }))
+      threads: Array.from({ length: THREADS }, (_, i) => chain(9, R * between(1.5, 2.6), { round: (i + 0.5) / THREADS * TAU, pace: between(0.5, 0.8), phase: random() * TAU, sway: 0.15 })),
+      arms: Array.from({ length: ARMS }, (_, i) => chain(8, R * between(1.35, 1.75), { place: i - (ARMS - 1) / 2, pace: between(0.42, 0.62), phase: random() * TAU, sway: 0.1 }))
     };
     bodies.set(npc, b);
     return b;
@@ -47,29 +49,31 @@ const Jellyfish = (() => {
   }
 
   // ---------- Arms and threads ----------
-  // One step of a chain. back: which way is behind. push: water that the bell throws back. A chain without a root drifts
-  function swim(c, x, y, back, t, shrink, push) {
-    const { p, q, n } = c, seg = c.seg * shrink;
-    if (c.root) { p[0] = x; p[1] = y; }
-    for (let i = c.root ? 1 : 0; i <= n; i++) {
-      const k = i * 2, u = i / n, wave = sin(t * c.pace - u * 5.2 + c.phase) * c.sway, along = c.root ? 0.04 + push : 0;
-      const vx = (p[k] - q[k]) * 0.93 + back.x * along - back.y * wave, vy = (p[k + 1] - q[k + 1]) * 0.93 + back.y * along + back.x * wave + (c.root ? 0 : 0.006);
-      q[k] = p[k]; q[k + 1] = p[k + 1];
-      p[k] += vx; p[k + 1] += vy;
-      if (!i) continue;
-      if (i > 1) { // It would rather lie straight than curl up
-        p[k] += (2 * p[k - 2] - p[k - 4] - p[k]) * 0.09;
-        p[k + 1] += (2 * p[k - 1] - p[k - 3] - p[k + 1]) * 0.09;
-      }
-      const dx = p[k] - p[k - 2], dy = p[k + 1] - p[k - 1], d = hypot(dx, dy) || 1, to = clamp(d, seg * 0.3, seg);
-      p[k] = p[k - 2] + dx / d * to;
-      p[k + 1] = p[k - 1] + dy / d * to;
+  // One step of a chain. back: which way is behind, as an angle. A chain without a root only drifts off
+  const TURNS = 0.055, BENDS = 0.42;     // How much of the way each link turns in a step, and the most it bends against the one before
+  function swim(c, x, y, back, t, shrink) {
+    const { p, q, a, n } = c, seg = c.seg * shrink;
+    if (!c.root) { for (let i = 0; i <= n; i++) { p[2 * i] += 0.05 * sin(c.phase + i * 0.4); p[2 * i + 1] += 0.16 + 0.02 * i; } return; }
+    q[0] = p[0] = x; q[1] = p[1] = y;
+    const jolt = c.jolt && t - c.jolt.at < 2.2 ? c.jolt : null;
+    for (let i = 1, k = 2; i <= n; i++, k += 2) {
+      // It is drawn along by the link before it, and would rather hang straight behind
+      const dragged = atan2(q[k + 1] - q[k - 1], q[k] - q[k - 2]), want = dragged + wrapAngle(back - dragged) * 0.35, before = i > 1 ? a[i - 1] : back;
+      a[i] += wrapAngle(want - a[i]) * TURNS;
+      const bend = wrapAngle(a[i] - before), most = i > 1 ? BENDS : 0.9;
+      if (abs(bend) > most) a[i] = before + most * Math.sign(bend);
+      q[k] = q[k - 2] + cos(a[i]) * seg;
+      q[k + 1] = q[k - 1] + sin(a[i]) * seg;
+      const u = i / n, late = jolt ? t - jolt.at - 0.22 * u : -1;
+      const way = a[i] + c.sway * (0.25 + 0.75 * u) * sin(t * c.pace * TAU * 0.5 - i * 0.62 + c.phase) + (late > 0 ? jolt.much * u * sin(6.5 * late) * exp(-2.4 * late) : 0);
+      p[k] = p[k - 2] + cos(way) * seg;
+      p[k + 1] = p[k - 1] + sin(way) * seg;
     }
   }
   function lay(c, x, y, back) { // Straight behind it, where it has only just come into sight
-    for (let i = 0; i <= c.n; i++) { c.p[2 * i] = c.q[2 * i] = x + back.x * c.seg * i; c.p[2 * i + 1] = c.q[2 * i + 1] = y + back.y * c.seg * i; }
+    c.a.fill(back);
+    for (let i = 0; i <= c.n; i++) { c.p[2 * i] = c.q[2 * i] = x + cos(back) * c.seg * i; c.p[2 * i + 1] = c.q[2 * i + 1] = y + sin(back) * c.seg * i; }
   }
-  const kick = (c, vx, vy) => { for (let i = 1; i <= c.n; i++) { const k = random() * i / c.n; c.q[2 * i] -= vx * k + between(-1, 1); c.q[2 * i + 1] -= vy * k + between(-1, 1); } };
 
   // From its root on it fades
   function fade(c, tone, alpha, shrink = 1) {
@@ -121,8 +125,8 @@ const Jellyfish = (() => {
     const blow = Combat.blowOn(npc);
     if (!blow || blow.at === b.blow?.at || since(blow.at, now) > 1) return;
     b.blow = { ...blow };
-    const R = npc.radius, vx = cos(blow.angle) * 3.4 * blow.k, vy = sin(blow.angle) * 3.4 * blow.k;
-    for (const c of [...b.threads, ...b.arms]) kick(c, vx, vy);
+    const R = npc.radius, side = Math.sign(sin(blow.angle - (npc.angle || 0))) || 1;
+    for (const c of [...b.threads, ...b.arms]) c.jolt = { at: performance.now() / 1000, much: side * between(0.5, 0.75) * blow.k }; // They bend away from it, once, and settle
     for (let i = 0; i < 5 + 5 * blow.k; i++) { // Sparks it sheds, to make others look for whoever did it
       const a = blow.angle + PI + between(-1.3, 1.3), fast = between(26, 105);
       b.motes.push({ x: x - cos(blow.angle) * R * 0.8 + between(-6, 6), y: y - sin(blow.angle) * R * 0.8 + between(-6, 6), vx: cos(a) * fast, vy: sin(a) * fast, at: now, last: between(1.1, 2.4), size: between(4, 9) });
@@ -132,7 +136,7 @@ const Jellyfish = (() => {
   function tear(npc, b, t) {
     const lost = Math.round((1 - clamp(npc.health / (npc.maxHealth || 1))) * THREADS * 0.72), whole = b.threads.filter(c => c.root);
     if (THREADS - whole.length < lost && whole.length) {
-      const c = whole[floor(random() * whole.length)], old = { ...c, p: c.p.slice(), q: c.q.slice(), root: null, at: t };
+      const c = whole[floor(random() * whole.length)], old = { ...c, p: c.p.slice(), q: c.q.slice(), a: c.a.slice(), root: null, at: t };
       b.torn.push(old);
       Object.assign(c, { root: null, gone: true });
     } else if (THREADS - whole.length > lost) Object.assign(b.threads.find(c => c.gone), { gone: false, grown: 0 });
@@ -155,7 +159,7 @@ const Jellyfish = (() => {
   const flareOf = (npc) => { const blow = bodies.get(npc)?.blow; return blow ? blow.k * exp(-since(blow.at, Date.now()) / 0.8) : 0; };
 
   function draw(npc, x, y) {
-    const now = Date.now(), t = performance.now() / 1000, R = npc.radius, b = bodyOf(npc), angle = npc.angle || 0, ca = cos(angle), sa = sin(angle), back = { x: -ca, y: -sa };
+    const now = Date.now(), t = performance.now() / 1000, R = npc.radius, b = bodyOf(npc), angle = npc.angle || 0, ca = cos(angle), sa = sin(angle), back = angle + PI;
     takeBlow(npc, b, x, y, now);
     const { q: beat, every } = strokeOf(npc), blow = b.blow, q = blow ? since(blow.at, now) : 99, k = q < 5 ? blow.k : 0;
     const cramp = k * (q < 0.1 ? q / 0.1 : exp((0.1 - q) / 0.42)), flare = k * min(1, q / 0.05) * exp(-q / 0.8), shrink = 1 - 0.52 * k * (q < 0.16 ? q / 0.16 : exp((0.16 - q) / 1.1));
@@ -179,7 +183,7 @@ const Jellyfish = (() => {
     const onEdge = (a, more = 0) => bent(edgeX - sin(a) * (sin(a) > 0 ? deep : deep * 0.8) - more, cos(a) * edgeY * 0.98);
 
     // ---------- What trails behind it, in the water rather than on it
-    const place = ([px, py]) => [x + ca * px - sa * py, y + sa * px + ca * py], push = beat % every < 0.55 ? 0.07 * sin(PI * (beat % every) / 0.55) * (1 + b.alarm) : 0;
+    const place = ([px, py]) => [x + ca * px - sa * py, y + sa * px + ca * py];
     const chains = [...b.threads.map(c => [c, place(onEdge(c.round))]), ...b.arms.map(c => [c, place([R * 0.12, c.place * R * 0.17 * (1 - 0.3 * top)])])];
     if (isNew) for (const [c, [cx, cy]] of chains) { c.root = [cx, cy]; c.gone = false; lay(c, cx, cy, back); }
     b.left = isNew ? 0 : b.left + dt;
@@ -188,10 +192,10 @@ const Jellyfish = (() => {
       for (const [c, [cx, cy]] of chains) if (!c.gone) {
         if (!c.root) { c.root = [cx, cy]; lay(c, cx, cy, back); }
         if (c.grown !== undefined && (c.grown += STEP / 5) >= 1) delete c.grown;
-        const fan = c.round ? 0.32 * cos(c.round) : 0.2 * c.place, behind = { x: -cos(angle - fan), y: -sin(angle - fan) }; // They don't all hang the same way
-        swim(c, lerp(c.root[0], cx, i / steps), lerp(c.root[1], cy, i / steps), behind, t, shrink * (c.grown === undefined ? 1 : 0.15 + 0.85 * smooth(c.grown)), push);
+        const fan = c.round ? 0.3 * cos(c.round) : 0.18 * c.place, behind = back - fan; // They don't all hang the same way
+        swim(c, lerp(c.root[0], cx, i / steps), lerp(c.root[1], cy, i / steps), behind, t, shrink * (c.grown === undefined ? 1 : 0.15 + 0.85 * smooth(c.grown)));
       }
-      for (const c of b.torn) swim(c, 0, 0, back, t, 1, 0);
+      for (const c of b.torn) swim(c, 0, 0, back, t, 1);
     }
     if (steps) for (const [c, at] of chains) if (!c.gone) c.root = at;
     Object.assign(b, { at: t, x, y, left: b.left - steps * STEP });
@@ -269,7 +273,7 @@ const Jellyfish = (() => {
     ctx.lineCap = ctx.lineJoin = 'round';
     for (const { b } of remains) {
       b.left += min(0.1, t - b.at);
-      for (; b.left >= STEP; b.left -= STEP) for (const c of b.torn) swim(c, 0, 0, { x: 0, y: 1 }, t, 1, 0);
+      for (; b.left >= STEP; b.left -= STEP) for (const c of b.torn) swim(c, 0, 0, PI / 2, t, 1);
       b.at = t;
       drawTorn(b.torn = b.torn.filter(c => t - c.at < FADES), t);
       drawMotes(b, Date.now());

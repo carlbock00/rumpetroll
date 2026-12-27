@@ -195,7 +195,7 @@ const Soap = (() => {
     ctx.save();
     ctx.clip(path);
     ctx.strokeStyle = rim;
-    for (const [line, much] of [...(isLong ? [[74, 0.05], [52, 0.07], [34, 0.09], [20, 0.1]] : []), [11, 0.1], [5.5, 0.24]]) { ctx.lineWidth = line; ctx.globalAlpha = alpha * much * (1 + 0.6 * glow); ctx.stroke(path); }
+    for (const [line, much] of [...(isLong ? Array.from({ length: 13 }, (_, i) => [92 - i * 6.6, 0.028]) : []), [11, 0.1], [5.5, 0.24]]) { ctx.lineWidth = line; ctx.globalAlpha = alpha * much * (1 + 0.6 * glow); ctx.stroke(path); }
     ctx.globalAlpha = alpha * 0.92;
     for (const { x, y, r } of panes) ctx.drawImage(gloss(), x - r, y - r, r * 2, r * 2);
     ctx.restore();
