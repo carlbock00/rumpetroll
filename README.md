@@ -44,6 +44,8 @@ All of them are environment variables, and all are optional.
 
 `./deploy.sh` runs the tests, commits everything and pushes it.
 
+**One colony.** `node tools/colony.js <name>` writes what a colony has into a file on the desktop, without anything about the account.
+
 **Backups.** Once a day a copy of the database goes to `backups/` in the data folder, and the last seven are kept. To go back to one, stop the server and put it in the place of `rumpetroll.db`, without the `-wal` and `-shm` files next to it.
 
 ## Keeping order
@@ -96,6 +98,8 @@ A browser is only told about what its creatures could see, and only what it can'
 | `net.js`, `login.js` | The line to the server and its clock; logging in |
 | `ranks.js` | The window with the ranks, and with each colony in them |
 | `game.js` | The game loop, input and menus |
+| `zoom.js` | The camera: it draws back when there is more to see, and comes closer when it is calm |
+| `hover.js` | Things in the sea that explain themselves to whoever points at them or taps them |
 | `groups.js`, `bodies.js`, `jobs.js` | Groups, joined cells, special cells |
 | `combat.js` | Strikes, dodges, wounds |
 | `tadpoles.js` | How wild tadpoles look, and the sticky arms one can take from a grabber |
@@ -104,7 +108,7 @@ A browser is only told about what its creatures could see, and only what it can'
 | `works.js` | What a base is doing: streams in the tubes, how far each worker is, what a Protector has left, signs for what is missing |
 | `soap.js`, `bubbles.js` | The colours of a soap bubble; what one sees when somebody comes in, leaves, is struck behind its film, or loses its protection |
 | `safety.js`, `tips.js` | The clock of new colonies, a word of warning for those who leave too early; the first steps |
-| `sound.js` | The music and all sounds, made by the browser as it goes. `M` turns them off |
+| `sound.js` | The music, five calm pieces that belong to the biomes and flow into each other, and all sounds. The browser makes them as it goes. `M` turns them off |
 | `phone.js` | Where things are on a small screen: what one looks at at the top, what one taps at the bottom |
 | `growth.js`, `growth.css` | The upgrades page: a creature as the root of a tree of all that it can grow into |
 | `map.js` | The small map and the large one it opens into: pushing them about, and what they say about the things on them |
