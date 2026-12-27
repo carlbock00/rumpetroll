@@ -140,7 +140,7 @@ const expansion = createExpansion({
 });
 
 // Landmarks: vents, reefs, soup pools, currents (see world.js)
-const items = createItems({ io: crowd, blow: (...blow) => fights.blow(...blow), players: () => players, isCleared: (poolId) => guards.isCleared(poolId) });
+const items = createItems({ io: crowd, blow: (...blow) => fights.blow(...blow), players: () => players, isCleared: (poolId) => guards.isCleared(poolId), reviveGuards: (poolId) => guards.revive(poolId) });
 Terrain.setBroken(items.isBroken); // Broken boulders are no longer in the way
 // Strikes and dodges of wild creatures (see combat.js)
 const combat = createCombat({

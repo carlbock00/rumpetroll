@@ -318,6 +318,25 @@ const SeaMap = (() => {
     if (!isOn(f, across(f, camera.x), down(f, camera.y), -6)) edgePin(g, f, camera.x, camera.y, size, 'rgb(255, 226, 120)', () => ({ title: 'You', about: 'Your creatures are in this direction' }));
   }
 
+  // ---------- Something one is looking for ----------
+  // A goal has asked the way to it (badges.js). It shows on both maps, and as an arrow at the edge of the screen, until one is there
+  let sought = null;             // { x, y, name, isOver: is it gone? }
+  function seek(place) { sought = place; }
+  function soughtNow() {
+    if (sought && (sought.isOver?.() || myTadpoles.some(t => hypot(t.x - sought.x, t.y - sought.y) < 230))) sought = null;
+    return sought;
+  }
+  function paintSought(g, f, isLarge) {
+    if (!soughtNow()) return;
+    const px = across(f, sought.x), py = down(f, sought.y), tell = () => ({ title: sought?.name || '', about: 'You are looking for this' }), beat = performance.now() / 1300 % 1, size = isLarge ? 1.5 : 1;
+    if (!isOn(f, px, py, -4)) return edgePin(g, f, sought.x, sought.y, size, 'rgb(244, 240, 255)', tell);
+    g.strokeStyle = `rgba(244, 240, 255, ${1 - beat})`;
+    g.lineWidth = 1.8 * size;
+    g.beginPath(); g.arc(px, py, (4 + 12 * beat) * size, 0, TAU); g.stroke();
+    pin(g, px, py, 3.2 * size, 'rgb(244, 240, 255)');
+    mark(f, STRAND, px, py, 5, tell);
+  }
+
   function paint(g, f, isLarge) {
     things.length = 0;
     paintNews();
@@ -344,6 +363,7 @@ const SeaMap = (() => {
       mark(f, PLACE, px, py, 3, () => ({ title: 'The middle of the sea', about: 'New colonies begin around here' }));
     }
     paintCreatures(g, f, isLarge);
+    paintSought(g, f, isLarge);
     if (pointer?.map === f && pointer.isFinger) {
       g.strokeStyle = 'rgba(255, 255, 255, 0.8)';
       g.lineWidth = 1.5;
@@ -570,5 +590,5 @@ const SeaMap = (() => {
   }, true);
   if (matchMedia('(pointer: coarse)').matches) note.textContent = 'Drag to move around. Tap anything to see what it is.';
 
-  return { draw, open, close, get isOpen() { return isOpen(); }, view: () => ({ ...(isOpen() ? large : small) }) };
+  return { draw, open, close, seek, soughtNow, get isOpen() { return isOpen(); }, view: () => ({ ...(isOpen() ? large : small) }) };
 })();

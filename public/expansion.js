@@ -774,6 +774,8 @@ function drawCreatureArrows() { // In pixels of the screen, see onGlass()
       arrows.push({ x: closest.x, y: closest.y, icon: '👤', name: player.name || 'Player', note: theirs.length > 1 ? `${theirs.length} creatures` : '', color: '255, 170, 120' });
     }
   }
+  const sought = SeaMap.soughtNow();
+  if (sought && outOfView(sought)) arrows.push({ ...sought, icon: '◎', note: '', color: '236, 230, 255' });
   if (!arrows.length) return;
 
   const { x: left, y: top, side } = Phone.map, panels = [{ left: 0, top: 0, right: left + side + 10, bottom: top + side + 10 }]; // The minimap

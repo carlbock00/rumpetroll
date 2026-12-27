@@ -8,12 +8,12 @@ const path = require('node:path');
 const { startServer, sleep, until } = require('./helpers');
 
 const dataDir = process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'rumpetroll-raids-'));
-const ticking = global.setInterval;
-global.setInterval = (...what) => ticking(...what).unref(); // The colonies' clocks must not keep the tests running
+const ticking = global.setInterval, clocks = [];
+global.setInterval = (...what) => { const clock = ticking(...what).unref(); clocks.push(clock); return clock; }; // The colonies' clocks must not keep the tests running
 const createColonies = require('../colonies');
 const Creature = require('../creature');
 const { db, saves } = require('../db');
-after(() => { db.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+after(() => { clocks.forEach(clearInterval); db.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
 
 // The colonies alone, without a sea around them
 function sea(creatures, savedAt) {
@@ -23,7 +23,7 @@ function sea(creatures, savedAt) {
   const sleepersOf = (name) => Object.values(npcs).filter(c => c.ownerName === name);
   const colonies = createColonies({
     io: { emit() {} }, npcs: () => npcs, players: () => ({}), activePlayers: () => [], tell: (...what) => told.push(what), tellNear() {}, strike() {}, food: () => ({}), eat: () => false,
-    beginnerTime: 0, sleepersOf, farmRate: () => 1,
+    beginnerTime: 0, sleepersOf, farmRate: () => 1, filterRate: (x) => (x === 420 ? 1 : 0), // There is a vent there
     handleNPCDeath(c) { delete npcs[c.id]; colonies.sleeperLost(c); if (!sleepersOf('A').length) colonies.colonyLost('A'); }
   });
   return { colonies, cells: () => sleepersOf('A') };
@@ -65,6 +65,17 @@ test('a bacterium and a Powerhouse keep a large Protector going, if a nanotube l
     assert.equal(p.circle > 0, isGoing, `${how}: ${p.circle}`);
     if (isGoing) assert.ok(p.atp > 20, `${how}: ${p.atp}`);
   }
+});
+
+test('a collar cell above a vent keeps a base going, all by itself', () => {
+  const after = (x, lines = ['1']) => {
+    const { colonies, cells } = sea([{ hasProtector: true, atp: 3 }, { job: 'power', x: 60, lines }, { job: 'collector', x, lines, outs: lines }], Date.now() - night);
+    colonies.catchUp();
+    return cells()[0];
+  };
+  assert.ok(after(420).circle > 0 && after(420).atp > 10);
+  assert.equal(after(300).circle, 0); // Beside the vent it catches nothing
+  assert.equal(after(420, []).circle, 0); // And without a nanotube it keeps all of it
 });
 
 test('gatherers go on bringing plankton home, as much as the sea there holds', () => {

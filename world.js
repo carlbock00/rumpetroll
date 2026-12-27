@@ -94,7 +94,7 @@ module.exports = function createWorld(ctx) {
           state.itemId = null;
           state.readyAt = now + Landmarks.KINDS.soup.formTime;
         }
-        if (ctx.items.isBroken(`${l.id}:n0`)) { // Beaten for good: no more guards, and nothing more to guard
+        if (ctx.items.isBroken(`${l.id}:n0`)) { // Until it has grown again there are no guards, and nothing to guard
           if (state.itemId) soupState[l.id] = 0;
           continue;
         }

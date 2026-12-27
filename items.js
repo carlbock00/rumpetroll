@@ -180,6 +180,7 @@ module.exports = function createItems(ctx) {
         continue;
       }
       objects.delete(id);
+      if (Landmarks.objectById(id)?.kind === 'spawner') ctx.reviveGuards?.(id.split(':')[0]);
       io.emit('objectState', objectState(id));
     }
   }, 1000);

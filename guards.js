@@ -1,7 +1,7 @@
 // Guards. A soup pool has phages that gang up and two big sentinels. They circle
 // their pool, attack together when a creature comes close, and lose interest when it
 // gets away. A nest in the pool breeds them, and once they are all dead it can be
-// broken for good. What they guard is placed by world.js.
+// broken. A few hours later it has grown again, and they with it. What they guard is placed by world.js.
 // At the heart of a great structure lives a single Dickinsonia. It is slower than a
 // tadpole and only hunts what it sees, so it can be lured off and slipped past.
 const Terrain = require('./public/terrain');

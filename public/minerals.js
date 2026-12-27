@@ -1131,12 +1131,13 @@ void main() {
     for (const from = performance.now(); waiting.length && performance.now() - from < 8 && finishOne(););
   }
 
-  // Is this kind of thing drawn here, or does it need its flat version?
   // The light and the dark colour of a thing
+  const FLAT = { tone: [0.93, 0.95, 1], tone2: [0.55, 0.62, 0.82] }; // Of what is only painted, as pearls are
   function tones(o) {
-    const { tone, tone2 } = modelOf(o).whole;
+    const { tone, tone2 } = MODELS[o.kind] ? modelOf(o).whole : FLAT;
     return [tone, tone2].map(c => c.map(v => v * 255));
   }
+  // Is this kind of thing drawn here, or does it need its flat version?
   const shapeOf = { soup: 'pool' };
   function draws(kind) {
     if (!api.on || !Sea.on || !programs.shadow || !programs.halo) return false;

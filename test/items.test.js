@@ -51,3 +51,18 @@ test('what a creature spills lies all around, one by one', async () => {
   assert.equal(new Set(items.map(i => `${i.x},${i.y}`)).size, 4);
   await window.close();
 });
+
+// Every Powerhouse takes a mitochondrion out of a nest, so there have to be nests for those who come later
+test('a broken nest and its guards come back after a while', async (t) => {
+  const Landmarks = require('../public/landmarks'), nest = Landmarks.objectsNear(0, 0, 9000).find(o => o.kind === 'spawner'), revived = [], told = [];
+  assert.ok(nest && Number.isFinite(Landmarks.OBJECTS.spawner.regrow));
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  const items = require('../items')({ io: { emit: (event, state) => event === 'objectState' && told.push(state.broken) }, blow: () => 100, players: () => ({ s: { creatures: [{ id: 'c', x: nest.x, y: nest.y, health: 100 }], x: nest.x, y: nest.y } }), isCleared: () => true, reviveGuards: (id) => revived.push(id) });
+  const heard = {}, socket = { id: 's', on: (event, listener) => { heard[event] = listener; } };
+  items.register(socket);
+  for (let i = 0; i < 3; i++) heard.hitObject({ id: nest.id });
+  assert.ok(items.isBroken(nest.id));
+  t.mock.timers.tick(Landmarks.OBJECTS.spawner.regrow + 2000);
+  assert.ok(!items.isBroken(nest.id));
+  assert.deepEqual([revived, told.at(-1)], [[nest.id.split(':')[0]], false]);
+});

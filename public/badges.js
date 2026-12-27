@@ -48,13 +48,30 @@ const Badges = (() => {
   }
   // How to get to what is still missing: words, and a button if there is something to click
   const needs = (id) => !hasTech(id) && [`Research ${COLONY_TREE[id].name}`, () => { toggle(false); showTreeNode(id); }];
+  // Rare things: where the closest one is
+  const isCarried = (kind) => myTadpoles.some(t => heldOf(t, kind));
+  function leadTo(name, places) {
+    const from = activeCreature() || myTadpoles[0], [place] = places.filter(o => !isBroken(o.id)).sort((a, b) => distanceBetween(a, from) - distanceBetween(b, from));
+    if (!place) return announce('There is none anywhere near. Try again somewhere else', 'found');
+    toggle(false);
+    SeaMap.seek({ x: place.x, y: place.y, name, isOver: () => isBroken(place.id) });
+  }
+  const FAR = 9000;
+  const toPearls = () => leadTo('Cave pearls', Terrain.geodesNear(camera.x, camera.y, FAR).filter(o => o.kind === 'pearls'));
+  const toNest = () => leadTo('Phage nest', Landmarks.objectsNear(camera.x, camera.y, FAR).filter(o => o.kind === 'spawner'));
+  function helpForPowerhouse() {
+    if (!isCarried('pearl')) return myTadpoles.some(t => t.type === 'tadpole') ? ['It takes a cave pearl. They lie in hollow rocks, and only a tadpole fits through the gap', 'Show the way', toPearls]
+      : needs('hibernate') ? ['It takes a cave pearl out of a hollow rock, where only tadpoles get in. Brood cells bear them:', ...needs('hibernate')] : ['It takes a cave pearl out of a hollow rock, where only tadpoles get in. A brood cell bears one'];
+    if (!isCarried('mitochondrion')) return ['It takes a mitochondrion: defeat all guards of a phage nest, then break it', 'Show the way', toNest];
+    return ['Choose it for a cell under Upgrades. It makes 1 ATP of 2 plankton, by hand it takes 10'];
+  }
   function helpFor({ of }, m) {
     const { outside } = Home.state(), n = outside.length;
     if (of === 'fighters') return [`You have ${m.fighters}`];
     if (of === 'fuel') return [m.protectors ? `It has ${m.fuel}. Select it and click “Make ATP”: ${Base.BY_HAND} plankton for each` : `${Base.BY_HAND} plankton make one, by hand`];
     if (of === 'home') return !m.protectors ? ['There a blow does only a tenth of the damage'] : n ? [`${n === 1 ? 'One is' : `${n} are`} outside`, `Call ${n === 1 ? 'it' : 'them'} home`, () => Home.callAll()] : ['It opens where the Protector stands still, once it has ATP'];
-    if (of === 'farmers') return needs('filter') || (myTadpoles.some(t => t.type === 'bacteria') ? ['Select your bacterium and click “Farm”'] : ['Choose Collar cell for a cell under Upgrades, and bring it right above a vent']);
-    if (of === 'powerhouses') return needs('powerhouse') || ['Choose it for a cell under Upgrades. It makes 1 ATP of 2 plankton, by hand it takes 10'];
+    if (of === 'farmers') return needs('filter') || (myTadpoles.some(t => t.type === 'bacteria') ? ['Select your bacterium and click “Farm”'] : !isCarried('tendril') && !myTadpoles.some(t => t.job === 'collector') ? ['A collar cell takes a tendril. Grabbers leave one when they die'] : ['Choose Collar cell for a cell under Upgrades, and bring it right above a vent']);
+    if (of === 'powerhouses') return needs('powerhouse') || helpForPowerhouse();
     if (of === 'supplied') return needs('nanotubes') || ['Select the collar cell, click “Nanotube”, then the Powerhouse. In the bubble its ATP is there for everybody, without a tube'];
     return needs('nucleus') || (!m.cells ? ['First a tadpole has to become a cell'] : needs('differentiation') || ['Choose it for a cell under Upgrades']);
   }

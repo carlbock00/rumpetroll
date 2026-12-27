@@ -66,7 +66,7 @@
     meteorite: { name: 'Meteorite', regrow: 10 * 60000 },
     geode: { name: 'Geode', regrow: 10 * 60000 }, // Grows on the walls of the great structures (see terrain.js)
     pearls: { name: 'Cave Pearls', regrow: 20 * 60000 }, // In hollow rocks that only tadpoles get into (see terrain.js)
-    spawner: { name: 'Phage Nest', regrow: Infinity }, // Breeds the guards of a pool, until someone breaks it
+    spawner: { name: 'Phage Nest', regrow: 2 * 3600000 }, // Breeds the guards of a pool. Broken, it takes long to grow again, and they come back with it
     bloomVent: { name: 'Bloom Vent', regrow: 20000 } // Temporary: its rubble is cleared away instead
   };
   const OBJECT_CELL = 640;     // At most one free-standing object per cell this size
