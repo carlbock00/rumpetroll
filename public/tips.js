@@ -112,11 +112,11 @@ const Tips = (() => {
   }
 
   // The plankton to start with: near, in open water, and no hunter around it
-  const onScreen = ({ x, y }) => [x - camera.x + view.width / 2, y - camera.y + view.height / 2];
+  const onScreen = (thing) => { const { x, y } = pageAt(thing); return [x, y]; };
   const isInView = (f) => {
     const [x, y] = onScreen(f);
     const { left, right, top, bottom } = Phone.clearing(); // Of the minimap and the buttons, with room for the text
-    return x > left && x < view.width - right && y > top && y < view.height - bottom;
+    return x > left && x < view.screenWidth - right && y > top && y < view.screenHeight - bottom;
   };
   const isUncovered = ([x, y]) => document.elementFromPoint(x, y + 30) === canvas;
   // Somewhere close by to swim to, in open water, and rather below or above it: the words need room
@@ -180,12 +180,12 @@ const Tips = (() => {
     if (!at) return;
     const [x, y] = onScreen(at), [mx, my] = onScreen(myTadpoles[0]), away = shown.id === 'danger';
     // It comes from outside the picture: the words are beside ours then, and the ring peeks in where it is
-    const isOutside = away && !(x > 30 && x < view.width - 30 && y > 60 && y < view.height - 30), [ax, ay] = isOutside ? [mx, my] : [x, y];
+    const isOutside = away && !(x > 30 && x < view.screenWidth - 30 && y > 60 && y < view.screenHeight - 30), [ax, ay] = isOutside ? [mx, my] : [x, y];
     box.style.transform = `translate(${ax}px, ${ay}px)`;
     const isOverUs = !away && at !== myTadpoles[0] && Math.abs(mx - x) < 100 && my > y + 10 && my < y + 110;
-    box.classList.toggle('low', isOverUs || (!isOutside && y > view.height - 150)); // No room for words below it
+    box.classList.toggle('low', isOverUs || (!isOutside && y > view.screenHeight - 150)); // No room for words below it
     box.classList.toggle('outside', isOutside);
-    if (away) for (const [name, value] of [['--ring', menace.radius * 2 + 26], ['--x', Math.max(0, Math.min(view.width, x)) - ax], ['--y', Math.max(0, Math.min(view.height, y)) - ay]]) box.style.setProperty(name, `${isOutside || name === '--ring' ? value : 0}px`);
+    if (away) for (const [name, value] of [['--ring', menace.radius * 2 * view.zoom + 26], ['--x', Math.max(0, Math.min(view.screenWidth, x)) - ax], ['--y', Math.max(0, Math.min(view.screenHeight, y)) - ay]]) box.style.setProperty(name, `${isOutside || name === '--ring' ? value : 0}px`);
     const a = away ? atan2(my - y, mx - x) : atan2(y - my, x - mx), long = away ? 95 : hypot(x - mx, y - my) - 42;
     way.style.cssText = `width: ${Math.max(0, long)}px; transform: translate(${mx - ax + cos(a) * 24}px, ${my - ay + sin(a) * 24}px) rotate(${a}rad)`;
   }

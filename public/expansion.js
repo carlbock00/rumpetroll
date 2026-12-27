@@ -744,7 +744,7 @@ function doingOf(tad) {
   if (tad.health < maxHealthOf(tad) * 0.35) return 'badly hurt';
   return hasOrders(headOf(unitOf(tad))) || hasOrders(tad) ? 'on its way' : tad.isFarming ? 'farms' : '';
 }
-function drawCreatureArrows() {
+function drawCreatureArrows() { // In pixels of the screen, see onGlass()
   const outOfView = (t) => Math.abs(t.x - camera.x) > view.width / 2 + 10 || Math.abs(t.y - camera.y) > view.height / 2 + 10;
   const distance = (t) => Math.hypot(t.x - camera.x, t.y - camera.y), arrows = [];
   const goTo = (list) => () => { moveTarget = attackTarget = null; selectThose(list); updateSelectionCount(); };
@@ -786,8 +786,8 @@ function drawCreatureArrows() {
   const placed = [];
   for (const a of arrows.sort((a, b) => distance(a) - distance(b))) {
     const dx = a.x - camera.x, dy = a.y - camera.y;
-    let scale = Math.min((view.width / 2 - 26) / Math.abs(dx || 1), (view.height / 2 - 26) / Math.abs(dy || 1));
-    const at = () => [view.width / 2 + dx * scale, view.height / 2 + dy * scale];
+    let scale = Math.min((view.screenWidth / 2 - 26) / Math.abs(dx || 1), (view.screenHeight / 2 - 26) / Math.abs(dy || 1));
+    const at = () => [view.screenWidth / 2 + dx * scale, view.screenHeight / 2 + dy * scale];
     for (let i = 0; i < 40 && covered(...at()); i++) scale *= 0.96; // In from behind a panel
     const [x, y] = at();
     // Arrows that would overlap share one label
@@ -842,7 +842,8 @@ function drawArrow({ x, y, dx, dy, icon, name, number = '', note = '', count = 1
     ctx.fillText(text, tx, ty);
   }
   ctx.restore();
-  Hover.add(x - Math.cos(way) * 7 - view.width / 2 + camera.x, y - Math.sin(way) * 7 - view.height / 2 + camera.y, R + 5, click ? 'Click to go there' : '', click || null);
+  const { x: hx, y: hy } = seaAt({ x: x - Math.cos(way) * 7, y: y - Math.sin(way) * 7 });
+  Hover.add(hx, hy, (R + 5) / view.zoom, click ? 'Click to go there' : '', click || null);
 }
 
 // ---------- HUD ----------

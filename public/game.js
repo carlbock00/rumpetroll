@@ -114,7 +114,7 @@ function updateHibernationMenu() {
   hibernationBacteria.classList.toggle('selected', cell.offspring === 'bacteria');
   hibernationTadpole.classList.toggle('selected', cell.offspring !== 'bacteria');
   hibernationTimeLeft.textContent = `${Math.max(0, Math.ceil((cell.hibernationStartTime + hibernationDuration(cell) - Date.now()) / 1000))}s`;
-  const x = (cell.renderX ?? cell.x) - camera.x + view.width / 2, y = (cell.renderY ?? cell.y) - camera.y + view.height / 2 + cell.radius * 1.3 + 22;
+  const { x, y } = pageAt({ x: cell.renderX ?? cell.x, y: (cell.renderY ?? cell.y) + cell.radius * 1.3 + 22 });
   hibernationMenu.style.transform = `translate(calc(${x.toFixed(1)}px - 50%), ${y.toFixed(1)}px)`;
 }
 
@@ -259,17 +259,29 @@ creatureList.addEventListener('dblclick', (e) => {
   }
 });
 
-// The part of the world in view, in its own pixels. The canvas is finer than that on sharp screens
-const view = { width: 0, height: 0, dpr: 1 };
+// The part of the world in view: width and height in pixels of the sea. zoom: how many pixels of the screen
+// each of those is wide (see zoom.js). The canvas is finer than the screen's pixels on sharp screens
+const view = { width: 0, height: 0, screenWidth: 0, screenHeight: 0, zoom: 1, dpr: 1 };
 function resizeCanvas() {
-  view.width = window.innerWidth;
-  view.height = window.innerHeight;
+  view.screenWidth = window.innerWidth;
+  view.screenHeight = window.innerHeight;
+  Zoom.set(view.zoom);
   view.dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-  canvas.width = Math.round(view.width * view.dpr);
-  canvas.height = Math.round(view.height * view.dpr);
-  canvas.style.width = view.width + 'px';
-  canvas.style.height = view.height + 'px';
+  canvas.width = Math.round(view.screenWidth * view.dpr);
+  canvas.height = Math.round(view.screenHeight * view.dpr);
+  canvas.style.width = view.screenWidth + 'px';
+  canvas.style.height = view.screenHeight + 'px';
   Sea.resize();
+}
+// From a place on the page to one in the sea, and back
+const seaAt = ({ x, y }) => ({ x: x / view.zoom - view.width / 2 + camera.x, y: y / view.zoom - view.height / 2 + camera.y });
+const pageAt = ({ x, y }) => ({ x: (x - camera.x + view.width / 2) * view.zoom, y: (y - camera.y + view.height / 2) * view.zoom });
+// What isn't part of the sea is painted in pixels of the screen
+function onGlass(paint) {
+  ctx.save();
+  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+  paint();
+  ctx.restore();
 }
 resizeCanvas();
 Sea.init();
@@ -977,12 +989,7 @@ canvas.addEventListener('click', (e) => {
   if (isSecondaryWindow) return; // Secondary windows are view-only
 
   const rect = canvas.getBoundingClientRect();
-  const clickX = e.clientX - rect.left;
-  const clickY = e.clientY - rect.top;
-
-  // Convert to world coordinates
-  const worldX = clickX - view.width / 2 + camera.x;
-  const worldY = clickY - view.height / 2 + camera.y;
+  const { x: worldX, y: worldY } = seaAt({ x: e.clientX - rect.left, y: e.clientY - rect.top });
 
   if (!joining && !lining && Hover.press(worldX, worldY, e.pointerType === 'touch')) return;
   if (joinClick(worldX, worldY, e.shiftKey) || lineClick(worldX, worldY)) return;
@@ -1106,11 +1113,7 @@ canvas.addEventListener('contextmenu', (e) => {
   if (isDead || myTadpoles.length === 0) return;
 
   const rect = canvas.getBoundingClientRect();
-  const clickX = e.clientX - rect.left;
-  const clickY = e.clientY - rect.top;
-
-  const worldX = clickX - view.width / 2 + camera.x;
-  const worldY = clickY - view.height / 2 + camera.y;
+  const { x: worldX, y: worldY } = seaAt({ x: e.clientX - rect.left, y: e.clientY - rect.top });
 
   // Check if right-clicking on own tadpole
   for (let tad of myTadpoles) {
@@ -2296,7 +2299,9 @@ function drawDamageTexts() {
 function render() {
   Portraits.paint();
   if (Farewell.isCovering()) return; // Nobody sees the sea
-  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0); // Before save(): what comes after restore() needs it too
+  Zoom.update(renderDeltaTime / 1000);
+  const fine = view.dpr * view.zoom;
+  ctx.setTransform(fine, 0, 0, fine, 0, 0); // Before save(): what comes after restore() needs it too
   ctx.save();
   ctx.clearRect(0, 0, view.width, view.height);
   if (!Sea.draw()) {
@@ -2607,10 +2612,10 @@ function render() {
   // Draw soft vignette effect (screen-space overlay)
   drawDarkness();
   if (!Sea.on) drawVignette();
-  drawCreatureArrows();
+  onGlass(drawCreatureArrows);
   updateHibernationMenu();
 
-  SeaMap.draw();
+  onGlass(SeaMap.draw);
   Hover.update();
   Alerts.update();
 }

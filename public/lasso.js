@@ -28,10 +28,10 @@ const Lasso = (() => {
     choose(area);
   }
   // Whoever is touched by the box. They light up while it is still being drawn
-  function choose({ left, top, right, bottom }) {
-    const x = camera.x - view.width / 2, y = camera.y - view.height / 2, { picked, all } = start.before;
+  function choose(area) {
+    const { x: left, y: top } = seaAt({ x: area.left, y: area.top }), { x: right, y: bottom } = seaAt({ x: area.right, y: area.bottom }), { picked, all } = start.before;
     const inside = myTadpoles.filter(tad => {
-      const cx = (tad.renderX ?? tad.x) - x, cy = (tad.renderY ?? tad.y) - y, r = tad.radius * 0.6;
+      const cx = tad.renderX ?? tad.x, cy = tad.renderY ?? tad.y, r = tad.radius * 0.6;
       return cx + r > left && cx - r < right && cy + r > top && cy - r < bottom;
     }).map(tad => tad.id);
     select({ picked: [...picked, ...inside], all });

@@ -156,33 +156,96 @@ const Tadpoles = (() => {
     }
     drawGlow(lx * 0.9, ly * 0.9, R * 0.42, '255, 255, 255', 0.5); // Wet
     ctx.restore();
-    if (npc.held) arms(npc, x, y, 5, 1);
+    if (npc.held) wrapped(npc, x, y);
     Combat.drawWounds(npc, x, y, R);
   }
 
   // ---------- Sticky arms ----------
-  // Those a creature has grown from a grabber's: short ones beside its mouth. grip: 1 around something held fast
-  function arms(c, x, y, count = 4, grip = 0) {
-    const R = c.radius || 9, t = performance.now() / 1000 + seedOf(c.id), angle = c.angle || 0;
-    ctx.save();
-    ctx.lineCap = 'round';
-    for (let i = 0; i < count; i++) {
-      const share = count > 1 ? i / (count - 1) * 2 - 1 : 0, from = grip ? i / count * TAU + t * 0.2 : angle + share * 0.95, points = [];
-      for (let k = 0; k <= 7; k++) {
-        const u = k / 7;
-        if (grip) { const a = from + u * 2.1, far = R * (1.35 - 0.3 * u) + 1.5 * sin(t * 5 + i + k); points.push([x + cos(a) * far, y + sin(a) * far]); }
-        else { const a = from + share * 0.5 * u + 0.35 * u * sin(t * 2.6 + i * 1.8 - u * 2), far = R * (0.8 + 1.15 * u); points.push([x + cos(a) * far, y + sin(a) * far]); }
-      }
-      for (const [wide, color] of [[0.3, 'rgba(46, 66, 24, 0.9)'], [0.19, 'rgba(158, 190, 86, 0.98)']]) for (let k = 1; k <= 7; k++) {
-        ctx.beginPath(); ctx.moveTo(...points[k - 1]); ctx.lineTo(...points[k]);
-        ctx.lineWidth = max(0.8, min(R, 16) * wide * (1.15 - k / 9)); ctx.strokeStyle = color; ctx.stroke();
-      }
-      const [tx, ty] = points[7], drop = max(1.4, min(R, 16) * 0.17);
-      drawGlow(tx, ty, drop * 3.4, '255, 150, 90', 0.5 + 0.2 * sin(t * 4 + i));
-      ctx.fillStyle = 'rgba(255, 128, 84, 0.98)';
-      ctx.beginPath(); ctx.arc(tx, ty, drop, 0, TAU); ctx.fill();
+  // Those a creature has grown from a grabber's: a crown of them around its mouth, with suckers, drops of glue and a web
+  // between them. At rest they curl, when it swims they stream back along it, and they reach for whoever it goes for
+  const SIDES = [-1, -0.62, -0.26, 0.26, 0.62, 1], LINKS = 11;
+  const moods = new WeakMap(); // creature → { reach, stream, at }: these change slowly
+  function strip(points, wide, tone) { // A band that gets thinner towards its end
+    const left = [], right = [], n = points.length - 1;
+    points.forEach(([x, y], k) => {
+      const [ax, ay] = points[max(0, k - 1)], [bx, by] = points[min(n, k + 1)], long = hypot(bx - ax, by - ay) || 1, w = wide(k / n);
+      left.push([x - (by - ay) / long * w, y + (bx - ax) / long * w]);
+      right.unshift([x + (by - ay) / long * w, y - (bx - ax) / long * w]);
+    });
+    ctx.beginPath();
+    const all = [...left, ...right];
+    all.forEach((p, k) => { const q = all[(k + 1) % all.length]; ctx[k ? 'quadraticCurveTo' : 'moveTo'](...(k ? [...p, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2] : [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2])); });
+    ctx.closePath();
+    ctx.fillStyle = tone;
+    ctx.fill();
+  }
+  function oneArm(points, R, t, i) {
+    const [x0, y0] = points[0], [x1, y1] = points.at(-1), wide = (u) => R * 0.23 * (1 - u) ** 0.75 + R * 0.05, tone = ctx.createLinearGradient(x0, y0, x1, y1);
+    for (const [at, color] of [[0, 'rgb(222, 240, 214)'], [0.35, 'rgb(150, 200, 112)'], [0.72, 'rgb(236, 170, 92)'], [1, 'rgb(255, 112, 84)']]) tone.addColorStop(at, color);
+    strip(points, (u) => wide(u) + R * 0.075, 'rgba(24, 44, 30, 0.85)');
+    strip(points, wide, tone);
+    // Suckers along its inner side, the light on its back, and glue at its end
+    const inner = i < SIDES.length / 2 ? 1 : -1;
+    for (let k = 2; k < LINKS; k++) {
+      const [x, y] = points[k], [ax, ay] = points[k - 1], [bx, by] = points[k + 1] || points[k], long = hypot(bx - ax, by - ay) || 1, w = wide(k / LINKS), nx = -(by - ay) / long, ny = (bx - ax) / long;
+      ctx.fillStyle = 'rgba(255, 232, 214, 0.95)';
+      ctx.beginPath(); ctx.arc(x + nx * w * 0.62 * inner, y + ny * w * 0.62 * inner, w * 0.46, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(150, 62, 58, 0.85)';
+      ctx.beginPath(); ctx.arc(x + nx * w * 0.62 * inner, y + ny * w * 0.62 * inner, w * 0.18, 0, TAU); ctx.fill();
+      if (k < LINKS - 3) { ctx.fillStyle = 'rgba(255, 255, 255, 0.34)'; ctx.beginPath(); ctx.arc(x - nx * w * 0.42 * inner, y - ny * w * 0.42 * inner, w * 0.26, 0, TAU); ctx.fill(); }
     }
+    const beat = 0.5 + 0.5 * sin(t * 1.7 + i * 1.3);
+    drawGlow(x1, y1, R * (0.5 + 0.16 * beat), '255, 150, 96', 0.55 + 0.25 * beat);
+    ctx.fillStyle = 'rgb(255, 214, 170)';
+    ctx.beginPath(); ctx.arc(x1, y1, R * 0.13, 0, TAU); ctx.fill();
+  }
+  function arms(c, x, y) {
+    const R = min(c.radius || 9, 17) * 1.12, t = performance.now() / 1000 + seedOf(c.id), angle = c.angle || 0, speed = hypot(c.vx || 0, c.vy || 0);
+    let mood = moods.get(c);
+    if (!mood) moods.set(c, mood = { reach: 0, stream: 0, at: t });
+    const foe = (c.attackTarget && c.attackTarget.health > 0 ? c.attackTarget : null) || Object.values(npcs).find(n => n.held && hypot(n.x - c.x, n.y - c.y) < (n.radius || 20) + 80), fx = foe ? (foe.renderX ?? foe.x) - x : 0, fy = foe ? (foe.renderY ?? foe.y) - y : 0, far = hypot(fx, fy), isNear = foe && far < 120 + (foe.radius || 20);
+    const ease = 1 - Math.exp(-min(0.1, max(0, t - mood.at)) * 5);
+    mood.at = t;
+    mood.reach += ((isNear ? 1 : 0) - mood.reach) * ease;
+    mood.stream += (min(1, speed / 2.4) * (1 - mood.reach) - mood.stream) * ease;
+    if (isNear) mood.to = wrapAngle(atan2(fy, fx) - angle);
+    const { reach, stream } = mood, long = R * (2.9 + reach * min(2.6, max(0, far - R * 2) / R * 0.6));
+    const lines = SIDES.map((side, i) => {
+      const way = Math.sign(side), from = side * 1.32, points = [[x + cos(angle + from) * R * 0.72, y + sin(angle + from) * R * 0.72]];
+      for (let k = 1; k <= LINKS; k++) {
+        const u = k / LINKS, sway = 0.3 * u * sin(t * 1.5 - u * 3 + i * 1.9), curl = way * u * u * (1.9 + 0.45 * sin(t * 0.8 + i * 2.3)); // Rolled up at its end
+        const rests = from * 0.86 + sway + curl * (1 - reach), streams = way * (2.86 - 0.3 * abs(side)) + sway * 0.6, grabs = (mood.to || 0) + side * (1.15 - 2.5 * u) + sway * 0.5;
+        const a = angle + rests + (streams - rests) * stream * min(1, u * 1.7) + (grabs - rests) * reach * min(1, u * 2.2), [px, py] = points[k - 1];
+        points.push([px + cos(a) * long / LINKS, py + sin(a) * long / LINKS]);
+      }
+      return points;
+    });
+    ctx.save();
+    ctx.lineJoin = 'round';
+    // The web, thin as a film, between those beside each other
+    ctx.fillStyle = 'rgba(176, 226, 168, 0.26)';
+    ctx.strokeStyle = 'rgba(222, 250, 206, 0.4)';
+    ctx.lineWidth = R * 0.05;
+    for (let i = 0; i < lines.length - 1; i++) {
+      const a = lines[i], b = lines[i + 1], n = 5, [ax, ay] = a[n], [bx, by] = b[n], mx = (a[2][0] + b[2][0]) / 2, my = (a[2][1] + b[2][1]) / 2;
+      if (hypot(ax - bx, ay - by) > R * 2.6) continue;
+      ctx.beginPath(); ctx.moveTo(...a[0]);
+      for (let k = 1; k <= n; k++) ctx.lineTo(...a[k]);
+      ctx.quadraticCurveTo(mx, my, bx, by);
+      for (let k = n - 1; k >= 0; k--) ctx.lineTo(...b[k]);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo(mx, my, bx, by); ctx.stroke();
+    }
+    lines.forEach((points, i) => oneArm(points, R, t, i));
     ctx.restore();
+  }
+  // Held fast by such arms: they lie around it and pull tight
+  function wrapped(c, x, y) {
+    const R = c.radius || 11, t = performance.now() / 1000 + seedOf(c.id), tight = 1.04 + 0.05 * sin(t * 7), size = min(12, max(6, R * 0.7));
+    for (let i = 0; i < 4; i++) {
+      const from = i / 4 * TAU + 0.12 * sin(t * 2 + i), points = Array.from({ length: LINKS + 1 }, (_, k) => { const u = k / LINKS, a = from + u * 2.3, far = R * (1.5 * tight - 0.42 * min(1, u * 2.4)) + size * 0.06 * sin(t * 6 + k); return [x + cos(a) * far, y + sin(a) * far]; });
+      oneArm(points, size, t, i);
+    }
   }
   // ---------- Guards ----------
   // Three plates around the front of its head, which shine while it is on duty. Painted where it is, turned its way
@@ -232,5 +295,5 @@ const Tadpoles = (() => {
     ctx.restore();
   }
 
-  return { draw, arms, visor, pouches, dress };
+  return { draw, arms, wrapped, visor, pouches, dress };
 })();

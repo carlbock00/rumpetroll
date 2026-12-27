@@ -14,7 +14,7 @@ let looseItems = {};       // id → { kind, n, x, y, owner }
 let objectStates = {};     // object id → { hp, broken } (only damaged or broken ones)
 let objectShakes = {};     // object id → time of the last hit
 const objectTargets = {};  // object id → what creatures attack (one per object)
-let mouseWorld = null;     // Where the mouse is over the canvas, in screen pixels
+let mouseAt = null;        // Where the mouse is over the canvas, in pixels of the page
 let pressedSlot = null;    // { from, kind, slot, pointer, x, y }: pressed, but not moved yet
 let draggedItem = null;    // The same once it is dragged, with its icon and the takers there are
 let handovers = [];        // { from, to, kind, all, startedAt }: under way, or waiting for an earlier one. all: the whole stack, or one
@@ -146,8 +146,8 @@ function initItems() {
   });
   socket.on('objectState', setObjectState);
 
-  canvas.addEventListener('mousemove', (e) => { mouseWorld = { x: e.clientX, y: e.clientY }; });
-  canvas.addEventListener('mouseleave', () => { mouseWorld = null; });
+  canvas.addEventListener('mousemove', (e) => { mouseAt = { x: e.clientX, y: e.clientY }; });
+  canvas.addEventListener('mouseleave', () => { mouseAt = null; });
   addEventListener('pointermove', dragTo);
   addEventListener('pointerup', letGo);
   for (const event of ['pointercancel', 'blur']) addEventListener(event, stopDragging);
@@ -457,7 +457,7 @@ function dropSpot({ x, y }) {
   if (row) return { tad: myTadpoles.find(t => t.id === row.dataset.creatureId) };
   if (el?.closest('#atpBar')) return { isFire: true };
   if (el !== canvas) return {};
-  const at = { x: x - view.width / 2 + camera.x, y: y - view.height / 2 + camera.y };
+  const at = seaAt({ x, y });
   const tad = myTadpoles.filter(t => distanceBetween(t, at) < t.radius + 14).sort((a, b) => distanceBetween(a, at) - distanceBetween(b, at))[0];
   return tad ? { tad } : { isWater: true };
 }
@@ -1046,8 +1046,8 @@ function drawObjectHealth(o) {
 // Pointing at an object names it and what it holds
 function drawHover(objects) {
   let hovered = null, overItem = false;
-  if (mouseWorld) {
-    const x = mouseWorld.x - view.width / 2 + camera.x, y = mouseWorld.y - view.height / 2 + camera.y;
+  if (mouseAt) {
+    const { x, y } = seaAt(mouseAt);
     const item = looseItemAt(x, y);
     overItem = !!item;
     if (item) {

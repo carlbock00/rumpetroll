@@ -754,8 +754,8 @@ function drawGhosts(places, host, rgb, alpha) {
 function drawJoining() {
   // Those on their way: their place shows until they are there
   for (const { plan, host, dist } of dockings) if (plan) drawGhosts(plan.places, host, '200, 235, 255', Math.max(0, Math.min(0.4, (dist - 8) / 120)));
-  if (!joining || !mouseWorld) return;
-  const x = mouseWorld.x - view.width / 2 + camera.x, y = mouseWorld.y - view.height / 2 + camera.y;
+  if (!joining || !mouseAt) return;
+  const { x, y } = seaAt(mouseAt);
   const mark = ({ cell, side }, rgb) => {
     const a = (cell.angle || 0) + side * QUARTER, d = cell.radius * FLAT, half = cell.radius * EDGE * 0.95;
     const mx = cell.x + Math.cos(a) * d, my = cell.y + Math.sin(a) * d;
@@ -955,8 +955,8 @@ function drawLines() {
   ctx.strokeStyle = 'rgba(150, 222, 250, 0.45)';
   ctx.beginPath(); ctx.arc(from.x, from.y, TUBE_REACH, 0, Math.PI * 2); ctx.stroke();
   ctx.setLineDash([]);
-  if (!mouseWorld) return;
-  const to = { x: mouseWorld.x - view.width / 2 + camera.x, y: mouseWorld.y - view.height / 2 + camera.y }, long = Math.hypot(to.x - from.x, to.y - from.y), s = Math.min(1, TUBE_REACH / (long || 1)), end = { x: from.x + (to.x - from.x) * s, y: from.y + (to.y - from.y) * s };
+  if (!mouseAt) return;
+  const to = seaAt(mouseAt), long = Math.hypot(to.x - from.x, to.y - from.y), s = Math.min(1, TUBE_REACH / (long || 1)), end = { x: from.x + (to.x - from.x) * s, y: from.y + (to.y - from.y) * s };
   drawTubeSkin(from.x, from.y, end.x, end.y, 0.6);
   drawTubeWay(from, end, 0.7);
 }

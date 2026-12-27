@@ -532,7 +532,7 @@ void main() {
     }
     if (!covered.size) return;
     ctx.save();
-    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    ctx.setTransform(view.dpr * view.zoom, 0, 0, view.dpr * view.zoom, 0, 0);
     // Its shade on whoever is under it
     ctx.save();
     ctx.beginPath();

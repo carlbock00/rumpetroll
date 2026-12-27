@@ -299,9 +299,9 @@ const steps = (n) => String(Math.round(n / 10) || 0).replace('-', '−');
 let lookedUnderAt = 0;
 // Are there anemones under the words at the edge? They stand beyond the forest's border as well, and lean over
 function isOverForest() {
-  const left = camera.x - view.width / 2, top = camera.y - view.height / 2, reach = 50;
+  const reach = 50;
   const words = ['colonyHud', 'biomeMark'].map(id => document.getElementById(id).getBoundingClientRect());
-  const isUnder = ({ x, y }) => words.some(r => x - left > r.left - reach && x - left < r.right + reach && y - top > r.top - reach && y - top < r.bottom + reach);
+  const isUnder = (tuft) => { const { x, y } = pageAt(tuft); return words.some(r => x > r.left - reach && x < r.right + reach && y > r.top - reach && y < r.bottom + reach); };
   return Anemones.shown.some(({ tufts }) => tufts.some(isUnder));
 }
 

@@ -581,10 +581,10 @@ void main() {
   function resize() {
     if (!api.on) return;
     const scale = QUALITY[quality] === 1.5 ? Math.min(1.5, view.dpr) : Math.min(QUALITY[quality], view.dpr);
-    board.width = Math.max(1, Math.round(view.width * scale));
-    board.height = Math.max(1, Math.round(view.height * scale));
-    board.style.width = view.width + 'px';
-    board.style.height = view.height + 'px';
+    board.width = Math.max(1, Math.round(view.screenWidth * scale));
+    board.height = Math.max(1, Math.round(view.screenHeight * scale));
+    board.style.width = view.screenWidth + 'px';
+    board.style.height = view.screenHeight + 'px';
   }
 
   // ---------- Rock on its way to the graphics card ----------
