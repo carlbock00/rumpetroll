@@ -242,10 +242,7 @@ void main() {
       ...Landmarks.objectsNear(mx, my, PLOT).filter(o => !o.bornAt).map(o => ({ x: o.x, y: o.y, r: o.radius + 8 })),
       ...Terrain.heartsNear(mx, my, PLOT).map(h => ({ x: h.x, y: h.y, r: 74 }))
     ];
-    for (let i = floor((mx - PLOT) / Scenery.CELL); i <= floor((mx + PLOT) / Scenery.CELL); i++) for (let j = floor((my - PLOT) / Scenery.CELL); j <= floor((my + PLOT) / Scenery.CELL); j++) {
-      const thing = Scenery.at(i, j);
-      if (thing) taken.push({ x: thing.x, y: thing.y, r: (thing.R || 100) + 20 });
-    }
+    for (const thing of Scenery.thingsNear(mx, my, PLOT)) taken.push({ x: thing.x, y: thing.y, r: (thing.R || 100) + 20 });
     const isFree = (x, y, more) => !taken.some(t => hypot(t.x - x, t.y - y) < t.r + more);
     // The anemone at a place of the grid, if there is one. Most are small, some large, and most are drawn out, those side by side the same way
     const found = new Map();

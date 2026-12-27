@@ -26,26 +26,34 @@ const Scenery = (() => {
     if (Landmarks.landmarksNear(x, y, 0).some(l => l.kind !== 'current' && hypot(l.x - x, l.y - y) < (l.radius || 190) + room)) return false;
     return !Landmarks.objectsNear(x, y, room + 60).some(o => !o.bornAt && hypot(o.x - x, o.y - y) < room + o.radius);
   }
-  const cells = new Map();
-  function inCell(cx, cy) {
-    const key = cx + ',' + cy;
+  // Each net has at most one thing per mesh: what grows there, and what lies there since long ago (seafloor.js)
+  const nets = [{ size: CELL, chance: CHANCE, salt: 5200, first: 'fronds', lives: LIVES, cells: new Map() }], [{ cells }] = nets;
+  function inMesh(net, cx, cy) {
+    const { size, cells } = net, key = cx + ',' + cy;
     if (cells.has(key)) return cells.get(key);
-    const r = (n) => cellRandom(cx, cy, 5200 + n), first = !cx && !cy; // There is always one close to where colonies start
+    const r = (n) => cellRandom(cx, cy, net.salt + n), first = !cx && !cy; // There is always one close to where colonies start
     let thing = null;
-    if (first || r(1) < CHANCE) for (let i = 0; i < 16 && !thing; i++) {
-      const share = (n) => first ? 0.1 + r(n) * 0.3 : 0.05 + r(n) * 0.9;
-      let spot = { x: (cx + share(10 + i)) * CELL, y: (cy + share(30 + i)) * CELL };
-      const biome = Biomes.idAt(spot.x, spot.y), kind = first ? 'fronds' : pick(LIVES[biome], (r(2) + (i > 9 ? 0.4 : 0)) % 1); // Another kind if there is no room for the first
+    if (first || r(1) < net.chance) for (let i = 0; i < 16 && !thing; i++) {
+      const share = (n) => first ? 0.1 + r(n) * (net === nets[0] ? 0.3 : 0.8) : 0.05 + r(n) * 0.9;
+      let spot = { x: (cx + share(10 + i)) * size, y: (cy + share(30 + i)) * size };
+      const biome = Biomes.idAt(spot.x, spot.y), kind = first ? [].concat(net.first)[i > 10 ? 1 : 0] || net.first : pick(net.lives[biome], (r(2) + (i > 9 ? 0.4 : 0)) % 1); // Another kind if there is no room for the first
       if (kind === 'worms') spot = warmSpot(spot, r(50 + i));
       if (!spot || Biomes.idAt(spot.x, spot.y) !== biome) continue;
-      // Away from the edge of the cell, so it can't meet one of the next
-      const { x, y } = spot, room = ROOM[kind], edge = min(x - cx * CELL, y - cy * CELL, (cx + 1) * CELL - x, (cy + 1) * CELL - y);
-      if (edge > room && fits(x, y, room)) thing = make(kind, x, y, floor(r(3) * 1e5), biome);
+      // Away from the edge of the mesh, so it can't meet one of the next
+      const { x, y } = spot, room = ROOM[kind], edge = min(x - cx * size, y - cy * size, (cx + 1) * size - x, (cy + 1) * size - y);
+      if (edge > room && fits(x, y, room) && !(net !== nets[0] && inNet(nets[0], x, y, room + 330).some(t => hypot(t.x - x, t.y - y) < room + t.reach))) thing = make(kind, x, y, floor(r(3) * 1e5), biome);
     }
     if (cells.size > 900) cells.clear();
     cells.set(key, thing);
     return thing;
   }
+  const inCell = (cx, cy) => inMesh(nets[0], cx, cy);
+  function inNet(net, x, y, range) {
+    const found = [];
+    for (let i = floor((x - range) / net.size); i <= floor((x + range) / net.size); i++) for (let j = floor((y - range) / net.size); j <= floor((y + range) / net.size); j++) { const thing = inMesh(net, i, j); if (thing) found.push(thing); }
+    return found;
+  }
+  const thingsNear = (x, y, range) => nets.flatMap(net => inNet(net, x, y, range));
   // Worms live where it is warm: beside a vent, or close to lava, but not in it
   function warmSpot({ x, y }, roll) {
     const vent = Landmarks.landmarksNear(x, y, 0).find(l => l.kind === 'vent' && hypot(l.x - x, l.y - y) < 900);
@@ -1149,11 +1157,11 @@ void main() {
   // gets ready: later there is one new cell per frame
   const MADE_OF = { globe: ['globeShade', 'globe'], spiral: ['spiral'], lake: ['lake'], finger: ['frost', 'finger'], springs: ['fissure'], sponges: ['sponge'], worms: ['worms'], fronds: ['fronds'] };
   function foresee() {
-    const until = performance.now() + 12, range = max(view.width, view.height) / 2 * (1 + Sea.LEAN) + 420, from = (v) => floor((v - range) / CELL), to = (v) => floor((v + range) / CELL);
+    const until = performance.now() + 12, range = max(view.width, view.height) / 2 * (1 + Sea.LEAN) + 420, from = (v, { size }) => floor((v - range) / size), to = (v, { size }) => floor((v + range) / size);
     Anemones.foresee();
-    for (let cx = from(camera.x); cx <= to(camera.x); cx++) for (let cy = from(camera.y); cy <= to(camera.y); cy++) {
+    for (const net of nets) for (let cx = from(camera.x, net); cx <= to(camera.x, net); cx++) for (let cy = from(camera.y, net); cy <= to(camera.y, net); cy++) {
       if (performance.now() > until) return;
-      const thing = inCell(cx, cy);
+      const thing = inMesh(net, cx, cy);
       if (thing) MADE_OF[thing.kind]?.forEach(name => Minerals.ask(name));
     }
   }
@@ -1163,11 +1171,11 @@ void main() {
     lookRound(passed);
     if (falls.length) stirSand(passed);
     layers = [];
-    const shown = [], from = (v) => floor((v - range - 330) / CELL), to = (v) => floor((v + range + 330) / CELL);
+    const shown = [], from = (v, { size }) => floor((v - range - 330) / size), to = (v, { size }) => floor((v + range + 330) / size);
     let looked = 0;
-    for (let cx = from(camera.x); cx <= to(camera.x); cx++) for (let cy = from(camera.y); cy <= to(camera.y); cy++) {
-      if (!cells.has(cx + ',' + cy) && looked++ > (Loading.isOver ? 0 : 9)) { Minerals.lack(); continue; } // One new cell per frame
-      const thing = inCell(cx, cy);
+    for (const net of nets) for (let cx = from(camera.x, net); cx <= to(camera.x, net); cx++) for (let cy = from(camera.y, net); cy <= to(camera.y, net); cy++) {
+      if (!net.cells.has(cx + ',' + cy) && looked++ > (Loading.isOver ? 0 : 9)) { Minerals.lack(); continue; } // One new mesh per frame
+      const thing = inMesh(net, cx, cy);
       if (!thing || abs(thing.x - camera.x) > view.width / 2 * (1 + Sea.LEAN) + thing.reach || abs(thing.y - camera.y) > view.height / 2 * (1 + Sea.LEAN) + thing.reach) continue;
       const kind = KINDS[thing.kind];
       kind.live?.(thing, t, passed);
@@ -1180,9 +1188,9 @@ void main() {
   // ---------- Finding one ----------
   function nearest(kinds, x, y) {
     let best = null;
-    const cx = floor(x / CELL), cy = floor(y / CELL);
+    const net = nets.find(net => Object.values(net.lives).some(lives => kinds.some(kind => lives[kind]))) || nets[0], cx = floor(x / net.size), cy = floor(y / net.size);
     for (let ring = 0; ring < 14 && !best; ring++) for (let i = -ring; i <= ring; i++) for (let j = -ring; j <= ring; j++) {
-      const thing = max(abs(i), abs(j)) === ring && inCell(cx + i, cy + j);
+      const thing = max(abs(i), abs(j)) === ring && inMesh(net, cx + i, cy + j);
       if (thing && kinds.includes(thing.kind) && (!best || hypot(thing.x - x, thing.y - y) < hypot(best.x - x, best.y - y))) best = thing;
     }
     return best;
@@ -1207,5 +1215,13 @@ void main() {
     return thing ? Terrain.clearSpot(thing.x, thing.y + 190, 40) : null;
   }
 
-  return { near, foresee, nearest, at: inCell, visit, giants, inFloor, fallsOf, drawBelow, drawAbove, make, cells, CELL, KINDS };
+  // Another net with kinds of its own
+  function learn({ kinds, room, madeOf, called, net }) {
+    Object.assign(KINDS, kinds); Object.assign(ROOM, room); Object.assign(MADE_OF, madeOf); Object.assign(CALLED, called);
+    nets.push({ ...net, cells: new Map() });
+  }
+  // How close the closest swimmer is: 1 within `from`, 0 beyond `to`
+  const closeness = (x, y, from, to) => swimmers.reduce((most, s) => max(most, smooth(to, from, hypot(s.x - x, s.y - y) - s.r)), 0);
+  const tools = { put, spots, turning, lightsOf, liveLights, drawLights, puff, smooth, near: closeness };
+  return { near, foresee, nearest, at: inCell, thingsNear, visit, giants, inFloor, fallsOf, drawBelow, drawAbove, make, learn, tools, nets, cells, CELL, KINDS };
 })();

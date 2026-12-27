@@ -120,6 +120,7 @@ A browser is only told about what its creatures could see, and only what it can'
 | `biomes.js`, `terrain.js`, `landmarks.js`, `structures.js`, `base.js`, `strikes.js`, `goals.js` | Rules shared with the server |
 | `motion.js`, `memory.js` | Where others are right now; remembering what was worked out. Also shared |
 | `idling.js`, `away.js` | How creatures swim about while their player is away (the first one is shared); is anybody at the keyboard? |
+| `scenery.js`, `seafloor.js` | Things to look at: what grows here and there in the sea, and what lies or stands on its floor since long ago, such as skeletons, armour, dead cells, basalt columns and clams |
 | `sea.js`, `cells.js`, `look.js` and the rest | How it all looks |
 | `account.js`, `site.css` | The pages around the game |
 
