@@ -87,5 +87,5 @@ const Safety = (() => {
     setInterval(showMoon, 500);
     setInterval(showClock, 200);
   }
-  return { init, inWords, setSafeFor };
+  return { init, inWords, setSafeFor, isSafe: () => safeUntil > Date.now() };
 })();

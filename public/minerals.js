@@ -1335,7 +1335,8 @@ void main() {
   }
 
   function chimneysOf(l) {
-    l.towers ||= [{ angle: 0, dist: 0, size: 40 }, ...l.chimneys].map((c, i) => ({
+    if (!l.towers && GreatVents.isGreat(l)) l.chimneys = [...l.chimneys.map(c => ({ ...c, size: c.size * 1.5, dist: c.dist * 1.1 })), ...[1.3, 3.9].map((a, i) => ({ angle: a + l.seed % 7, dist: 92 + 22 * i, size: 21 - 3 * i }))]; // Taller, and with more towers around it
+    l.towers ||= [{ angle: 0, dist: 0, size: GreatVents.isGreat(l) ? 58 : 40 }, ...l.chimneys].map((c, i) => ({
       id: `${l.id}:c${i}`, kind: 'chimney', x: l.x + Math.cos(c.angle) * c.dist, y: l.y + Math.sin(c.angle) * c.dist, radius: c.size + 4, seed: l.seed % 1000 + i * 37
     }));
     return l.towers;

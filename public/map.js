@@ -130,11 +130,21 @@ const SeaMap = (() => {
     g.stroke();
   }
 
+  // A great vent: a crown in the colour of whoever holds it, and on the large map their name
+  function paintGreat(g, f, l, px, py, isLarge) {
+    const { whose, text } = Vents.about(l), tone = Vents.TONES[whose], R = GreatVents.REACH * f.scale;
+    if (R > 5) { g.strokeStyle = `rgba(${tone}, 0.6)`; g.lineWidth = 1.2; g.setLineDash([4, 3]); g.beginPath(); g.arc(px, py, R, 0, TAU); g.stroke(); g.setLineDash([]); }
+    shimmer(g, px, py, isLarge ? 20 : 13, tone, 0.45);
+    const y = py - (R > 12 ? R + 2 : 0); // On top of the ring, where nobody stands
+    Vents.crown(g, px, y, isLarge ? 7 : 5, `rgb(${tone})`);
+    mark(f, STRAND, px, y, isLarge ? 9 : 7, () => ({ title: 'Great vent', about: text }));
+  }
   // Vents, reefs, soup and currents. Who can taste them from afar sees them before they are explored
   function paintPlaces(g, f, isLarge) {
     const range = min(hypot(f.wide, f.high) / f.scale / 2, 12000);
     for (const l of Landmarks.landmarksNear(f.x, f.y, range)) {
-      if (!hasTech('chemotaxis') && !isExplored(l.x, l.y)) continue;
+      const isGreat = GreatVents.isGreat(l); // Everybody has heard of those
+      if (!isGreat && !hasTech('chemotaxis') && !isExplored(l.x, l.y)) continue;
       const px = across(f, l.x), py = down(f, l.y), color = Landmarks.KINDS[l.kind].color, tell = () => tellPlace(l);
       if (l.kind === 'current') {
         g.strokeStyle = `rgba(${color}, 0.7)`;
@@ -147,6 +157,7 @@ const SeaMap = (() => {
         }
         g.stroke();
       } else if (isOn(f, px, py, l.radius * f.scale || 0)) {
+        if (isGreat) { paintGreat(g, f, l, px, py, isLarge); continue; }
         const r = l.kind === 'reef' ? max(3, l.radius * f.scale) : isLarge ? 5 : 3.4;
         shimmer(g, px, py, r * 2.6, color, 0.4);
         if (l.kind === 'vent') pin(g, px, py, r, `rgb(${color})`, { corners: 3, turn: -PI / 6 - PI / 3 * 2 + PI / 3, edge: 1.2 }); // A small cone

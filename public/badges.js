@@ -42,6 +42,7 @@ const Badges = (() => {
     if (!hasDone('sleep') || !m.protectors || m.fuel < LOW) return 'sleep';
     if (!hasDone('power')) return 'power';
     if (BADGES[pinned] && !isDone(pinned)) return pinned;
+    if (!tierOf('keeper')) return 'keeper'; // The first thing out there that others want as well
     if (next && !isDone(next)) return next;
     const open = Object.keys(BADGES).filter(id => !isDone(id));
     return next = open.sort((a, b) => Goals.progress(BADGES[b], m, tierOf(b)).share - Goals.progress(BADGES[a], m, tierOf(a)).share)[0] || '';
@@ -96,7 +97,7 @@ const Badges = (() => {
     button.style.setProperty('--share', `${share * 100}%`);
     if (!isShown) return;
     const all = Object.assign(make('button', 'all-badges', make('span', '', 'All badges', make('span', 'key', ' (B)')), make('span', 'count', `${earned().length}/${Object.keys(BADGES).length}`)), { onclick: () => { toggle(false); showMenuPage('badges'); } });
-    panel.replaceChildren(...(steps ? steps.map(([s, done]) => make('p', done ? 'done' : '', `${done ? '✓' : '○'} ${s.text}`, !done && helpOf(s, m))) : badge ? [make('p', '', text), bar(share)] : []),
+    panel.replaceChildren(...(steps ? steps.map(([s, done]) => make('p', done ? 'done' : '', `${done ? '✓' : '○'} ${s.text}`, !done && helpOf(s, m))) : badge ? [make('p', '', text, id === 'keeper' && make('small', '', 'It gives you something rare every 20 minutes ', Object.assign(make('button', 'help-link', 'Show the way\u00a0→'), { onclick: (e) => { e.stopPropagation(); toggle(false); if (!Vents.lead()) announce('There is none anywhere near', 'found'); } }))), bar(share)] : []),
       make('p', 'note', !p ? 'While you are away others can attack your colony. In the bubble of a Protector that does little harm.' : !hours ? 'Your Protector has no ATP, so it protects nobody.'
         : `Your Protector goes on for ${Safety.inWords(hours)}.${outside.length ? ` ${outside.length === 1 ? 'One of yours is' : `${outside.length} of yours are`} outside its bubble.` : ' Everybody is in its bubble.'}`), all);
   }

@@ -57,6 +57,7 @@ function drawToxinShots() {
 function initJobs() {
   Home.init();
   Safety.init();
+  Vents.init();
   Badges.init();
   Sound.init();
   setInterval(workJobs, 1000);

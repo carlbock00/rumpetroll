@@ -28,6 +28,7 @@
       ]
     },
     nights: { icon: '🌙', name: 'Good night', group: 'Home', of: 'nights', want: [1, 7, 30], about: (n) => `Be away for ${NIGHT} hours and find everybody alive${n > 1 ? `, ${n} times` : ''}` },
+    keeper: { icon: '🌋', name: 'Vent keeper', group: 'Home', of: 'keeps', want: [60, 480, 2880], about: (n) => `Hold a great vent for ${n / 60} ${n > 60 ? 'hours' : 'hour'}` }, // In minutes
     held: { icon: '🛡️', name: 'Unbroken', group: 'Home', of: 'held', want: [1, 5, 20], about: (n) => `Your Protector holds while others attack${n > 1 ? `, ${n} times` : ''}` },
 
     cell: { icon: '🔵', name: 'First cell', group: 'Growing', of: 'cells', want: [1], about: () => 'Turn a tadpole into a cell' },
@@ -65,7 +66,7 @@
     }
     const { isFarmer } = Structures, home = Base.homeOf(creatures), atp = home ? Math.floor(Structures.atpOf(Base.poolOf(home, creatures)) + 1e-6) : 0;
     return {
-      nights: 0, held: 0, kills: 0, golden: 0, leviathans: 0, eaten: 0, ...n,
+      nights: 0, held: 0, keeps: 0, kills: 0, golden: 0, leviathans: 0, eaten: 0, ...n,
       protectors: creatures.filter(c => c.hasProtector).length, fuel: home && isEndless ? max(atp, Base.NIGHT) : atp, fighters: creatures.filter(Base.canFight).length,
       home: Number(!!home?.circle && creatures.every(c => c.hasProtector || Base.coverOf(c, creatures) || Base.isAtWork(c, creatures))),
       farmers: creatures.filter(isFarmer).length, powerhouses: creatures.filter(c => c.job === 'power').length,

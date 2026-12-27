@@ -16,7 +16,8 @@ const Goals = require('./public/goals');
 const RAID_GRACE = 8 * 60000;           // Before the first one, once a colony is worth it
 const RAID_GAP = 10 * 60000, RAID_VARIES = 5 * 60000;
 const RAID_GAP_AWAY = 60 * 60000;       // Raids are rarer while the owner is away
-const RAID_MIN_JOBS = 4;                // Not worth raiding below this
+const RAID_MIN_JOBS = 4;                // Not worth raiding below this, unless the colony holds a great vent
+const VENT_DRAWS = 0.6;                 // For those raids come after this share of the usual time
 const RAIDER_BITE = 10, RAIDER_SPEED = 0.85;
 const AWAY_LIMIT = 8 * 3600000;         // Most time caught up on after the server slept
 const FARM_PER_SECOND = 0.03;           // A farming bacterium's food, as in the browser
@@ -253,10 +254,11 @@ module.exports = function createColonies(ctx) {
 
   function considerRaids(now) {
     for (const [owner, { online, cells }] of owners()) {
-      if (cells.filter(c => c.job).length < RAID_MIN_JOBS || night.safeFor(owner)) continue;
+      const isKeeper = !!ctx.holdsVent?.(owner);
+      if ((cells.filter(c => c.job).length < RAID_MIN_JOBS && !isKeeper) || night.safeFor(owner)) continue;
       state.nextRaid[owner] ??= now + RAID_GRACE + Math.random() * RAID_VARIES;
       if (now < state.nextRaid[owner]) continue;
-      state.nextRaid[owner] = now + (online ? RAID_GAP + Math.random() * RAID_VARIES : RAID_GAP_AWAY);
+      state.nextRaid[owner] = now + (online ? RAID_GAP + Math.random() * RAID_VARIES : RAID_GAP_AWAY) * (isKeeper ? VENT_DRAWS : 1);
       if (online || watched(centreOf(cells))) startRaid(owner, cells);
       else resolveRaid(owner, cells);
     }
@@ -359,11 +361,14 @@ module.exports = function createColonies(ctx) {
   }
   const isFoeOrWild = (n) => !n.isIdlePlayer && !n.calm && n.variant !== 'golden' && n.health > 0;
 
+  // Something a colony has been given while its player is away (vents.js): for the story of that time
+  function gave(owner, kind) { const { made } = awayOf(owner); made[kind] = (made[kind] || 0) + 1; }
+
   // A cheat: a raid right now
   function raid(owner) {
     const colony = owners().get(owner);
     if (colony?.cells.length) startRaid(owner, colony.cells);
   }
 
-  return { register, stepRaider, block, catchUp, save, hurtIdle, rename, forget, raid, owners, resolveRaid, workAway, struck, sleeperLost, colonyLost, night, isEndless }; // Also for tests
+  return { register, gave, stepRaider, block, catchUp, save, hurtIdle, rename, forget, raid, owners, resolveRaid, workAway, struck, sleeperLost, colonyLost, night, isEndless }; // Also for tests
 };

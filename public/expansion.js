@@ -734,7 +734,7 @@ function drawExpansionWorld() {
 
 // Arrows at the screen edge: your own creatures out of view, and other players nearby
 const PLAYER_ARROW_RANGE = 2000;
-const ARROW_PANELS = ['#creatureList', '#statsDisplay', '#colonyHud', '#selectionMenu', '.overlay-bottom', '#ranks', '#actions', '.overlay-top', '#goalPanel'];
+const ARROW_PANELS = ['#creatureList', '#statsDisplay', '#colonyHud', '#selectionMenu', '.overlay-bottom', '#ranks', '#actions', '.overlay-top', '#goalPanel', '#biomeMark'];
 
 // What one of ours is doing out there, in a word or two
 function doingOf(tad) {
@@ -1136,7 +1136,7 @@ function initExpansion() {
     const rowOf = ({ name, level, isAsleep }) => {
       const make = (tag, textContent) => Object.assign(document.createElement(tag), { textContent }), row = make('li', '');
       row.classList.toggle('me', name === me.name);
-      row.append(make('span', name), ...(isAsleep ? [Object.assign(make('i', ''), { title: 'Asleep: its player is away' })] : []), make('span', level));
+      row.append(make('span', name), ...(isAsleep ? [Object.assign(make('i', ''), { title: 'Asleep: its player is away' })] : []), ...(Vents.isKeeper(name) ? [Object.assign(make('em', '♛'), { title: 'Holds a great vent' })] : []), make('span', level));
       return row;
     };
     const rows = board.map(rowOf);

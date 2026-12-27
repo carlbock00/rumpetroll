@@ -288,11 +288,13 @@
   // A collar cell lives off what a vent stirs up: all of it right above, less and less to the edge of the warm water,
   // and nothing beyond. While a bloom vent is open there is four times as much
   const RIGHT_ABOVE = 140;
+  let richness = () => 1; // How much more there is at a vent than at others: see greatvents.js
+  const useRichness = (fn) => { richness = fn; };
   function ventFiltering(x, y, isBroken) {
     const share = (vent, wide) => Math.max(0, Math.min(1, (wide - Math.hypot(x - vent.x, y - vent.y)) / (wide - RIGHT_ABOVE)));
     let best = 0;
     for (const o of temporary.values()) if (o.kind === 'bloomVent' && !isBroken(o.id)) best = Math.max(best, 4 * share(o, BLOOM_FEED));
-    for (const l of landmarksNear(x, y, 0)) if (l.kind === 'vent') best = Math.max(best, share(l, KINDS.vent.feed));
+    for (const l of landmarksNear(x, y, 0)) if (l.kind === 'vent') best = Math.max(best, richness(l) * share(l, KINDS.vent.feed));
     return best;
   }
 
@@ -306,7 +308,7 @@
     return (l && objectsOf(l).find(o => o.id === id)) || null;
   }
 
-  const api = { useTerrain, ITEMS, OBJECTS, ventFeeding, ventFiltering, objectsNear, objectById, addObject, removeObject, temporary, CELL, KINDS, landmarkInCell, landmarksNear, currentPull, currentAt, currentPoint, currentLocate, reefAt, ventPlumeAt };
+  const api = { useTerrain, useRichness, ITEMS, OBJECTS, ventFeeding, ventFiltering, objectsNear, objectById, addObject, removeObject, temporary, CELL, KINDS, landmarkInCell, landmarksNear, currentPull, currentAt, currentPoint, currentLocate, reefAt, ventPlumeAt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Landmarks = api;
 })(typeof window !== 'undefined' ? window : globalThis);

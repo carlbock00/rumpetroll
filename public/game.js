@@ -784,7 +784,8 @@ function runCheat(input) {
       myTadpoles.forEach(tad => Object.assign(tad, { x, y, renderX: x, renderY: y, vx: 0, vy: 0 }));
       moveTarget = null;
     }
-    const sight = from && Scenery.visit(kind, from.x, from.y);
+    const [great] = from && kind === 'greatvent' ? GreatVents.near(from.x, from.y, 26000) : [];
+    const sight = great ? Terrain.clearSpot(great.x + 250, great.y, 60) : from && Scenery.visit(kind, from.x, from.y);
     if (sight) {
       myTadpoles.forEach(tad => Object.assign(tad, { x: sight.x, y: sight.y, renderX: sight.x, renderY: sight.y, vx: 0, vy: 0 }));
       moveTarget = null;

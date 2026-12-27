@@ -16,7 +16,7 @@ const { db, saves } = require('../db');
 after(() => { clocks.forEach(clearInterval); db.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
 
 // The colonies alone, without a sea around them
-function sea(creatures, savedAt) {
+function sea(creatures, savedAt, more = {}) {
   const npcs = {}, told = [];
   creatures.forEach((c, i) => { npcs[`c${i}`] = Object.assign(Creature.clean({ id: `c${i}`, type: 'cell', x: i * 70, y: 0, ...c }), { ownerName: 'A', isIdlePlayer: true, lastHit: 0, asleepSince: savedAt || Date.now() }); });
   if (savedAt) saves.put('work', '*', { at: savedAt, away: {}, nextRaid: {} });
@@ -24,7 +24,7 @@ function sea(creatures, savedAt) {
   const colonies = createColonies({
     io: { emit() {} }, npcs: () => npcs, players: () => ({}), activePlayers: () => [], tell: (...what) => told.push(what), tellNear() {}, strike() {}, food: () => ({}), eat: () => false,
     beginnerTime: 0, sleepersOf, farmRate: () => 1, filterRate: (x) => (x === 420 ? 1 : 0), // There is a vent there
-    handleNPCDeath(c) { delete npcs[c.id]; colonies.sleeperLost(c); if (!sleepersOf('A').length) colonies.colonyLost('A'); }
+    handleNPCDeath(c) { delete npcs[c.id]; colonies.sleeperLost(c); if (!sleepersOf('A').length) colonies.colonyLost('A'); }, ...more
   });
   return { colonies, cells: () => sleepersOf('A') };
 }
@@ -37,6 +37,17 @@ test('a raid nobody sees: those who can fight drive it off, helpless ones lose s
   const weak = sea(Array(6).fill({ job: 'wall', health: 60 }));
   weak.colonies.resolveRaid('A', weak.cells());
   assert.ok(weak.cells().length < 6);
+});
+
+test('raiders look for whoever holds a great vent, however small that colony is', async () => {
+  for (const holdsVent of [false, true]) {
+    saves.drop('work', '*');
+    const { colonies } = sea([{ hasProtector: true, atp: 12 }], 0, { holdsVent: () => holdsVent });
+    await sleep(1200);
+    colonies.save();
+    assert.equal('A' in saves.get('work', '*').nextRaid, holdsVent);
+  }
+  saves.drop('work', '*');
 });
 
 const night = 8 * 3600000;

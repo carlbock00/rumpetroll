@@ -147,6 +147,7 @@ function drawLandmarks() {
   }
   ctx.restore();
   Scenery.drawBelow();
+  Vents.draw();
   Dust.draw();
   drawObjects(t);
   drawLines();

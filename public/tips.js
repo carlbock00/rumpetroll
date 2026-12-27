@@ -219,7 +219,8 @@ const Tips = (() => {
     // The last of the first steps. From here on it is up to the player
     if (Badges.hasDone('power')) {
       skip();
-      return announce('Your base makes its own ATP. The sea is yours', 'level');
+      Vents.lead();
+      return announce('Your base makes its own ATP. Now hold a great vent: the arrow shows the way', 'level');
     }
 
     const now = performance.now();

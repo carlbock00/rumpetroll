@@ -167,7 +167,6 @@ float eight(vec2 q, float a) { q = abs(q); return max(max(q.x, q.y), (q.x + q.y)
 float map(vec3 p) {
   float best = 1e9, z = p.z + DEPTH;
   what = 1.;
-  if (z > uFace.x) return z - uFace.x + 1.;
   for (int i = 0; i < uParts; i++) {
     vec4 at = uPart[i], how = uMore[i];
     vec2 e = p.xy - at.xy;
@@ -410,7 +409,7 @@ vec3 colorAt(vec3 p, vec3 n, inout vec3 shine) {
         const mx = parts.reduce((n, p) => n + p[0], 0) / parts.length, my = parts.reduce((n, p) => n + p[1], 0) / parts.length;
         for (const p of parts) { p[0] -= mx; p[1] -= my; }
         const R = max(...parts.map(p => hypot(p[0], p[1]) + p[2] * 1.1));
-        return { R, reach: R * 1.3 + 40, values: { uHow: [0, 0, 0, -DEPTH + a * 0.78], uFace: [a * 0.76, 0, 0, 0], uPart: spots(parts), uMore: spots(ways), uParts: parts.length, uGlow: [0.52, 0.34, 0.66], ...coloursOf(EMPTY, biome) } };
+        return { R, reach: R * 1.3 + 40, values: { uHow: [0, 0, 0, -DEPTH + a * 0.78], uPart: spots(parts), uMore: spots(ways), uParts: parts.length, uGlow: [0.52, 0.34, 0.66], ...coloursOf(EMPTY, biome) } };
       },
       floor(thing) { shade('husks', thing, thing.R * 1.1 + 30); },
       body(thing) { put('husks', thing, [thing.values.uHow[3], thing.R * 1.05, -DEPTH, thing.R * 1.05], thing.values); }
