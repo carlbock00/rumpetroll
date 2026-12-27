@@ -52,7 +52,7 @@ const Works = (() => {
       if (atp && !c.open) return status('waits', 'On the move');
       if (!atp) return status('lacks', c.circle ? 'No ATP: its bubble is fading' : 'Needs ATP for its bubble. Without one it is frail', 'atp');
       const hours = Base.hoursOf(c, myTadpoles, farmsAnHour, paceAt, richAt);
-      return hours < 1 ? status('lacks', `${Safety.inWords(hours)} left`, 'atp') : status('runs', hours === Infinity ? 'Never runs out' : `Runs for ${Safety.inWords(hours)}`);
+      return hours < 1 ? status('lacks', `${Safety.inWords(hours)} left`, 'atp') : status('runs', hours === Infinity ? 'Never runs out' : `${Safety.inWords(hours)} left`);
     }
     if (c.job === 'power') {
       if (!c.jobBusy && isFull) return isHome || !myTadpoles.some(Base.isSettled) ? status('waits', 'Full of ATP') : status('lacks', 'Full: bring it into the bubble', 'home');

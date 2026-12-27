@@ -8,6 +8,7 @@ const Tips = (() => {
   const PAUSE = 3000; // Time to find it alone, before the tip comes up
   const REST = 8000;  // After a tip that has done its work
   const WARNING = 8500; // So long one is told about wild cells
+  const NUDGE = 15000;  // And about registering
   const { hypot, atan2, cos, sin, PI } = Math;
   const press = matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
   const way = box.appendChild(Object.assign(document.createElement('i'), { className: 'tip-way' })); // Dots that lead to where the tip points
@@ -15,6 +16,7 @@ const Tips = (() => {
   box.firstElementChild.prepend(picture.canvas);
 
   const isLit = (button) => button.classList.contains('ready');
+  const registerButton = () => document.querySelector('#userStatus .auth-btn');
   const isOpen = (page) => openMenuPage() === page;
   const hasResearched = () => Object.values(COLONY_TREE).some(isResearched);
   const hasCell = () => myTadpoles.some(t => t.type === 'cell' || t.isTransforming);
@@ -31,9 +33,18 @@ const Tips = (() => {
       id: 'flee', text: 'Wild cells attack. Swim away!', at: () => myTadpoles[0], pause: 1000,
       isDue: () => seen.includes('eat') && seen.includes('swim'), isDone: () => isExperienced() || seen.includes('danger') || (shown?.id === 'flee' && performance.now() - shownAt > WARNING)
     },
+    // A guest's colony is gone with the browser. Said when there is something to lose, and once more when there is a lot
+    {
+      id: 'register', text: 'Register now to save your game', get button() { return registerButton(); }, pause: 2500,
+      isDue: () => isGuest() && (hasCell() || colony.level >= 3), isDone: () => hasRegistered('register')
+    },
+    {
+      id: 'keep', text: 'Register, or you could lose all of this', get button() { return registerButton(); }, pause: 6000,
+      isDue: () => isGuest() && (Badges.hasDone('sleep') || colony.level >= 6), isDone: () => hasRegistered('keep')
+    },
     {
       id: 'protector', text: 'Make this cell a Protector', button: byId('upgradeBtn'),
-      isDue: () => { const c = selectedCreature(); return seen.includes('sleep') && !!c && canBecomeProtector(c); },
+      isDue: () => { const c = activeCreature(); return seen.includes('sleep') && !!c && canBecomeProtector(c); },
       isDone: () => myTadpoles.some(t => t.hasProtector)
     },
     {
@@ -46,7 +57,7 @@ const Tips = (() => {
     },
     {
       id: 'tube', text: 'Connect it with a nanotube', button: byId('lineBtn'),
-      isDue: () => Badges.hasDone('sleep') && hasTech('nanotubes') && isPartOfSupply(selectedCreature()), isDone: () => Badges.hasDone('power') || myTadpoles.some(t => t.lines?.length)
+      isDue: () => Badges.hasDone('sleep') && hasTech('nanotubes') && isPartOfSupply(activeCreature()), isDone: () => Badges.hasDone('power') || myTadpoles.some(t => t.lines?.length)
     },
     {
       id: 'power', text: 'Next: let it make its own ATP', button: byId('goalBtn'),
@@ -56,28 +67,24 @@ const Tips = (() => {
       id: 'sleep', text: 'Make your colony safe to sleep', button: byId('goalBtn'),
       isDue: () => myTadpoles.some(t => t.type === 'cell'), isDone: () => Badges.isOpen() || Badges.isReady()
     },
-    {
-      id: 'register', text: 'Register now to save your game', get button() { return document.querySelector('.auth-btn'); }, pause: 9000,
-      isDue: () => !currentUser && !!document.querySelector('.auth-btn') && (hasCell() || colony.level >= 3), isDone: () => !!currentUser || !loginModal.classList.contains('hidden')
-    },
     // How one becomes a cell: first what it takes, then what is still missing, and in the end the moment itself
     {
       id: 'evolve', text: 'A nucleotide! See what it makes of you', button: byId('evolveBtn'), pause: 900,
-      isDue: () => { const t = selectedCreature(); return t?.type === 'tadpole' && heldOf(t, 'nucleotide') > 0 && !isLit(byId('evolveBtn')); },
+      isDue: () => { const t = activeCreature(); return t?.type === 'tadpole' && heldOf(t, 'nucleotide') > 0 && !isLit(byId('evolveBtn')); },
       isDone: () => hasCell() || (isOpen('evolution') && myTadpoles.some(t => heldOf(t, 'nucleotide')))
     },
     {
       id: 'cell', text: 'Now you can become a cell!', button: byId('evolveBtn'), pause: 800,
-      isDue: () => selectedCreature()?.type === 'tadpole' && isLit(byId('evolveBtn')), isDone: hasCell
+      isDue: () => activeCreature()?.type === 'tadpole' && isLit(byId('evolveBtn')), isDone: hasCell
     },
     {
       id: 'evolution', text: 'See how to become a cell', button: byId('evolveBtn'),
-      isDue: () => selectedCreature()?.type === 'tadpole' && (hasResearched() || colony.level > 1 || selectedCreature().food >= 4),
+      isDue: () => activeCreature()?.type === 'tadpole' && (hasResearched() || colony.level > 1 || activeCreature().food >= 4),
       isDone: () => isOpen('evolution') || hasCell()
     },
     {
       id: 'room', get text() { return `A cell takes ${MITOSIS_COST} plankton: grow your storage`; }, button: byId('upgradeBtn'),
-      isDue: () => { const t = selectedCreature(); return seen.includes('evolution') && t?.type === 'tadpole' && isLit(byId('upgradeBtn')) && storageOf(t) < MITOSIS_COST && storedIn(t) >= storageOf(t) * 0.6; },
+      isDue: () => { const t = activeCreature(); return seen.includes('evolution') && t?.type === 'tadpole' && isLit(byId('upgradeBtn')) && storageOf(t) < MITOSIS_COST && storedIn(t) >= storageOf(t) * 0.6; },
       isDone: () => hasCell() || myTadpoles.every(t => storageOf(t) >= MITOSIS_COST)
     },
     {
@@ -91,6 +98,8 @@ const Tips = (() => {
     { id: 'eat', text: `${press} plankton to eat it`, at: () => snack, pause: 600, rest: 1500, isDue: () => seen.includes('swim') && !moveTarget?.isFoodTarget && !!findSnack(), isDone: hasEaten },
     { id: 'swim', text: `${press} where you want to swim`, more: press === 'Click' && 'or use the arrow keys', at: () => goal, pause: 1500, rest: 1500, isDue: () => !!findGoal(), isDone: () => myTadpoles.some(hasOrders) || hasEaten() }
   ];
+  const isGuest = () => !currentUser && !!registerButton();
+  const hasRegistered = (id) => !!currentUser || (shown?.id === id && (!loginModal.classList.contains('hidden') || performance.now() - shownAt > NUDGE)); // Or knows about it now
   const isExperienced = () => colony.level > 2 || !myTadpoles.some(isPrey);
   const isPrey = (t) => t.type !== 'cell'; // Wild cells leave other cells alone
   const armour = allAbilities().find(a => a.id === 'protector');
@@ -100,7 +109,7 @@ const Tips = (() => {
 
   // What this browser is done with, and whose colony that was
   let { seen = [], owner = null, version = 1 } = JSON.parse(localStorage.getItem('tips')) || {};
-  const NEW = ['register']; // Everybody gets to see these
+  const NEW = ['register', 'keep']; // Everybody gets to see these
   if (seen.length >= [5, 7, 8][version - 1] && !(version < 2 && seen.includes('sleep'))) seen = ALL.filter(id => !NEW.includes(id)); // Was done with them before there were tips about sleeping, about the box, or about wild cells
   if (version === 5 && seen.length >= 14) seen = ALL; // Or before there were more on how to become a cell
   let known = null; // The colony as of the last frame
@@ -159,8 +168,14 @@ const Tips = (() => {
     if (more) label.append(Object.assign(document.createElement('small'), { textContent: more }));
     box.dataset.tip = id;
     box.classList.toggle('afloat', !button);
-    box.style.transform = '';
-    if (button) {
+    const hangs = button?.closest('#userStatus') && !Phone.isSmall; // In the row at the top there is no room to unfold: it hangs below that
+    box.classList.toggle('hanging', !!hangs);
+    box.style.transform = box.style.left = box.style.top = '';
+    if (hangs) {
+      const { left, width, bottom } = button.getBoundingClientRect();
+      Object.assign(box.style, { left: `${left + width / 2}px`, top: `${bottom + 2}px` });
+      document.body.append(box);
+    } else if (button) {
       if (Phone.isSmall) byId('actions').before(box);
       else (button.closest('.selection-menu, .atp-more') || button).after(box);
       box.style.setProperty('--at', `${button.offsetLeft + button.offsetWidth / 2}px`); // Where it points on a phone

@@ -174,7 +174,8 @@
   // How many hours a base goes on with the ATP it has, and with what is made meanwhile. farms: what somebody who brings in
   // plankton makes of it an hour, pace: how fast a Powerhouse works where it is, rich: how much plankton there is in that water
   const isStore = (c) => c.job === 'storage' && c.food >= 1;
-  function hoursOf(p, creatures, farms = () => 0, pace = () => 1, rich = () => 1) {
+  const hoursOf = (...all) => accountOf(...all).hours;
+  function accountOf(p, creatures, farms = () => 0, pace = () => 1, rich = () => 1) { // makes, burns: ATP an hour
     const pool = poolOf(p, creatures), has = Structures.atpOf(pool), burns = sum(pool, c => (c.hasProtector ? burnsOf(c, guardsOf(c, creatures).length) : 0));
     const powers = pool.filter(c => c.job === 'power'), can = (c) => HOUR * 1000 / Structures.grown(c, 'time') * pace(c); // ATP an hour
     const tubes = Structures.tubesOf(creatures), flow = Structures.currentsOf(tubes, c => (Structures.isFarmer(c) ? farms(c) : 0), c => can(c) * 2);
@@ -189,9 +190,8 @@
     }
     for (const c of stores) stored += c.food / 2;
     makes = min(works, makes + broughtTo(pool.filter(isSettled), creatures, rich(p)) / 2);
-    if (makes >= burns) return Infinity;
-    const long = (has + stored) / (burns - makes);
-    return works < burns ? min(long, has / (burns - works)) : long;
+    const long = makes >= burns ? Infinity : (has + stored) / (burns - makes);
+    return { has, makes, burns, hours: works < burns ? min(long, has / (burns - works)) : long };
   }
   // The Protector a colony is at home with: the one that has most of them around it, then the one with more ATP
   function homeOf(creatures) {
@@ -376,7 +376,7 @@
 
   const api = {
     SOFTENS, OUTLAW, BY_HAND, FUEL, HAND_RANGE, NIGHT, DEFENDERS, BEGINNER_HOURS, GUARDS, GATHERERS, GUARD_BURNS, GUARD_RANGE,
-    idOf, canFight, reachOf, areLinked, shapeOf, gapIn, outOf, partsOf, skinOf, coverOf, bubbleOf, softness, leftAlone, isOnGuard, isGatherer, isOnDuty, isAtWork, guardsOf, gatherersOf, burnsOf, live, isSettled, poolsOf, poolOf, isBase, hoursOf, homeOf, planGuards, pastOthers, isTooClose,
+    idOf, canFight, reachOf, areLinked, shapeOf, gapIn, outOf, partsOf, skinOf, coverOf, bubbleOf, softness, leftAlone, isOnGuard, isGatherer, isOnDuty, isAtWork, guardsOf, gatherersOf, burnsOf, live, isSettled, poolsOf, poolOf, isBase, hoursOf, accountOf, homeOf, planGuards, pastOthers, isTooClose,
     broughtTo, scareOf, isSureOf, takerFor, shelterFor, planGatherers
   };
   if (isServer) module.exports = api;

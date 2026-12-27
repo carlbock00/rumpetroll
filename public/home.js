@@ -407,7 +407,8 @@ const Home = (() => {
   function state() {
     if (Date.now() - known.at < 1000 && myTadpoles.includes(known.p)) return known;
     const p = Base.homeOf(myTadpoles);
-    return known = { at: Date.now(), p, hours: p ? Base.hoursOf(p, myTadpoles, farmsOf, paceAt, richAt) : 0, outside: strays() };
+    const { hours = 0, makes = 0, burns = 0 } = p ? Base.accountOf(p, myTadpoles, farmsOf, paceAt, richAt) : {};
+    return known = { at: Date.now(), p, hours, makes, burns, outside: strays() };
   }
   const hours = () => state().hours;
   // Those who would sleep outside of any circle
@@ -568,7 +569,7 @@ const Home = (() => {
       <div class="charge">${Array.from({ length: CHARGES }, (_, i) => `<i style="--i: ${i}"></i>`).join('')}</div>
       <b></b>
     </div>
-    <div class="atp-more"><span></span><button tabindex="-1"></button><button tabindex="-1" class="burn-more" title="Other things burn as well: click for a list, or drag them here" aria-label="Burn other things">🔥</button></div>
+    <div class="atp-more"><span></span><div class="atp-make"><button tabindex="-1"></button><button tabindex="-1" class="burn-more" title="Other things burn as well: click for a list, or drag them here" aria-label="Burn other things">🔥</button></div></div>
     <div class="fuel hidden"></div>`
   });
   const number = bar.querySelector('b'), note = bar.querySelector('span'), button = bar.querySelector('button'), more = bar.querySelector('.burn-more'), fuel = bar.querySelector('.fuel');

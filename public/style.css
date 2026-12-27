@@ -547,7 +547,8 @@ body {
 }
 .atp.low .vital > svg { animation: heartbeat 0.9s ease-in-out infinite; }
 .atp-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 3px 6px; min-height: 26px; margin-top: 3px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.atp-more > span { flex: 1 1 86px; margin-left: 3px; font-size: 11.5px; letter-spacing: -0.2px; }
+.atp-more > span { flex: 1 1 62px; margin-left: 3px; font-size: 11.5px; letter-spacing: -0.2px; }
+.atp-make { flex: none; display: flex; align-items: center; gap: 4px; }
 @media (max-width: 800px) { .atp-more { gap: 3px; font-size: 11px; } .atp-more > span { margin-left: 1px; font-size: 11px; } .atp-more button { padding: 4px 7px; font-size: 11.5px; } }
 .atp-more > span:empty { display: none; }
 .atp .vital.hidden { display: none; }
@@ -566,7 +567,7 @@ body {
 .atp-more button:hover { background: rgba(var(--tone), 0.24); }
 .atp-more button:active { transform: scale(0.96); }
 .atp-more button.lack { border-color: var(--edge); color: var(--muted); background: none; }
-.atp-more .burn-more { padding: 3px 6px; font-size: 12px; }
+.atp-more .burn-more { padding: 3px 5px; font-size: 12px; }
 .fuel { display: grid; gap: 3px; margin-top: 5px; max-height: 190px; overflow-y: auto; }
 .fuel button { display: flex; align-items: center; gap: 6px; padding: 4px 9px; color: var(--text); font: 500 12px var(--font); background: var(--tile); border: 1px solid var(--edge); border-radius: 10px; cursor: pointer; }
 .fuel button:hover { background: rgba(var(--tone), 0.2); }
@@ -829,6 +830,7 @@ canvas.on-spot { cursor: pointer; }
 @keyframes hinted { 50% { box-shadow: 0 0 0 2px rgba(255, 213, 74, 0.35), 0 0 20px rgba(255, 213, 74, 0.5); } }
 
 /* The first ones float in the sea: below the creature, or below a plankton or a wild cell with a ring around it */
+.tip.hanging { position: fixed; z-index: 900; width: 190px; translate: -50% 0; }
 .tip.afloat { position: fixed; top: 0; left: 0; z-index: 900; font-size: 13px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9); }
 .tip small { display: block; color: rgba(255, 233, 176, 0.62); font-size: 11.5px; }
 .tip.afloat > div { overflow: visible; transform: translate(-50%, 20px); }

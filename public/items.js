@@ -46,7 +46,15 @@ const countText = (kind, n) => `${n} ${Landmarks.ITEMS[kind].name}`;
 let freeItems = false; // Cheat: nothing costs anything
 const itemCost = (price) => (freeItems ? [] : Object.entries(price));
 // ATP is no item: all of the colony's pays for it (home.js)
-const ATP = { name: 'ATP', about: 'What every cell runs on. Whatever swims about pays with plankton. A base lives on ATP.', from: 'Powerhouses, 1 for 2 plankton. By hand it takes 10', uses: ['Protectors and their guards', 'Toxin glands', 'Ribosomes', 'every step of the cells in a base'], stacks: true };
+const ATP = {
+  name: 'ATP', about: 'A base lives on it, as whoever swims about lives on plankton.', stacks: true, says: () => [
+    ['Made', 'a Powerhouse turns 2 plankton into 1. By hand it takes 10, and most other items burn as well'],
+    ['Shared', 'by everybody in the bubble. Further out it needs a nanotube'],
+    ['Used', 'by Protectors, guards, Toxin glands and Ribosomes, and to improve them'],
+    ...(Home.state().p ? [['Your base', `makes ${perHour(Home.state().makes)} an hour, uses ${perHour(Home.state().burns)}`]] : [])
+  ]
+};
+const perHour = (n) => (n > 0 && n < 10 ? String(Math.round(n * 10) / 10) : String(Math.round(n)));
 const infoOf = (kind) => (kind === 'atp' ? ATP : Landmarks.ITEMS[kind]);
 const paysFor = (tad, kind) => (kind === 'atp' ? Home.atp(tad) : heldOf(tad, kind));
 const hasItems = (tad, price) => itemCost(price).every(([kind, n]) => paysFor(tad, kind) >= n);
@@ -524,9 +532,10 @@ function showItemTip(el) {
   if (!isCommon) for (const { name, tech, cost, steps } of Object.values(Structures.JOBS)) if ([cost, ...steps].some(c => c[kind])) levels.push(hasTech(tech) ? name : 'jobs');
   // What isn't researched yet is only hinted at
   const abilities = isCommon ? [] : allAbilities().filter(a => a.cost[kind]).map(a => (hasTech(techFor(a)) ? (isJob(a) ? a.track : a.name) : isJob(a) ? 'jobs' : 'abilities'));
-  const uses = [...new Set([...(info.uses || []), ...levels, ...abilities])].join(', ');
+  const uses = [...new Set([...(info.uses || []), ...levels, ...abilities])].join(', '), burns = Home.state().p && Base.FUEL[kind];
+  const lines = info.says ? info.says() : [['Found', info.from], ['Used for', uses], ...(burns ? [['Burns', `for ${burns} ATP`]] : [])];
   tip.innerHTML = `<strong><img src="${itemIcon(kind)}" alt="">${info.name}</strong><p>${info.about}</p>
-    <p><b>Found:</b> ${info.from}</p><p><b>Used for:</b> ${uses}</p>${el.dataset.hint ? `<p class="tip-hint">${el.dataset.hint}</p>` : ''}`;
+    ${lines.map(([what, says]) => `<p><b>${what}:</b> ${says}</p>`).join('')}${el.dataset.hint ? `<p class="tip-hint">${el.dataset.hint}</p>` : ''}`;
   // Above the item, kept on screen
   const r = el.getBoundingClientRect(), t = tip.getBoundingClientRect();
   tip.style.left = `${Math.max(8, Math.min(innerWidth - t.width - 8, r.x + r.width / 2 - t.width / 2))}px`;
