@@ -2037,6 +2037,7 @@ body:has(.ranks:not(.hidden)) :is(.colony-hud, .biome-mark) { visibility: hidden
 }
 /* A narrow window: the bar goes to the bottom */
 @media (max-width: 800px) {
+  #treeLines { display: none; } /* In two columns they would run behind the wrong cards. Each card says what it needs */
   .overlay-top { top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); left: 12px; right: 12px; transform: none; display: flex; align-items: center; }
   #chatInput { flex: 1; width: 0; font-size: 16px; margin-right: 8px; } /* Smaller type makes a phone zoom in */
   .chat-display { top: auto; bottom: calc(58px + env(safe-area-inset-bottom)); }

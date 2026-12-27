@@ -482,7 +482,11 @@ const Home = (() => {
     return false;
   }
   const isWaiting = (tad) => Date.now() - (orderedAt.get(tad) || 0) < RETURNS && !wasJustHit(tad, Date.now()); // For another order
-  const isSteeredByHand = (tad) => Base.isOnDuty(tad) && (hasOrders(tad) || isSteered(tad) || isWaiting(tad));
+  const isSteeredByHand = (tad) => {
+    if (Base.isOnDuty(tad)) return hasOrders(tad) || isSteered(tad) || isWaiting(tad);
+    const lead = headOf(unitOf(tad)); // Of a joined creature all go along
+    return !!(tad.job || tad.hasProtector || tad.isFarming) && (hasOrders(lead) || isSteered(lead));
+  };
 
   let plan = { at: -1e9, of: new Map() }; // guard → { foe } or { to }, looked at a few times a second
   const orderedAt = new Map();   // guard → when it last had an order of yours

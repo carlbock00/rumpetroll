@@ -917,7 +917,9 @@ function drawTubeWay(a, b, alpha) {
 }
 // Those of whoever is selected can be turned round, and taken away
 function drawTubeKnobs(tube, a, b) {
-  const at = tubePoint(a.x, a.y, b.x, b.y, 0.5), way = Math.atan2(b.y - a.y, b.x - a.x), flat = Math.abs(Math.cos(way)) > 0.7, dx = flat ? 13 : 0, dy = flat ? 0 : 13;
+  // Halfway, or further along where somebody lies over it
+  const isFree = (p) => !myTadpoles.some(c => Math.hypot((c.renderX ?? c.x) - p.x, (c.renderY ?? c.y) - p.y) < c.radius + 14);
+  const spots = [0.5, 0.38, 0.62, 0.28, 0.72].map(s => tubePoint(a.x, a.y, b.x, b.y, s)), at = spots.find(isFree) || spots[0], way = Math.atan2(b.y - a.y, b.x - a.x), flat = Math.abs(Math.cos(way)) > 0.7, dx = flat ? 13 : 0, dy = flat ? 0 : 13;
   for (const [side, mark, text, click] of [[-1, 'turn', 'Turn it round', () => turnTube(tube.id)], [1, 'cut', 'Remove this nanotube', () => removeTube(tube.id)]]) {
     const x = at.x + dx * side, y = at.y + dy * side;
     ctx.beginPath(); ctx.arc(x, y, 10.5, 0, Math.PI * 2);
