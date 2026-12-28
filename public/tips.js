@@ -33,14 +33,15 @@ const Tips = (() => {
       id: 'flee', text: 'Wild cells attack. Swim away!', at: () => myTadpoles[0], pause: 1000,
       isDue: () => seen.includes('eat') && seen.includes('swim'), isDone: () => isExperienced() || seen.includes('danger') || (shown?.id === 'flee' && performance.now() - shownAt > WARNING)
     },
-    // A guest's colony is gone with the browser. Said when there is something to lose, and once more when there is a lot
+    // A guest's colony is gone with the browser. Said once there is something to lose: the first cell, or as much without
+    // one. And once more when there is a lot
     {
-      id: 'register', text: 'Register now to save your game', get button() { return registerButton(); }, pause: 2500,
-      isDue: () => isGuest() && (hasCell() || colony.level >= 3), isDone: () => hasRegistered('register')
+      id: 'register', text: 'Register now to save your game', get button() { return registerButton(); }, pause: 8000,
+      isDue: () => isGuest() && (hasCell() || myTadpoles.some(t => t.type === 'bacteria') || colony.level >= 8), isDone: () => hasRegistered('register')
     },
     {
       id: 'keep', text: 'Register, or you could lose all of this', get button() { return registerButton(); }, pause: 6000,
-      isDue: () => isGuest() && (Badges.hasDone('sleep') || colony.level >= 6), isDone: () => hasRegistered('keep')
+      isDue: () => isGuest() && seen.includes('register') && (Badges.hasDone('sleep') || colony.level >= 12), isDone: () => hasRegistered('keep')
     },
     {
       id: 'protector', text: 'Make this cell a Protector', button: byId('upgradeBtn'),
