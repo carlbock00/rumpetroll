@@ -824,6 +824,13 @@ canvas.on-spot { cursor: pointer; }
 }
 .tip button:hover { color: var(--text); text-decoration: underline; }
 .tip.shown button, .tip.shown:not(.afloat) p { pointer-events: auto; }
+/* Closes just this one: a small button on the corner of the words, or beside them where they float */
+.tip .close-tip {
+  position: absolute; top: -9px; right: 5px; width: 17px; height: 17px; padding: 0 0 1px; border-radius: 50%;
+  color: #ffe9b0; font: 600 13px/15px var(--font); text-align: center; text-shadow: none; background: #2f3029; box-shadow: 0 0 0 1px rgba(255, 213, 74, 0.5);
+}
+.tip .close-tip::after { content: ''; position: absolute; inset: -9px; border-radius: 50%; } /* Easier to hit */
+.tip .close-tip:hover { color: #16202c; background: #ffd54a; text-decoration: none; }
 
 /* The button itself breathes for a while, then keeps a faint line */
 .hinted { box-shadow: 0 0 0 1px rgba(255, 213, 74, 0.45); animation: hinted 2.8s ease-in-out 8; }
@@ -831,11 +838,13 @@ canvas.on-spot { cursor: pointer; }
 
 /* The first ones float in the sea: below the creature, or below a plankton or a wild cell with a ring around it */
 .tip.hanging { position: fixed; z-index: 900; width: 190px; translate: -50% 0; }
+.tip.hanging p::before { left: calc(50% + var(--tilt, 0px)); }
 .tip.afloat { position: fixed; top: 0; left: 0; z-index: 900; font-size: 13px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9); }
 .tip small { display: block; color: rgba(255, 233, 176, 0.62); font-size: 11.5px; }
 .tip.afloat > div { overflow: visible; transform: translate(-50%, 20px); }
 .tip.afloat p { margin: 0; padding: 0; background: none; border: 0; }
 .tip.afloat p::before { content: none; }
+.tip.afloat .close-tip { top: 0; right: -25px; }
 .tip.afloat > div { width: max-content; max-width: 230px; }
 .tip:is([data-tip="eat"], [data-tip="swim"], [data-tip="danger"])::before {
   content: '';
@@ -2150,8 +2159,11 @@ body:has(.ranks:not(.hidden)) :is(.colony-hud, .biome-mark) { visibility: hidden
 .small .foot > .tip { font-size: 13px; }
 .small .foot > .tip > div { display: flex; flex-direction: column; align-items: center; overflow: visible; }
 .small .foot > .tip p { align-self: stretch; margin: 0 0 3px; padding: 9px 12px; background: #2b2a20; }
+.small .tip .close-tip { width: 22px; height: 22px; font-size: 16px; line-height: 20px; }
+.small .foot > .tip .close-tip { top: -11px; right: 8px; }
+.small .tip.afloat .close-tip { top: -3px; right: -31px; }
 .small .foot > .tip p::before { inset: 100% auto auto var(--at, 50%); border: 6px solid transparent; border-bottom: 0; border-top-color: rgba(255, 213, 74, 0.75); }
-.small .foot > .tip button { order: -1; padding: 3px 12px 6px; font-size: 12px; text-shadow: 0 1px 3px #000; }
+.small .foot > .tip button:not(.close-tip) { order: -1; padding: 3px 12px 6px; font-size: 12px; text-shadow: 0 1px 3px #000; }
 
 /* Lying on its side there is more room beside than below */
 @media (max-height: 500px) {

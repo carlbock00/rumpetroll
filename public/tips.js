@@ -1,6 +1,7 @@
 // First steps: a few words at the spot to click, one at a time, and only once there is
 // something to do there. Right at the start: how to swim, what to eat, and what to swim away
-// from. Whoever finds the spot alone never sees its tip, and "Skip tips" ends them for good.
+// from. Whoever finds the spot alone never sees its tip. The small × closes just this one, and the
+// next comes when it is due. "Skip tips" ends them for good.
 // For a new colony only. Loaded before game.js, sharing its scope.
 const Tips = (() => {
   const byId = (id) => document.getElementById(id);
@@ -12,6 +13,8 @@ const Tips = (() => {
   const { hypot, atan2, cos, sin, PI } = Math;
   const press = matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
   const way = box.appendChild(Object.assign(document.createElement('i'), { className: 'tip-way' })); // Dots that lead to where the tip points
+  const closer = Object.assign(document.createElement('button'), { className: 'close-tip', type: 'button', tabIndex: -1, title: 'Close this tip', textContent: '×' });
+  closer.setAttribute('aria-label', 'Close this tip');
   const picture = Portraits.createStage('tip-picture', () => shown?.id === 'flee');
   box.firstElementChild.prepend(picture.canvas);
 
@@ -167,14 +170,17 @@ const Tips = (() => {
     shownAt = performance.now();
     label.textContent = text;
     if (more) label.append(Object.assign(document.createElement('small'), { textContent: more }));
+    label.append(closer);
     box.dataset.tip = id;
     box.classList.toggle('afloat', !button);
     const hangs = button?.closest('#userStatus') && !Phone.isSmall; // In the row at the top there is no room to unfold: it hangs below that
     box.classList.toggle('hanging', !!hangs);
     box.style.transform = box.style.left = box.style.top = '';
     if (hangs) {
-      const { left, width, bottom } = button.getBoundingClientRect();
-      Object.assign(box.style, { left: `${left + width / 2}px`, top: `${bottom + 2}px` });
+      const { left, width, bottom } = button.getBoundingClientRect(), at = left + width / 2, card = byId('statsDisplay').getBoundingClientRect();
+      const middle = Math.min(at, (card.width ? card.left : innerWidth) - 108); // Not under the card beside it. The arrow still points at the button
+      Object.assign(box.style, { left: `${middle}px`, top: `${bottom + 2}px` });
+      box.style.setProperty('--tilt', `${Math.min(80, at - middle)}px`);
       document.body.append(box);
     } else if (button) {
       if (Phone.isSmall) byId('actions').before(box);
@@ -242,6 +248,13 @@ const Tips = (() => {
     if (shown?.at) follow();
   }
 
+  // Just this one. The others still come
+  function close() {
+    if (!shown) return;
+    save([...seen, shown.id]);
+    restUntil = performance.now() + REST;
+    show(null);
+  }
   function skip() {
     save(ALL);
     show(null);
@@ -253,7 +266,12 @@ const Tips = (() => {
     e.currentTarget.blur(); // Or the next Enter would press it again
     skip();
   });
+  closer.addEventListener('click', (e) => {
+    e.stopPropagation(); // The words lead to what they are about
+    closer.blur();
+    close();
+  });
   label.addEventListener('click', () => shown?.button?.click());
 
-  return { update, skip, restart, know };
+  return { update, close, skip, restart, know };
 })();
