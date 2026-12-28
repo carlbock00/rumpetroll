@@ -62,7 +62,7 @@ module.exports = function createPages({ ranks, sessions, version }) {
   const readGame = () => {
     const { mtimeMs } = fs.statSync(gameFile);
     if (mtimeMs === changedAt) return game;
-    game = fs.readFileSync(gameFile, 'utf8').replaceAll('Rumpetroll', () => String(html`${config.siteName}`)).replaceAll('SITE_URL', config.siteUrl);
+    game = fs.readFileSync(gameFile, 'utf8').replaceAll('Edicaria', () => String(html`${config.siteName}`)).replaceAll('SITE_URL', config.siteUrl);
     // Online, browsers keep its files until there is a new version (see server.js)
     if (config.online) game = game.replace(/(src|href)="([\w-]+\.(?:js|css))"/g, `$1="$2?v=${version}"`);
     changedAt = mtimeMs;

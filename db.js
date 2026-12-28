@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const config = require('./config');
 
-const file = path.join(config.dataDir, 'rumpetroll.db');
+const file = path.join(config.dataDir, 'rumpetroll.db'); // The game's first name. Under another one it would start with an empty sea
 const db = new Database(file);
 db.pragma('journal_mode = WAL');
 db.pragma('synchronous = NORMAL');
@@ -94,7 +94,7 @@ upgrade();
 
 // ---------- Accounts ----------
 const LETTERS = /^[A-Za-z0-9_-]{3,20}$/;
-const RESERVED = /^(guest|player|admin\w*|moderator|mod|staff|support|system|server|everyone|nobody|null|undefined|rumpetroll|lifeforms)[\d_-]*$/i;
+const RESERVED = /^(guest|player|admin\w*|moderator|mod|staff|support|system|server|everyone|nobody|null|undefined|edicaria|rumpetroll|lifeforms)[\d_-]*$/i;
 const COST = 10;
 const NOBODY = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), COST); // Compared with when there is no such account, so both take as long
 

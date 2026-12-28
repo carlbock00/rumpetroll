@@ -15,7 +15,7 @@ module.exports = {
   port,
   dataDir,                              // Accounts, colonies and sessions are kept here
   keepsData: !online || dataDir !== __dirname, // Without a disk, a restart online wipes everything
-  siteName: env.SITE_NAME || 'Rumpetroll',
+  siteName: env.SITE_NAME || 'Edicaria',
   siteUrl: (env.SITE_URL || env.RENDER_EXTERNAL_URL || `http://localhost:${port}`).replace(/\/+$/, ''),
   contactEmail: env.CONTACT_EMAIL || '', // Shown on the privacy page
   admins: list(env.ADMIN_EMAILS),       // Accounts that may ban, mute and cheat

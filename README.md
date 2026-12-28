@@ -1,4 +1,4 @@
-# Rumpetroll
+# Edicaria
 
 A game about early life, played in the browser together with everybody else who is there. You begin as a tadpole in a prehistoric sea, eat plankton, turn into cells, join them into bodies, research a tree for your whole colony, and defend all of it against the sea and against other players. Your colony stays in the sea while you are away.
 
@@ -24,10 +24,10 @@ All of them are environment variables, and all are optional.
 | Name | What for |
 | --- | --- |
 | `SITE_URL` | The address people use, e.g. `https://example.com`. Links in mails start with it |
-| `SITE_NAME` | The name shown on all pages (default: Rumpetroll) |
+| `SITE_NAME` | The name shown on all pages (default: Edicaria) |
 | `CONTACT_EMAIL` | Shown on the privacy page. Without it no address is shown |
 | `ADMIN_EMAILS` | Accounts that may keep order and cheat, separated by commas. Sign up first and set it afterwards: these addresses can't be used to sign up |
-| `RESEND_API_KEY`, `MAIL_FROM` | Sends the mails for lost passwords through [Resend](https://resend.com), e.g. from `Rumpetroll <hello@example.com>`. Without them nobody can set a new password by mail |
+| `RESEND_API_KEY`, `MAIL_FROM` | Sends the mails for lost passwords through [Resend](https://resend.com), e.g. from `Edicaria <hello@example.com>`. Without them nobody can set a new password by mail |
 | `DATA_DIR` | Where accounts and colonies are kept (default: `/data` if there is one, else this folder) |
 | `SESSION_SECRET` | Signs the login cookies. Made up and kept in the data folder if missing |
 | `CHEATS` | `on` or `off` for everybody (default: only on your own computer) |
