@@ -5,7 +5,7 @@
 const Sea = (() => {
   const FIELD = 1024;          // Samples of rock kept on the graphics card, each way: 16 pieces of terrain
   const LAND = 64, LAND_TILE = 160; // Colours of the biomes, one sample per tile
-  const LEAN = 0.3;            // The floor looks this much smaller than what swims above it
+  const LEAN = 0.3, SLOPE = 17;            // The floor looks this much smaller than what swims above it
   const MAX_LIGHTS = 12, MAX_FALLS = 6;
   const QUALITY = [1.5, 1.25, 1, 0.8, 0.6]; // Canvas pixels per screen pixel. Slow machines go down the list
 
@@ -89,7 +89,7 @@ uniform vec4 uLights[${MAX_LIGHTS}], uFrames[4];
 uniform vec3 uTints[${MAX_LIGHTS}];
 uniform int uLit;
 
-const float LEAN = ${LEAN}, SLOPE = 17.;
+const float LEAN = ${LEAN}, SLOPE = ${SLOPE.toFixed(1)};
 const vec3 SUN = normalize(vec3(-.52, -.68, .62));
 
 // Which size of a noise texture suits one that repeats every so many pixels
@@ -451,7 +451,7 @@ void main() {
   let starting = null; // Programs the graphics card is still working on: { maker, picture }
   // isReady: all there is to see at the start can be drawn, or nothing ever will be
   // lacks: something that is in view isn't there yet, so it is still missing in the picture
-  const api = { get lacks() { return api.on && Minerals.lacks; }, get isReady() { return !starting && (!api.on || !Minerals.isBusy()); }, on: false, life: 0, LEAN, SHARED, MAX_FALLS, prepare, draw, init, resize, get quality() { return QUALITY[quality]; }, get board() { return board; } };
+  const api = { get lacks() { return api.on && Minerals.lacks; }, get isReady() { return !starting && (!api.on || !Minerals.isBusy()); }, on: false, life: 0, LEAN, SLOPE, SHARED, MAX_FALLS, prepare, draw, init, resize, get quality() { return QUALITY[quality]; }, get board() { return board; } };
 
   // The graphics card builds them in the background. Asking how it went would make everything wait
   function build(fragment) {

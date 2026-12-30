@@ -3,7 +3,8 @@
 // little. How they bend, wind and sway depends on the place alone, so those side by side do the same. Slow
 // waves go through the whole forest, and up through every tentacle. They give way to whoever swims through
 // and close behind them again, and the tips of the tall ones reach over the swimmers.
-// Which one lies over which never changes (see ORDER), so none ever jumps through another.
+// Which one lies over which never changes (see ORDER), so none ever jumps through another. And whatever moves
+// them, it never takes them into rock.
 // Where each one stands is worked out from the place alone, so everyone sees the same forest.
 // Drawn into the sea with the parts of minerals.js; scenery.js says who swims by.
 // Loaded before game.js.
@@ -44,11 +45,11 @@ const Anemones = (() => {
 layout(location = 0) in vec4 aRoot;    // Where it grows, how high above the floor, a number of its own
 layout(location = 1) in vec4 aForm;    // How far the water bends its tip away from there, how high it reaches, half its width
 layout(location = 2) in vec4 aBend;    // How far it is pushed aside, how much it shines, its colours
-layout(location = 3) in vec4 aPlace;   // How far it is from there to the edge of its anemone
+layout(location = 3) in vec4 aPlace;   // How far it is from there to the edge of its anemone, is there rock close by
 layout(location = 4) in vec4 aOut;     // How far outwards it grows; how much of its line it has got: some end sooner; its place in the order
 uniform vec4 uFace;                    // The share of them that is drawn, the order in the middle of the picture
 out vec4 vSkin;                        // Across from -1 to 1, along from 0 to 1 (its tip: both from the middle), how deep, half its width in pixels
-out vec4 vWay;                         // Which way it runs on the screen, how steeply it rises, how long it is
+out vec4 vWay;                         // Which way it runs on the screen, how steeply it rises, how deep it seems to be
 out vec4 vLight;                       // Daylight, nets of light, open water around it, fog
 out vec3 vTone, vWater, vVeil, vOver, vLamps;
 flat out vec4 vWho;                    // 1 for its tip, else from where on it is drawn; how much it shines, a number of its own, is there rock around
@@ -68,13 +69,25 @@ void sea() {
     moved += vec3(normalize(WAVES[i].zw) * now, i < 2 ? now : 0.);
   }
 }
+// From where it is at rest to where it is moved, but only as far as there is no rock. It gets wider further down
+vec2 upTo(vec2 from, vec2 to, float deep) {
+  float room = aForm.w + 3. + SLOPE * deep, last = field(from).r - room;
+  if (last <= 0.) return from;
+  for (int k = 0; k < 4; k++) {
+    float next = field(mix(from, to, float(k + 1) * .25)).r - room;
+    if (next < 0.) return mix(from, to, (float(k) + last / (last - next)) * .25);
+    last = next;
+  }
+  return to;
+}
 vec3 spine(float s) {
   s *= aOut.z;
   float id = aRoot.w, sway = s * s, turn = aRoot.x * .017 + aRoot.y * .014 + sin(aRoot.y * .009 - aRoot.x * .006) * 1.4;
   vec2 ahead = aForm.xy / (length(aForm.xy) + .01), over = vec2(-ahead.y, ahead.x);
   float winds = ((sin(s * 3.3 + turn) - sin(turn)) * 9. + sin(s * 5.0 - uTime * .55 + turn * 1.6) * 3.2) * s + sin(uTime * .6 + id * 40. - s * 2.) * 1.3 * sway;
-  vec2 at = aRoot.xy + aOut.xy * s * (2. - s) + aForm.xy * pow(s, 1.7) + over * winds + (aBend.xy + moved.xy) * sway;
-  return vec3(at, aRoot.z - DEPTH + aForm.z * (1. - .0022 * length(aBend.xy) - .0045 * moved.z) * (1. - pow(1. - s, ${ARCH.toFixed(2)})));
+  vec2 rest = aRoot.xy + aOut.xy * s * (2. - s) + aForm.xy * pow(s, 1.7), at = rest + over * winds + (aBend.xy + moved.xy) * sway;
+  float z = aRoot.z - DEPTH + aForm.z * (1. - .0022 * length(aBend.xy) - .0045 * moved.z) * (1. - pow(1. - s, ${ARCH.toFixed(2)}));
+  return vec3(aPlace.y > .5 ? upTo(rest, at, clamp(-z / DEPTH, 0., 1.)) : at, z);
 }
 vec2 onScreen(vec3 p) { float low = aRoot.z - DEPTH; return (p.xy - uCam) * EYE / (EYE - low - (p.z - low) * TILT); }
 
@@ -98,7 +111,8 @@ void main() {
   float deep = clamp(-p.z / DEPTH, 0., 1.);
   vec2 corner = isTip ? vec2(c & 1, c >> 1) * 2. - 1. : vec2(float(i & 1) * 2. - 1., 0.);
   vSkin = vec4(isTip ? corner * rim : vec2(corner.x * rim, s), deep, px);
-  vWay = vec4(way, axis.z, length(aForm.xyz));
+  float low = aRoot.z - DEPTH;
+  vWay = vec4(way, axis.z, clamp(-(low + (p.z - low) * TILT) / DEPTH, 0., 1.)); // As onScreen() has it. What rock hides goes by that
 
   vec2 top = uCam + here, wander = wandering(top);
   vec4 w = land(top + wander, 0.);
@@ -128,7 +142,8 @@ void main() {
   if (cover < .04) discard;
   if (vWho.w > .5) {
     here = vec2(gl_FragCoord.x, -gl_FragCoord.y) / uPixels + vec2(-.5, .5) * uView;
-    if (behindRock(deep)) discard;
+    cover *= clamp(field(uCam + here).r * uPixels + .5, 0., 1.); // None reaches over the top of a rock: what shows up there is behind it
+    if (cover < .04 || behindRock(vWay.w)) discard;
   }
   vec2 way = normalize(vWay.xy), side = vec2(-way.y, way.x), at = vWho.x > .5 ? vec2(dot(vSkin.xy, way), dot(vSkin.xy, side)) : vec2(0., vSkin.x);
   float up = vWay.z;
@@ -289,13 +304,14 @@ void main() {
       // Outwards, but not far into the ground of the next one, and hardly at all against the water
       const vx = fx - at.x, vy = fy - at.y, out = hypot(vx, vy) || 1, against = max(0, -(vx * lx + vy * ly) / (out * hypot(lx, ly) + 0.01)), much = min(out * SPLAY, gap + 15, 40) * (1 - 0.72 * against) / out, wx = vx * much, wy = vy * much;
       let tx = lx * mix(0.8, 1, inner), ty = ly * mix(0.8, 1, inner);
-      // Not through rock, nor over things that lie there: it reaches less far then, or isn't there at all
-      const isClear = (k) => { const x = fx + wx * k * (2 - k) + tx * k, y = fy + wy * k * (2 - k) + ty * k; return (!isClose || Terrain.distanceAt(x, y) > 14) && isFree(x, y, -5); };
-      if (isClose && Terrain.distanceAt(fx, fy) < 15) continue;
-      for (let n = 0; n < 3 && !(isClear(1) && isClear(0.6)); n++) { tx *= 0.55; ty *= 0.55; }
-      if (!isClear(1)) continue;
+      // Not through rock, which gets wider further down, nor over things that lie there: it reaches less far then, or isn't there at all
+      const isClear = (k) => { const x = fx + wx * k * (2 - k) + tx * k ** 1.7, y = fy + wy * k * (2 - k) + ty * k ** 1.7; return (!isClose || Terrain.distanceAt(x, y) > 11 + 14 * (1 - k)) && isFree(x, y, -5); };
+      if (isClose && Terrain.distanceAt(fx, fy) < 22) continue;
+      const isAllClear = () => (isClose ? [1, 0.85, 0.7, 0.55, 0.4, 0.25] : [1, 0.6]).every(isClear);
+      for (let n = 0; n < 4 && !isAllClear(); n++) { tx *= 0.55; ty *= 0.55; }
+      if (!isAllClear()) continue;
       const order = slope(fx, fy) * BENT - SPLAY * min(out, 60) ** 2 * 0.3 + roll(9) * 40;
-      tentacles.push({ tuft: at, all: [fx, fy, high * mix(0.75, 1, inner), roll(6), tx, ty, tall, mix(5.2, 6.4, big) * stout * mix(0.86, 1.12, roll(7)), 0, 0, 0, sort + 0.02 + (at.shade * 0.65 + roll(8) * 0.35) * 0.95, edge, 0, 0, 0, wx, wy, ends, order] });
+      tentacles.push({ tuft: at, all: [fx, fy, high * mix(0.75, 1, inner), roll(6), tx, ty, tall, mix(5.2, 6.4, big) * stout * mix(0.86, 1.12, roll(7)), 0, 0, 0, sort + 0.02 + (at.shade * 0.65 + roll(8) * 0.35) * 0.95, edge, isClose ? 1 : 0, 0, 0, wx, wy, ends, order] });
       at.reach = max(at.reach, hypot(vx + wx, vy + wy) + hypot(tx, ty) + 14);
       at.top = max(at.top, high + tall * (1 - (1 - ends) ** ARCH) - DEPTH);
     }
@@ -476,14 +492,26 @@ void main() {
     const out = s * (2 - s), bow = s ** 1.7;
     return [d[o] + d[o + 16] * out + d[o + 4] * bow, d[o + 1] + d[o + 17] * out + d[o + 5] * bow, s];
   }
+  // As in the shader
+  function upTo(x, y, dx, dy, room) {
+    let last = Terrain.distanceAt(x, y) - room;
+    if (last <= 0) return 0;
+    for (let k = 0; k < 4; k++) {
+      const next = Terrain.distanceAt(x + dx * (k + 1) / 4, y + dy * (k + 1) / 4) - room;
+      if (next < 0) return (k + last / (last - next)) / 4;
+      last = next;
+    }
+    return 1;
+  }
   // A point of a tentacle, as in `spine` above, in screen pixels from the middle of the view: [x, y, half its width, how high]
   function along(d, o, s, t) {
     const rx = d[o], ry = d[o + 1], id = d[o + 3], fx = d[o + 4], fy = d[o + 5], len = hypot(fx, fy) + 0.01, ax = fx / len, ay = fy / len, [gx, gy, k] = restOf(d, o, s), sway = k * k, turn = rx * 0.017 + ry * 0.014 + sin(ry * 0.009 - rx * 0.006) * 1.4;
     let mx = d[o + 8], my = d[o + 9], on = 0;
     WAVES.forEach((w, i) => { const now = w.far * cos(t * w.fast - w.x * rx - w.y * ry); mx += w.x / w.k * now; my += w.y / w.k * now; if (i < 2) on += now; });
     const winds = ((sin(k * 3.3 + turn) - sin(turn)) * 9 + sin(k * 5 - t * 0.55 + turn * 1.6) * 3.2) * k + sin(t * 0.6 + id * 40 - k * 2) * 1.3 * sway;
-    const x = gx + mx * sway - ay * winds, y = gy + my * sway + ax * winds;
+    const dx = mx * sway - ay * winds, dy = my * sway + ax * winds;
     const z = d[o + 2] - DEPTH + d[o + 6] * (1 - 0.0022 * hypot(d[o + 8], d[o + 9]) - 0.0045 * on) * (1 - (1 - k) ** ARCH), q = EYE / (EYE - z), low = d[o + 2] - DEPTH, seen = EYE / (EYE - low - (z - low) * TILT);
+    const far = d[o + 13] > 0.5 ? upTo(gx, gy, dx, dy, d[o + 7] + 3 + Sea.SLOPE * clamp(-z / DEPTH)) : 1, x = gx + dx * far, y = gy + dy * far;
     return [(x - camera.x) * seen, (y - camera.y) * seen, d[o + 7] * (1.14 - 0.50 * s + 0.20 * smooth(0.70, 1, s)) * q, z];
   }
 
