@@ -60,7 +60,7 @@ module.exports = function createNight(ctx) {
     return isOver && !protectors.some(p => p.circle);
   }
   // How much of a blow gets through to a sleeper
-  const softness = (cell) => (cell.hasProtector ? Structures.ARMOUR : cell.isCovered ? Base.SOFTENS : 1);
+  const softness = (cell) => (cell.hasProtector && !Structures.isFrail(cell) ? Structures.ARMOUR : cell.isCovered ? Base.SOFTENS : 1);
 
   // ---------- Guards ----------
   // What they go for: whatever is angry, and wild cells, which hunt tadpoles

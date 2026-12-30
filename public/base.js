@@ -14,7 +14,7 @@
 
   const BY_HAND = 10;            // Plankton for one ATP. A Powerhouse needs 2
   // What else burns, and how much ATP one of each gives
-  const FUEL = { lime: 1, silica: 1, nucleotide: 1, enzyme: 2, sulfur: 2, pyrite: 2, tendril: 2, lipid: 3, capsid: 4, pearl: 5, ribozyme: 6, flavin: 6, mitochondrion: 20 };
+  const FUEL = { lime: 1, silica: 1, nucleotide: 1, enzyme: 2, sulfur: 2, pyrite: 2, tendril: 2, barb: 3, lipid: 3, capsid: 4, pearl: 5, ribozyme: 6, flavin: 6, mitochondrion: 20 };
   const HAND_RANGE = 320;        // Whoever is this close gives theirs for it
   const NIGHT = 10;              // ATP to have before one leaves: the smallest circle lives on that for as many hours
   const DEFENDERS = 3;           // Creatures that can fight, for a good night
@@ -112,9 +112,9 @@
     return points;
   }
 
-  // Whose bubble it is in, if any: the closest Protector of those
+  // Whose bubble it is in, if any: the closest Protector of those. A Protector with a bubble of its own is in no other
   function coverOf(c, creatures) {
-    if (c.hasProtector) return null;
+    if (c.hasProtector && !Structures.isFrail(c)) return null;
     const open = creatures.filter(p => p.hasProtector && p.circle > 0);
     if (!open.length) return null;
     if (open.length === 1) return hypot(c.x - open[0].x, c.y - open[0].y) <= open[0].circle ? open[0] : null;
@@ -127,7 +127,7 @@
     return p ? { x: p.x, y: p.y, r: reachOf(p) } : null;
   }
   // How much of a blow gets through to one of them
-  const softness = (c, creatures) => (c.hasProtector ? Structures.ARMOUR : coverOf(c, creatures) ? SOFTENS : 1);
+  const softness = (c, creatures) => (c.hasProtector && !Structures.isFrail(c) ? Structures.ARMOUR : coverOf(c, creatures) ? SOFTENS : 1);
 
   // Those of a player's creatures that wild ones leave alone: whoever is in a circle, and the Protector it is of.
   // Their ids, or null if there is no circle. Whoever has just attacked another player isn't among them

@@ -73,7 +73,7 @@ const CREATURE_ABILITIES = {
     // One of three callings: the first step down any closes the others
     { id: 'motorTail', track: 'Swimmer', flag: 'hasCellTail', icon: '🚤', name: 'Motor Tail', effect: 'A tail: swims 3× as fast', cost: { plankton: 15, enzyme: 1 } },
     { id: 'twin', track: 'Swimmer', perk: 'twin', needs: 'motorTail', icon: '🌀', name: 'Twin Flagella', effect: '+15% speed, drives a joined body harder', cost: { plankton: 30, enzyme: 1, flavin: 1 } },
-    { id: 'sword', track: 'Stinger', flag: 'hasSword', icon: '⚔️', name: 'Stinger', effect: '+37 damage, 2× head-on', cost: { plankton: 25, silica: 1, pyrite: 2 } },
+    { id: 'sword', track: 'Stinger', flag: 'hasSword', icon: '⚔️', name: 'Stinger', effect: '+37 damage, 2× head-on', cost: { plankton: 25, silica: 1, barb: 1 } },
     { id: 'phago', track: 'Stinger', perk: 'phago', needs: 'sword', icon: '👄', name: 'Phagocytosis', effect: 'Kills: +40 health, +3 plankton', cost: { plankton: 30, enzyme: 1, flavin: 1 } },
     { id: 'nova', track: 'Stinger', perk: 'nova', needs: 'phago', icon: '☣️', name: 'Toxin Nova', effect: 'E to blast all around', cost: { plankton: 40, sulfur: 3, ribozyme: 1 } },
     { id: 'protector', track: 'Protector', flag: 'hasProtector', icon: '⛨', name: 'Protector', effect: 'Where it stands still, it blows a bubble: everybody inside takes only a tenth of the damage. Lives on ATP', cost: { plankton: 20, lipid: 2 } },
@@ -369,9 +369,9 @@ function reflectDamage(tad, npc, damage) {
   socket.emit('attackNPC', { npcId: npc.id, damage: damage * 0.6, attackerId: tad.id, attackerX: tad.x, attackerY: tad.y });
 }
 
-// Something hits a creature, unless a Protector on its way somewhere stands in between. Returns who took it
+// Something hits a creature. Returns it
 function takeHit(tad, from, damage, { pierce, crit, angle } = {}) {
-  const victim = Structures.guardOf(tad, from, myTadpoles) || tad;
+  const victim = tad;
   damage *= Combat.weakness(victim);
   if (!victim.hasProtector || !pierce) damage *= Home.softness(victim);
   const cover = victim.circle ? victim : Home.coverOf(victim);
@@ -849,13 +849,16 @@ function drawArrow({ x, y, dx, dy, icon, name, number = '', note = '', count = 1
 }
 
 // ---------- HUD ----------
-// News about the world and the colony, as a line in the chat
+// News about the world and the colony, as a line in the chat. What is still to be read there isn't
+// said a second time below it: it moves down, and tells how often it has happened
 function announce(text, kind) {
-  const line = document.createElement('div');
+  const line = document.createElement('div'), before = [...chatDisplay.children].find(l => l.dataset.news === text), times = before ? Number(before.dataset.times) + 1 : 1;
+  before?.remove();
+  Object.assign(line.dataset, { news: text, times });
   line.className = `chat-message news ${kind}`;
-  line.textContent = text;
+  line.textContent = times > 1 ? `${text} ×${times}` : text;
   showChatLine(line);
-  Sound.news(kind);
+  if (!before) Sound.news(kind);
 }
 
 function renderColonyHud() {

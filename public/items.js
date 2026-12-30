@@ -847,6 +847,25 @@ function drawItemShape(g, kind, x, y, r) {
       face(hexagon(cx, 0.42), cx ? '#f0a51c' : '#ffd84a');
       face(hexagon(cx, 0.22), cx ? '#ffe08a' : '#fffbe0');
     }
+  } else if (kind === 'barb') {
+    // A hollow spike with hooks, on the sac of venom it came out of
+    const sac = g.createRadialGradient(x - r * 0.62, y + r * 0.38, 0, x - r * 0.5, y + r * 0.5, r * 0.46);
+    for (const [at, color] of [[0, '#ffdbe8'], [0.45, '#ee5f93'], [1, '#8e2250']]) sac.addColorStop(at, color);
+    g.fillStyle = sac;
+    g.beginPath(); g.arc(x - r * 0.52, y + r * 0.52, r * 0.42, 0, Math.PI * 2); g.fill();
+    g.lineCap = 'round';
+    g.lineWidth = r * 0.13;
+    g.strokeStyle = '#ffc3d8';
+    for (const [u, long] of [[-0.02, 0.34], [0.26, 0.29], [0.5, 0.22]]) for (const s of [-1, 1]) { // Along the spike, pointing back
+      g.beginPath();
+      g.moveTo(x + u * r, y - u * r);
+      g.lineTo(x + (u - long * (s > 0 ? 0.25 : 1)) * r, y - (u - long * (s > 0 ? 1 : 0.25)) * r);
+      g.stroke();
+    }
+    const glass = g.createLinearGradient(x - r * 0.4, y + r * 0.4, x + r * 0.9, y - r * 0.9);
+    for (const [at, color] of [[0, '#d63a78'], [0.4, '#ffaac6'], [1, '#ffffff']]) glass.addColorStop(at, color);
+    face([[-0.5, 0.2], [-0.2, 0.5], [0.95, -0.95]], glass);
+    face([[-0.35, 0.35], [-0.2, 0.5], [0.95, -0.95]], 'rgba(150, 30, 84, 0.35)');
   } else if (kind === 'capsid') {
     // The shell of a virus: twenty faces, six corners to be seen, and a leg or two
     const corners = Array.from({ length: 6 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 3; return [Math.cos(a) * 0.92, Math.sin(a) * 0.92]; }), inner = [0, 2, 4].map(i => { const a = -Math.PI / 2 + i * Math.PI / 3; return [Math.cos(a) * 0.5, Math.sin(a) * 0.5]; });

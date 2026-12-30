@@ -50,7 +50,7 @@
   const KEPT_FREE = 10;                   // Room a body's plankton leaves in there for what else it makes
   const ATP_HELD = { power: 3, ribo: 6, gland: 8 };
   // A Protector, without any step and after each: how wide its circle is, what ATP that takes an hour, and how much it holds
-  const PROTECTOR = { radius: [150, 200, 250, 300], burns: [1, 4, 12, 30], holds: [12, 30, 60, 100], health: 3.5, frail: 0.4 }; // frail: times a plain cell's health while it has no bubble
+  const PROTECTOR = { radius: [150, 200, 250, 300], burns: [1, 4, 12, 30], holds: [12, 30, 60, 100], health: 3.5, frail: 0.5 }; // frail: times a plain cell's health while it has no bubble. Then a wild tadpole is an even match for it (tried in 60 duels)
   const GLAND_COOLDOWN = 1200;
   const FLOW = 2;                // Of each thing, per second, through a nanotube
 
@@ -63,7 +63,8 @@
     const steps = jobOf(c)?.grows?.[what];
     return steps && steps[Math.max(0, Math.min(steps.length - 1, c.jobLevel || 0))];
   }
-  const healthTimes = (c) => grown(c, 'health') ?? jobOf(c)?.health ?? (c.hasProtector ? (c.circle === 0 ? PROTECTOR.frail : PROTECTOR.health) : 1);
+  const isFrail = (c) => !!c.hasProtector && c.circle === 0; // A Protector without its bubble: no armour and little health
+  const healthTimes = (c) => grown(c, 'health') ?? jobOf(c)?.health ?? (c.hasProtector ? (isFrail(c) ? PROTECTOR.frail : PROTECTOR.health) : 1);
   // How wide the bubble of a Protector is now. It is only tough while it has one: its health goes up and down with that
   function setCircle(p, reach) {
     const before = healthTimes(p);
@@ -334,28 +335,12 @@
   }
 
   // ---------- Protectors ----------
-  const ARMOUR = 0.2; // Share of a hit that gets through
-  // The Protector standing in the line of a hit: the one closest to where it comes from. Not one with a
-  // circle around it: that protects everybody but itself
-  function guardOf(target, from, creatures) {
-    const dx = target.x - from.x, dy = target.y - from.y, far = dx * dx + dy * dy;
-    if (!far) return null;
-    let guard = null, first = 1;
-    for (const c of creatures) {
-      if (c === target || !c.hasProtector || c.circle > 0 || c.health <= 0) continue;
-      const along = ((c.x - from.x) * dx + (c.y - from.y) * dy) / far;
-      if (along <= 0 || along >= first) continue;
-      if (Math.hypot(from.x + dx * along - c.x, from.y + dy * along - c.y) > (c.radius || 30) * 1.1) continue;
-      first = along;
-      guard = c;
-    }
-    return guard;
-  }
+  const ARMOUR = 0.2; // Share of a hit that gets through, as long as its bubble is open
 
   const api = {
     JOBS, JOB_ORDER, STORAGE, PROTECTOR, GLAND_COOLDOWN, TOUGHER,
     jobOf, speedOf, towedSpeedOf, tailGrowth, stingGrowth, healthTimes, grown, protects, setCircle, stepsOf, isSolid, kindOf, isFarmer, atpHeld, itemsIn, storageRoom, groupsBy, networks, tubesOf, currentsOf, gives, atpOf, holdOf, hasRoomFor, level, takeAtp, shiftOf, workStep, pushOut,
-    SIDES, SLOT, stepsApart, keepsFree, wayOut, toSquares, ARMOUR, guardOf
+    SIDES, SLOT, stepsApart, keepsFree, wayOut, toSquares, ARMOUR, isFrail
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Structures = api;

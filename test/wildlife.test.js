@@ -217,6 +217,17 @@ describe('wild animals', { concurrency: true }, () => {
     await leave();
   });
 
+  for (const kind of ['hunter', 'harpooner']) test(`a ${kind} that is beaten leaves its barb`, async () => {
+    const { window, me, call, leave } = await meet(kind, CELL), foe = await call();
+    const barb = window.next('itemSpawned', m => m.kind === 'barb' && Math.hypot(m.x - foe.x, m.y - foe.y) < 220, 25000), blows = setInterval(() => { // After it, wherever it goes
+      Object.assign(me, { x: foe.x + 40, y: foe.y });
+      window.say('attackNPC', { npcId: foe.id, damage: 60, attackerId: me.id });
+    }, 250);
+    await barb;
+    clearInterval(blows);
+    await leave();
+  });
+
   test('a snare that is beaten leaves one of its arms', async () => {
     const { window, me, call, leave } = await meet('snare', { ...TADPOLE, healthLevel: 5, strengthLevel: 5, health: 270 }, somewhere('gardens', hasRock)), snare = await call();
     Object.assign(me, { x: snare.x + Math.cos(snare.angle) * 60, y: snare.y + Math.sin(snare.angle) * 60 });

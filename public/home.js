@@ -129,19 +129,25 @@ const Home = (() => {
   const isAcross = (tad, spot) => !!Base.coverOf(tad, myTadpoles) && !Base.coverOf({ x: spot.x, y: spot.y }, myTadpoles);
 
   // Every second
+  const QUIET = 5 * 60000;       // Nothing more is said about ATP that runs out before there has been enough for so long
+  const driedAt = new Map();     // Protector's id → when it last had none. A drop may come now and then, and is used up at once
   function live() {
+    const now = Date.now(), dry = [];
     for (const p of protectors()) {
       const had = p.atp || 0;
       if (had && !p.open) continue; // On its way it needs none
       Base.live(p, Base.guardsOf(p, myTadpoles).length, 1);
-      if (had && !p.atp) announce('Your Protector has no ATP left. Its bubble is fading', 'swarm');
+      if (p.atp) continue;
+      if (had && now - (driedAt.get(p.id) || 0) > QUIET) dry.push(p);
+      driedAt.set(p.id, now);
     }
+    if (dry.length) announce(`Your ${dry.length > 1 ? 'Protectors have' : 'Protector has'} no ATP left`, 'swarm');
   }
 
   // Who protects it right now. Nobody who attacks others: a circle is there to defend a home
   const bareFor = (tad) => max(0, (tad.outlawUntil || 0) - Date.now()); // For so long it isn't protected, wherever it is. In ms
   const coverOf = (tad) => (bareFor(tad) ? null : Base.coverOf(tad, myTadpoles));
-  const softness = (tad) => (tad.hasProtector ? Structures.ARMOUR : coverOf(tad) ? Base.SOFTENS : 1);
+  const softness = (tad) => (tad.hasProtector && !Structures.isFrail(tad) ? Structures.ARMOUR : coverOf(tad) ? Base.SOFTENS : 1);
   // One of ours strikes at another player's creature. Whoever has hurt one of ours before that has it coming
   function strikesAt(tad, foe) {
     const isTheirs = npcs[foe.id]?.isIdlePlayer || (strangers[foe.id] && !strangersAtUs().includes(strangers[foe.id]));
@@ -600,6 +606,9 @@ const Home = (() => {
     bar.classList.toggle('hidden', !holds && !status);
     bar.firstElementChild.classList.toggle('hidden', !holds);
     const left = tad ? bareFor(tad) : 0, isInside = !!tad && !!Base.coverOf(tad, myTadpoles);
+    const isFrail = !!tad && Structures.isFrail(tad) && !isInside;
+    typeStat.classList.toggle('frail', isFrail);
+    typeStat.title = isFrail ? 'Frail: without its bubble it has no armour and little health' : '';
     typeStat.classList.toggle('covered', isInside && !left);
     typeStat.classList.toggle('bare', isInside && left > 0);
     const seconds = isInside && left ? `${Math.ceil(left / 1000)} s` : '';

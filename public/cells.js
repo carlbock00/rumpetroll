@@ -576,11 +576,25 @@ const Cells = (() => {
     ctx.stroke(weave);
   }
 
+  // How tightly the plates of a Protector are closed. As its bubble opens they snap shut. Without one every other
+  // plate is drawn in, and the rest hang loose
+  const SHUTS = 0.35, OPENS = 0.5; // In seconds
+  function platesOf(entity, life) {
+    if (!entity.hasProtector) return 1;
+    const want = Structures.isFrail(entity) ? 0 : 1, now = performance.now(), passed = min(0.1, (now - (life.platesAt ?? now)) / 1000);
+    life.platesAt = now;
+    life.plates = life.plates === undefined ? want : clamp(life.plates + (want ? passed / SHUTS : -passed / OPENS));
+    return life.plates ** 2 * (3 - 2 * life.plates);
+  }
+  // What shows between them: soft and pink
+  const RAW = [255, 146, 160];
+  const soften = (tint, by) => ({ ...tint, body: mixRgb(tint.body, [214, 104, 134], 0.62 * by), light: mixRgb(tint.light, RAW, 0.7 * by), skin: mixRgb(tint.skin, [255, 178, 186], 0.75 * by) });
+
   // Overlapping plates all along the skin that faces the water
-  function armour(entity, points, R, turn) {
-    const n = points.length / 2, count = 16, spiky = hasPerk(entity, 'spicules');
+  function armour(entity, points, R, turn, shut, t) {
+    const n = points.length / 2, count = 16, spiky = hasPerk(entity, 'spicules'), loose = 1 - shut;
     for (const start of [0, 1]) for (let i = start; i < count; i += 2) {
-      if (!isBare(entity.seams, i / count)) continue;
+      if (!isBare(entity.seams, i / count) || (start && shut < 0.03)) continue;
       const f = i / count * n, k = floor(f), m = (k + 1) % n, part = f - k;
       const x = lerp(points[k * 2], points[m * 2], part), y = lerp(points[k * 2 + 1], points[m * 2 + 1], part), a = atan2(y, x);
       if (spiky) {
@@ -591,7 +605,8 @@ const Cells = (() => {
         ctx.fillStyle = 'rgba(238, 246, 255, 0.95)';
         ctx.fill();
       }
-      stamp(plate(), x * 0.965, y * 0.965, R * 0.5, a + PI / 2);
+      const far = 0.965 + 0.05 * loose, tilt = loose * ((i % 4 ? -1 : 1) * 0.42 + 0.08 * sin(t * 1.9 + i * 1.3));
+      stamp(plate(), x * far, y * far, R * (start ? 0.5 * shut : 0.5 - 0.16 * loose), a + PI / 2 + tilt, start ? shut : 1 - 0.16 * loose);
     }
   }
 
@@ -919,19 +934,19 @@ const Cells = (() => {
   function draw(entity, isMe, isNPC) {
     const x = entity.renderX || entity.x, y = entity.renderY || entity.y;
     if (outOfView(x, y, entity.radius * 4 + 60)) return;
-    const life = lifeOf(entity, x, y), act = actOf(entity, life), t = performance.now() / 1000, tint = tintOf(entity, isMe, isNPC);
+    const life = lifeOf(entity, x, y), act = actOf(entity, life), t = performance.now() / 1000, shut = platesOf(entity, life), tint = shut < 1 ? soften(tintOf(entity, isMe, isNPC), 1 - shut) : tintOf(entity, isMe, isNPC);
     if (act?.kind === 'sleep') life.dream = act; // Still needed while it fades after waking up
     const pose = entity.pose || Combat.CALM; // What a fight does to it
     const { sway, swell } = breathOf(entity), seams = entity.seams, fused = life.fused, asleep = life.sleep, dream = asleep > 0.02 ? life.dream : null;
     const beat = dream ? heartbeat(dream.p, dream.time) : 0, born = act?.kind === 'birth' ? act.p : 0, grown = act?.kind === 'grown' ? act.p : 0;
     const shake = born || grown, wobble = shake ? 0.09 * exp(-4.5 * shake) * cos(20 * shake) : 0;
-    const R = entity.radius * cellSizeOf(entity) * lerp(swell, 1 + 0.03 * beat, asleep) * (1 + wobble), turn = (entity.angle || 0) + sway + pose.turn;
+    const R = entity.radius * cellSizeOf(entity) * lerp(swell, 1 + 0.03 * beat, asleep) * (1 + wobble) * (1 - 0.07 * (1 - shut)), turn = (entity.angle || 0) + sway + pose.turn;
 
     if (entity.hasCellTail) tails(entity, x, y, R);
     const levels = seams ? 0 : (entity.healthLevel || 0) + (entity.strengthLevel || 0);
     ctx.save();
     ctx.translate(x, y);
-    const shiver = act?.kind === 'sleep' ? rise(0.9, 1, act.p) * 0.9 : 0;
+    const q = (t / 2.7 + life.seed % 97 / 97) % 1, shiver = act?.kind === 'sleep' ? rise(0.9, 1, act.p) * 0.9 : (1 - shut) * rise(0.66, 0.72, q) * (1 - rise(0.9, 1, q)) * 0.9; // Now and then, without its bubble
     if (shiver) ctx.translate(sin(t * 61) * shiver, cos(t * 53) * shiver);
     if (pose.heat > 0.02) drawGlow(0, 0, R * 1.9, '255, 58, 58', 0.6 * pose.heat);
     ctx.rotate(pose.axis);
@@ -979,7 +994,12 @@ const Cells = (() => {
         ctx.globalAlpha = 1;
       }
       if (walled) shell(entity, points, R, turn, tint, t);
-      if (entity.hasProtector) armour(entity, points.map(v => v * (1 + HIDE * 0.6 * fused)), R, turn);
+      if (shut < 1) { // Raw skin
+        ctx.lineWidth = R * 0.13;
+        ctx.strokeStyle = rgba(RAW, 0.5 * (1 - shut));
+        ctx.stroke(path);
+      }
+      if (entity.hasProtector) armour(entity, points.map(v => v * (1 + HIDE * 0.6 * fused)), R, turn, shut, t);
       if (dream) cocoon(R, dream.p, asleep, t, beat);
       if (born) burst(R, born, life.seed, t);
       if (grown) { shine(() => drawGlow(0, 0, R * (1.4 + 1.6 * grown), '170, 232, 255', (1 - grown) ** 2)); sparks(R, grown, life.seed, { count: 20, reach: 1.4, rgb: '176, 236, 255' }); }

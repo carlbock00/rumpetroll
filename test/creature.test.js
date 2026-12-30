@@ -68,11 +68,11 @@ test('leaving in the middle of something costs nothing', () => {
 
 test('a Protector is frail without its bubble, and that is not what is kept of it', () => {
   const strong = clean({ hasProtector: true, circle: 150, health: 1e4 }), frail = clean({ ...strong, circle: 0, health: 1e4 }), [again] = Creature.cleanAll([Creature.forSaving({ ...frail, health: frail.maxHealth / 2 })]);
-  assert.deepEqual([strong.maxHealth, frail.maxHealth], [420, 48]);
+  assert.deepEqual([strong.maxHealth, frail.maxHealth], [420, 60]);
   assert.deepEqual([again.maxHealth, again.health], [420, 210]);
   const p = { ...strong };
   Structures.setCircle(p, 0);
-  assert.ok(Math.abs(p.health - 48) < 1e-6 && p.maxHealth === 48);
+  assert.ok(Math.abs(p.health - 60) < 1e-6 && p.maxHealth === 60);
   Structures.setCircle(p, 90);
   assert.ok(Math.abs(p.health - 420) < 1e-6 && p.maxHealth === 420);
 });

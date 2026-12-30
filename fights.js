@@ -105,13 +105,11 @@ module.exports = function createFights(ctx) {
 
     socket.on('attackNPC', (data) => {
       const player = mine();
-      let npc = data && Object.hasOwn(npcs, data.npcId) && npcs[data.npcId];
+      const npc = data && Object.hasOwn(npcs, data.npcId) && npcs[data.npcId];
       const from = npc && player && striker(player, data);
       if (!from || Math.hypot(npc.x - from.x, npc.y - from.y) > expansion.reach(npc) * SLACK) return;
       if (npc.isIdlePlayer) {
         if (isSafe(npc.ownerName, socket)) return;
-        // A sleeping Protector without a circle takes the hits meant for creatures behind it
-        npc = Structures.guardOf(npc, from, people.sleepersOf(npc.ownerName)) || npc;
       }
 
       const damage = strength(player, from.c, data.damage) * (npc.isIdlePlayer ? colonies.night.softness(npc) : 1) * combat.weakness(npc);

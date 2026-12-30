@@ -48,6 +48,7 @@
     nucleotide: { name: 'Nucleotide', about: 'A building block of DNA and RNA. A creature can only hold one.', from: 'cells you kill', uses: ['Mitosis', 'Hibernation', 'Splitting'], max: 1, color: '90, 190, 255' },
     ribozyme: { name: 'Ribozyme', about: 'RNA that can copy itself: the first spark of life.', from: 'the middle of a primordial soup pool, and its phage nest, once the guards are dead', uses: ['Giving birth to bacteria'], color: '190, 130, 255' },
     tendril: { name: 'Tendril', about: 'A sticky arm that still wriggles. Grown in, it holds on to whatever its new owner strikes.', from: 'grabbers, which wait on the rocks', color: '168, 200, 96' },
+    barb: { name: 'Barb', about: 'A hollow spike, still full of venom. Grown in, it turns a cell into a Stinger.', from: 'hunters, which sting and dart away, and harpooners', color: '255, 122, 168' },
     capsid: { name: 'Capsid', about: 'The empty shell of a virus. Whatever lies in it is safe for a very long sleep.', from: 'bursters that you kill before they burst', color: '236, 150, 96' },
     pearl: { name: 'Cave Pearl', about: 'Iron and sulfur, grown layer by layer in still water. The spark in every Powerhouse.', from: 'hollow rocks, through a gap that only a tadpole fits through', color: '214, 226, 255' },
     mitochondrion: { name: 'Mitochondrion', about: 'It once lived alone. Taken in, it burns plankton for its host.', from: 'the phage nest in a primordial soup pool: kill all its guards, then break it', color: '255, 138, 92' },

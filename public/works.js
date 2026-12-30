@@ -49,8 +49,8 @@ const Works = (() => {
       return heldOf(c, 'nucleotide') || freeItems ? status('waits', 'Ready to hibernate (V)') : status('waits', 'A nucleotide lets it give birth');
     }
     if (c.hasProtector) {
-      if (atp && !c.open) return status('waits', 'On the move');
-      if (!atp) return status('lacks', c.circle ? 'No ATP: its bubble is fading' : 'Needs ATP for its bubble. Without one it is frail', 'atp');
+      if (atp && Structures.isFrail(c)) return status('frail', c.open ? 'Settling' : 'Moving');
+      if (!atp) return status('lacks', c.circle ? 'No ATP: its bubble is fading' : 'Needs ATP', 'atp');
       const hours = Base.hoursOf(c, myTadpoles, farmsAnHour, paceAt, richAt);
       return hours < 1 ? status('lacks', `${Safety.inWords(hours)} left`, 'atp') : status('runs', hours === Infinity ? 'Never runs out' : `${Safety.inWords(hours)} left`);
     }
@@ -165,6 +165,7 @@ const Works = (() => {
   }
   // What a Protector has left, as so many charges around it
   function charges(c, now) {
+    ctx.globalAlpha = Structures.isFrail(c) ? 0.4 : 1;
     const { x, y } = placeOf(c), R = ringAround(c, 8), pool = Home.poolOf(c), has = Structures.atpOf(pool) / Structures.holdOf(pool) * CHARGES, isLow = statuses.get(c)?.is === 'lacks', beat = 0.6 + 0.4 * sin(now / 190);
     ctx.lineCap = 'butt';
     for (let i = 0; i < CHARGES; i++) {
@@ -172,6 +173,7 @@ const Works = (() => {
       arc(x, y, R, from, from + wide, isLow ? `rgba(255, 110, 90, ${0.2 + 0.25 * beat})` : 'rgba(255, 212, 84, 0.2)', 4);
       if (share > 0.02) arc(x, y, R, from, from + wide * share, isLow ? `rgba(255, 170, 84, ${0.75 + 0.25 * beat})` : 'rgb(255, 214, 92)', 4);
     }
+    ctx.globalAlpha = 1;
   }
 
   // ---------- Signs ----------
@@ -219,12 +221,39 @@ const Works = (() => {
     ctx.save();
     ctx.font = '700 12px Inter, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
-    const icon = 13, wide = ctx.measureText(text).width + icon + 4, left = x - wide / 2, low = y + c.radius * cellSizeOf(c) + 24, isBad = status.is === 'lacks';
+    const icon = 13, wide = ctx.measureText(text).width + icon + 4, left = x - wide / 2, low = y + c.radius * cellSizeOf(c) + 24, isBad = status.is === 'lacks' || status.is === 'frail';
     ctx.fillStyle = 'rgba(5, 16, 28, 0.72)';
     ctx.beginPath(); ctx.roundRect(left - 7, low - 9.5, wide + 14, 19, 9.5); ctx.fill();
     if (imageOf('atp').complete) ctx.drawImage(imageOf('atp'), left, low - icon / 2, icon, icon);
     ctx.fillStyle = isBad ? 'rgb(255, 150, 124)' : 'rgb(255, 224, 140)';
     ctx.fillText(text, left + icon + 4, low + 0.5);
+    ctx.restore();
+  }
+  // A shield in two halves, for a Protector without its bubble: ours, and those of others, too
+  function drawBrokenShield(c, now) {
+    const { x: cx, y: cy } = placeOf(c), R = (c.radius || 30) * cellSizeOf(c), x = cx - R * 0.8 - 6, y = cy - R * 0.8 - 6;
+    Hover.add(x, y, 14, `${myTadpoles.includes(c) ? titleOf(c) : 'Protector'}: frail without its bubble`);
+    ctx.save();
+    ctx.translate(x, y);
+    drawGlow(0, 0, 22, '255, 108, 118', 0.34 + 0.12 * sin(now / 300));
+    ctx.beginPath(); ctx.arc(0, 0, 11, 0, TAU);
+    ctx.fillStyle = 'rgba(28, 12, 22, 0.92)'; ctx.fill();
+    ctx.strokeStyle = 'rgb(255, 140, 146)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = '#ffdfe0';
+    const crack = [[0.6, -6.4], [-1, -2.6], [1.2, 0], [-0.8, 3], [0.2, 6.6]];
+    for (const s of [-1, 1]) {
+      ctx.save();
+      ctx.translate(s * 1.1, s * 0.5);
+      ctx.rotate(s * 0.1);
+      ctx.beginPath();
+      for (const [px, py] of crack) ctx.lineTo(px, py);
+      ctx.quadraticCurveTo(s * 5.4, 3.4, s * 5.4, -1);
+      ctx.lineTo(s * 5.4, -4.6);
+      ctx.quadraticCurveTo(s * 2.6, -4.8, crack[0][0], crack[0][1]);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -261,6 +290,7 @@ const Works = (() => {
   function drawSigns() {
     if (isSecondaryWindow) return;
     const now = performance.now();
+    for (const c of [...myTadpoles, ...Object.values(npcs), ...Object.values(strangers)]) if (Structures.isFrail(c) && isInView(c)) drawBrokenShield(c, now);
     for (const c of myTadpoles) {
       const status = statuses.get(c);
       if (!status || !isInView(c)) continue;

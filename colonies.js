@@ -123,7 +123,11 @@ module.exports = function createColonies(ctx) {
       if (report.story.some(c => c.held) && !report.story.some(c => c.broke)) ctx.counted(owner, 'held');
     }
     if (report.story.length) ctx.tell(owner, 'raidReport', { ...report, left: cells.length });
-    else if (report.made.length) setTimeout(() => say(owner, `Away: ${report.made.map(([what, n]) => `+${n} ${what === 'atp' ? 'ATP' : what}`).join(', ')}`, 'level'), 3000);
+    else { // All of it in one line
+      const homes = cells.filter(c => c.hasProtector), isDry = homes.length > 0 && !homes.some(p => p.atp > 0);
+      const news = [report.made.length && `Away: ${report.made.map(([what, n]) => `+${n} ${what === 'atp' ? 'ATP' : what}`).join(', ')}`, isDry && 'Your Protector has run out of ATP'].filter(Boolean);
+      if (news.length) setTimeout(() => say(owner, news.join('. '), isDry ? 'swarm' : 'level'), 3000);
+    }
   }
 
   // ---------- Attacks on sleepers ----------

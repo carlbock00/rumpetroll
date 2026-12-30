@@ -30,14 +30,14 @@ describe('the circle', () => {
     assert.deepEqual([0, 1, 2, 3].map(level => Base.reachOf(at(level))), [150, 200, 250, 300]);
     assert.ok(Math.abs(lasts(at(1)) - 3) < 0.05 && Math.abs(lasts(protector(), 4) - (10 / 9 + 0.5)) < 0.05);
   });
-  test('softens blows for all in it, but not for itself or another Protector', () => {
+  test('softens blows for all in it. Its Protector has its armour only as long as it is open', () => {
     const p = protector({ circle: 150 }), other = protector({ id: 'q', x: 60, circle: 0 }), near = { id: 'a', type: 'cell', x: 0, y: 149 }, far = { id: 'b', type: 'cell', x: 0, y: 151 }, all = [p, other, near, far];
-    assert.deepEqual(all.map(c => Base.softness(c, all)), [Structures.ARMOUR, Structures.ARMOUR, 0.1, 1]);
-    assert.deepEqual([...Base.leftAlone([p, other, near, far])].sort(), ['a', 'p']); // Wild creatures go for none of those
-    assert.deepEqual([...Base.leftAlone([p, other, { ...near, bare: true }, far])], ['p']); // It has just attacked somebody
+    assert.deepEqual(all.map(c => Base.softness(c, all)), [Structures.ARMOUR, 0.1, 0.1, 1]);
+    assert.deepEqual([...Base.leftAlone([p, other, near, far])].sort(), ['a', 'p', 'q']); // Wild creatures go for none of those
+    assert.deepEqual([...Base.leftAlone([p, other, { ...near, bare: true }, far])], ['p', 'q']); // It has just attacked somebody
     p.circle = 0;
     assert.equal(Base.leftAlone([p, other, near, far]), null);
-    assert.equal(Base.softness(near, all), 1);
+    assert.deepEqual(all.map(c => Base.softness(c, all)), [1, 1, 1, 1]);
   });
   test('says how long it will last with what there is, and what is made', () => {
     const p = protector({ cellHealthLevel: 3, atp: 60, lines: ['1'] }), power = { id: 'w', type: 'cell', job: 'power', lines: ['1', '2'] }, farmer = { id: 'f', type: 'bacteria', isFarming: true, lines: ['2'] };
