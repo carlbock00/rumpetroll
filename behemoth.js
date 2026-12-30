@@ -2,7 +2,7 @@
 // whoever leaves them alone is left alone. Whoever strikes one of them has all of them to deal with. As
 // long as outriders are at its side, hardly a blow gets through to the Behemoth, and what does they mend.
 // So they have to go first. Every few seconds it draws itself together and sends out a wave, which hurts
-// everybody who is still close to it by then. Left in peace, it calms down, its wounds close and new
+// those it is angry at, if they are still close to it by then. Left in peace, it calms down, its wounds close and new
 // outriders slip out from under it. Part of wildlife.js; how they look is in public/behemoth.js.
 const Terrain = require('./public/terrain');
 const Landmarks = require('./public/landmarks');
@@ -98,7 +98,7 @@ module.exports = function createBehemoth(ctx, tools) {
     m.nextWave ||= now + between(WAVE.first);
     if (now > m.nextWave && dist < WAVE.near) {
       m.waveAt = now + WAVE.charge;
-      return ctx.tellNear(npc.x, npc.y, 'wave', { id: npc.id, radius: WAVE.radius, delay: WAVE.charge, damage: WAVE.damage });
+      return ctx.tellNear(npc.x, npc.y, 'wave', { id: npc.id, radius: WAVE.radius, delay: WAVE.charge, damage: WAVE.damage, foes: [...g.foes] }); // It hurts nobody else
     }
     if (dist > touching + HUNT.reach * 0.4) swimTo(npc, c, speed, HUNT.turns, now);
     else coast(npc, 0.95);

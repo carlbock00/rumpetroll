@@ -10,7 +10,7 @@ function workJobs() {
 }
 
 // Toxin glands shoot whatever wild thing comes for the colony, and other players' creatures that have just hurt one of ours
-const isFoe = (n) => !n.isIdlePlayer && !n.calm && n.variant !== 'golden' && n.health > 0 && (n.provoked || !!n.variant || n.type === 'cell');
+const isFoe = (n) => !n.isIdlePlayer && !n.calm && n.variant !== 'golden' && n.health > 0 && (n.provoked || !!n.variant || n.type === 'cell') && isOurBusiness(n);
 function fireGlands() {
   if (!isPlaying()) return;
   const now = Date.now(), attackers = strangersAtUs();

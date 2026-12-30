@@ -114,6 +114,7 @@ describe('the Behemoth', { concurrency: true }, () => {
     const [wave] = p.waves();
     assert.equal(wave.id, p.lord().id);
     assert.ok(wave.delay >= 2000 && wave.radius > 200, 'time to get away');
+    assert.equal(wave.foes.length, 1); // It hurts only those
     await p.leave();
   });
 

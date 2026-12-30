@@ -505,7 +505,7 @@ socket.on('npcDamaged', (data) => {
   const share = data.damage / (npc.maxHealth || NPC_MAX_HEALTH);
   if (data.angle !== undefined && data.by !== myId) Combat.show(npc, data.angle, Math.min(1, share * 1.6), data.crit); // Your own show at once
   if (data.isCovered) Home.sleeperHit(npc, data);
-  if (npc.variant === 'behemoth') Behemoth.hit(npc, data);
+  if (isOfHerd(npc)) Behemoth.hit(npc, data);
   if (data.crit || share > 0.35) spawnDamageText(npc.easedX ?? data.x, (npc.easedY ?? data.y) - npc.radius - 24, data.damage);
 });
 

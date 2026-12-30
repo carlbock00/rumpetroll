@@ -64,7 +64,7 @@ module.exports = function createNight(ctx) {
 
   // ---------- Guards ----------
   // What they go for: whatever is angry, and wild cells, which hunt tadpoles
-  const isMenace = (n) => !n.isIdlePlayer && !n.calm && n.variant !== 'golden' && n.health > 0 && (n.provoked || !!n.variant || n.type === 'cell');
+  const isMenace = (n) => !n.isIdlePlayer && !n.calm && !['golden', 'behemoth', 'outrider'].includes(n.variant) && n.health > 0 && (n.provoked || !!n.variant || n.type === 'cell'); // A Behemoth never goes for sleepers
   const posts = new WeakMap(); // guard or gatherer → { homes, to, ... }: the Protectors of its base, and where it swims to
   const isFree = ({ x, y }) => Terrain.distanceAt(x, y) > 14;
   const othersNear = (c, cells) => cells.filter(o => o !== c && !Base.isOnDuty(o) && Math.hypot(o.x - c.x, o.y - c.y) < 260);

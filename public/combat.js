@@ -78,7 +78,7 @@ const Combat = (() => {
     const isSwift = !npcs[who.id] && isOpen({ id: data.to }); // As in strike()
     // A wild one's strike begins when the server says so, or the creature would be gone before it lands
     const startsAt = data.at === undefined ? undefined : Date.now() + Math.max(-250, Math.min(250, data.at - clock.now()));
-    const s = start({ ...data, startsAt, style, isSwift, isAtUs: !!target || (!!style.sweep && myTadpoles.some(c => distanceBetween(c, who) < reach)) });
+    const s = start({ ...data, startsAt, style, isSwift, isAtUs: !!target || (!!style.sweep && who.variant !== 'behemoth' && myTadpoles.some(c => distanceBetween(c, who) < reach)) });
     if (!s.isAtUs || isSecondaryWindow) return;
     if (target && npcs[who.id]) raiseAlarm(target, who);
     s.timer = setTimeout(() => advance(s), s.at + s.impact + 40 - Date.now()); // The game stands still in a hidden tab

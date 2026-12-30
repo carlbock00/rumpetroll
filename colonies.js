@@ -151,7 +151,7 @@ module.exports = function createColonies(ctx) {
   }
 
   // ---------- Glands ----------
-  const isFoe = (n) => !n.isIdlePlayer && !n.calm && n.variant !== 'golden' && n.health > 0 && (n.provoked || !!n.variant);
+  const isFoe = (n) => !n.isIdlePlayer && !n.calm && !['golden', 'behemoth', 'outrider'].includes(n.variant) && n.health > 0 && (n.provoked || !!n.variant);
   function shoot(gland, foe, sid) {
     shotAt.set(gland.id, Date.now());
     io.emit('glandShot', { x: gland.x, y: gland.y, tx: foe.x, ty: foe.y });

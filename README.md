@@ -82,6 +82,7 @@ A browser is only told about what its creatures could see, and only what it can'
 | `fights.js` | Blows, eating, dying |
 | `combat.js` | How wild creatures strike, circle and dodge |
 | `wildlife.js` | Hunters, amoebas, snares and other wild creatures with ways of their own: where they live and what they do |
+| `behemoth.js` | The Behemoth and its outriders: when it comes by, whom it fights, its wave |
 | `gate.js` | Limits, and which messages are let in at all. **A new message has to be listed here** |
 | `auth.js`, `sessions.js`, `mail.js`, `chat.js` | Accounts, logins, mails, chat |
 | `vents.js` | Who holds the great vents, and what they get for it |
@@ -104,7 +105,7 @@ A browser is only told about what its creatures could see, and only what it can'
 | `groups.js`, `bodies.js`, `jobs.js` | Groups, joined cells, special cells |
 | `combat.js` | Strikes, dodges, wounds |
 | `tadpoles.js` | How wild tadpoles look, and the sticky arms one can take from a grabber |
-| `wildlife.js`, `jellyfish.js`, `species.js` | How those creatures look, and what their darts, grips and bursts do; what they are called, and the first time one is discovered |
+| `wildlife.js`, `jellyfish.js`, `behemoth.js`, `species.js` | How those creatures look, and what their darts, grips and bursts do; what they are called, and the first time one is discovered |
 | `home.js` | The base: a Protector's bubble and its wall, the ATP that all in it share, everybody called home, guards and gatherers |
 | `works.js` | What a base is doing: streams in the tubes, how far each worker is, what a Protector has left, signs for what is missing |
 | `soap.js`, `bubbles.js` | The colours of a soap bubble; what one sees when somebody comes in, leaves, is struck behind its film, or loses its protection |

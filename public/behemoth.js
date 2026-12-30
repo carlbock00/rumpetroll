@@ -58,7 +58,7 @@ const Behemoth = (() => {
     Sound.play('wave', { x });
     Combat.shake(5, 0);
     for (let a = 0; a < TAU; a += TAU / 14) Dust.splash(x + cos(a) * npc.radius, y + sin(a) * npc.radius, a, 0.7, { light: TINT.light, body: TINT.body });
-    if (isSecondaryWindow || testMode) return;
+    if (isSecondaryWindow || testMode || (w.foes && !w.foes.includes(myId))) return;
     for (const tad of [...myTadpoles]) {
       const dist = hypot(tad.x - x, tad.y - y), angle = atan2(tad.y - y, tad.x - x);
       if (tad.health <= 0 || dist > w.radius + tad.radius * 0.5) continue;
@@ -433,8 +433,12 @@ const Behemoth = (() => {
   }
 
   // A blow that its outriders have stopped, for the most part
-  let isTold = false;
+  let isTold = false, foughtAt = 0;
+  // Is it angry at us, and not at somebody else? Then ours defend themselves, or else they keep out of it
+  const isAfterUs = () => Date.now() - foughtAt < 15000;
+  const fought = () => { foughtAt = Date.now(); };
   function hit(npc, { angle, by }) {
+    if (by === myId) fought();
     if (!npc.guards) return;
     Object.assign(bodyOf(npc), { flash: Date.now(), struck: (angle ?? 0) + PI });
     if (isTold || by !== myId) return;
@@ -459,5 +463,5 @@ const Behemoth = (() => {
     });
   }
 
-  return { TINT, RIDER, step, face, draw, drawOver, hit, release, lights, listen, waveOf, nameNow };
+  return { TINT, RIDER, step, face, draw, drawOver, hit, fought, isAfterUs, release, lights, listen, waveOf, nameNow };
 })();

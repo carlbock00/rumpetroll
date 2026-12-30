@@ -235,6 +235,7 @@ function marchOf(tad) {
 // ---------- Foes ----------
 function raiseAlarm(victim, foe) {
   if (!foe || !victim) return;
+  if (isOfHerd(foe)) Behemoth.fought();
   const key = alarmKey(headOf(victim));
   if (!alarms.has(key)) alarms.set(key, new Map());
   alarms.get(key).set(foe.id, Date.now());
@@ -250,6 +251,7 @@ function strangersAtUs(now = Date.now()) {
 // Wild creatures that belong together: a swarm, a band of raiders, the guards of one place
 const packOf = (foe) => foe.pool || (['swarm', 'raider'].includes(foe.variant) ? foe.variant : isOfHerd(foe) ? 'behemoth' : null);
 const isOfHerd = (foe) => foe.variant === 'behemoth' || foe.variant === 'outrider';
+const isOurBusiness = (foe) => !isOfHerd(foe) || Behemoth.isAfterUs(); // An angry Behemoth only goes for those who struck it
 const isUpForIt = (foe) => !(foe.pool || isOfHerd(foe)) || !!foe.provoked; // Guards that calmed down are left in peace, and so is a Behemoth
 const wentOnTo = new Set();   // Ids of foes that ours turned to by themselves, after the one they were sent at
 
@@ -370,7 +372,7 @@ function foesOf(team, able, before, now) {
       else if (isInLeash(foe, camp) || (now - at < 1500 && isNear(foe, 120))) add(foe);
     }
     if (!isAlone) for (const n of Object.values(npcs)) {
-      if (n.provoked && !n.isIdlePlayer && isNear(n, THREAT_RANGE) && isInLeash(n, camp)) add(n);
+      if (n.provoked && !n.isIdlePlayer && isOurBusiness(n) && isNear(n, THREAT_RANGE) && isInLeash(n, camp)) add(n);
     }
   }
   const packs = new Set([...foes.values()].map(packOf).filter(Boolean));
