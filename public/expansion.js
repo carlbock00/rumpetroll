@@ -774,7 +774,8 @@ function drawCreatureArrows() { // In pixels of the screen, see onGlass()
       arrows.push({ x: closest.x, y: closest.y, icon: '👤', name: player.name || 'Player', note: theirs.length > 1 ? `${theirs.length} creatures` : '', color: '255, 170, 120' });
     }
   }
-  for (const npc of Object.values(npcs)) if (npc.variant === 'behemoth' && outOfView(npc) && distance(npc) < PLAYER_ARROW_RANGE) arrows.push({ x: npc.x, y: npc.y, icon: '🏮', name: Behemoth.nameNow(), note: npc.calm ? '' : 'angry', color: npc.calm ? '255, 216, 130' : '255, 120, 100' });
+  const isHardlyInView = ({ x, y, radius }) => Math.abs(x - camera.x) > view.width / 2 + radius * 0.8 || Math.abs(y - camera.y) > view.height / 2 + radius * 0.8;
+  for (const npc of Object.values(npcs)) if (npc.variant === 'behemoth' && isHardlyInView(npc) && distance(npc) < PLAYER_ARROW_RANGE) arrows.push({ x: npc.x, y: npc.y, icon: '🏮', name: Behemoth.nameNow(), note: npc.calm ? '' : 'angry', color: npc.calm ? '255, 216, 130' : '255, 120, 100' });
   const sought = SeaMap.soughtNow();
   if (sought && outOfView(sought)) arrows.push({ ...sought, icon: '◎', note: '', color: '236, 230, 255' });
   if (!arrows.length) return;
