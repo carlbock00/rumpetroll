@@ -774,6 +774,7 @@ function drawCreatureArrows() { // In pixels of the screen, see onGlass()
       arrows.push({ x: closest.x, y: closest.y, icon: '👤', name: player.name || 'Player', note: theirs.length > 1 ? `${theirs.length} creatures` : '', color: '255, 170, 120' });
     }
   }
+  for (const npc of Object.values(npcs)) if (npc.variant === 'behemoth' && outOfView(npc) && distance(npc) < PLAYER_ARROW_RANGE) arrows.push({ x: npc.x, y: npc.y, icon: '🏮', name: Behemoth.nameNow(), note: npc.calm ? '' : 'angry', color: npc.calm ? '255, 216, 130' : '255, 120, 100' });
   const sought = SeaMap.soughtNow();
   if (sought && outOfView(sought)) arrows.push({ ...sought, icon: '◎', note: '', color: '236, 230, 255' });
   if (!arrows.length) return;
@@ -1095,7 +1096,7 @@ function initExpansion() {
   });
 
   socket.on('worldEvent', (event) => {
-    if (event.text) announce(event.text, event.kind);
+    if (event.text) announce(event.kind === 'behemoth' ? `${Behemoth.nameNow('A ')} is passing by` : event.text, event.kind);
   });
 
   socket.on('killReward', (reward) => {
@@ -1111,8 +1112,8 @@ function initExpansion() {
       spawnDamageText(reward.x, reward.y - 20, 0, `+${xp} XP${streak}`);
     }
     Sound.play('kill');
-    if (reward.variant === 'boss') {
-      colony.picks++;
+    if (reward.variant === 'boss' || reward.variant === 'behemoth') {
+      colony.picks += reward.variant === 'boss' ? 1 : 2;
       colonyDirty = true;
     }
     const killer = myTadpoles.find(t => t.id === reward.attackerId);

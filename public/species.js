@@ -6,7 +6,7 @@ const Species = (() => {
   const KINDS = {
     tadpole: ['Wild tadpole', 1], cell: ['Wild cell', 2], glimmer: ['Glimmer', 1], grazer: ['Grazer', 1], bell: ['Bell', 1], cleaner: ['Cleaner', 1],
     burster: ['Burster', 2], snare: ['Grabber', 2], amoeba: ['Amoeba', 2], harpooner: ['Harpooner', 2], hunter: ['Hunter', 2], swarm: ['Swarmer', 2], raider: ['Raider', 2], phage: ['Phage', 2],
-    golden: ['Golden tadpole', 3], sentinel: ['Sentinel', 3], dickinsonia: ['Dickinsonia', 4], boss: ['Leviathan', 5]
+    golden: ['Golden tadpole', 3], sentinel: ['Sentinel', 3], dickinsonia: ['Dickinsonia', 4], boss: ['Leviathan', 5], outrider: ['Outrider', 2], behemoth: ['Behemoth', 5]
   };
   const NEAR = 520, HIDING = 170; // It has to be this close, and in sight. Those that lie in wait closer still, in pixels
   const LOOK_EVERY = 400, SHOWN_FOR = 4200;

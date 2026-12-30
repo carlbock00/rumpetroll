@@ -275,7 +275,7 @@ const SeaMap = (() => {
   }
 
   // Whoever is in sight. Peaceful ones are small green dots, dangerous ones red diamonds, players and those of theirs that sleep orange
-  const kindOnMap = (c) => (c.isIdlePlayer || !npcs[c.id] ? { color: c.isIdlePlayer ? 'rgb(226, 176, 116)' : 'rgb(255, 196, 92)', r: 3 } : c.calm ? { color: 'rgba(130, 225, 170, 0.85)', r: 1.7, edge: 1 }
+  const kindOnMap = (c) => (c.isIdlePlayer || !npcs[c.id] ? { color: c.isIdlePlayer ? 'rgb(226, 176, 116)' : 'rgb(255, 196, 92)', r: 3 } : c.variant === 'behemoth' ? { color: c.calm ? 'rgb(255, 216, 130)' : 'rgb(255, 92, 88)', r: 6.5 } : c.calm ? { color: 'rgba(130, 225, 170, 0.85)', r: 1.7, edge: 1 }
     : c.provoked || c.type === 'cell' || c.variant ? { color: 'rgb(255, 92, 88)', r: c.variant === 'boss' ? 6 : 3.4, corners: 4, turn: PI / 4 } : { color: 'rgb(226, 234, 244)', r: 2, edge: 1.1 });
   // Cave pearls that somebody of ours has come by. Those that are broken grow again
   function paintPearls(g, f, isLarge) {

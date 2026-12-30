@@ -248,8 +248,9 @@ function strangersAtUs(now = Date.now()) {
 }
 
 // Wild creatures that belong together: a swarm, a band of raiders, the guards of one place
-const packOf = (foe) => foe.pool || (['swarm', 'raider'].includes(foe.variant) ? foe.variant : null);
-const isUpForIt = (foe) => !foe.pool || !!foe.provoked; // Guards that calmed down are left in peace
+const packOf = (foe) => foe.pool || (['swarm', 'raider'].includes(foe.variant) ? foe.variant : isOfHerd(foe) ? 'behemoth' : null);
+const isOfHerd = (foe) => foe.variant === 'behemoth' || foe.variant === 'outrider';
+const isUpForIt = (foe) => !(foe.pool || isOfHerd(foe)) || !!foe.provoked; // Guards that calmed down are left in peace, and so is a Behemoth
 const wentOnTo = new Set();   // Ids of foes that ours turned to by themselves, after the one they were sent at
 
 // Whoever was sent at one of a pack goes on to the next of it, until none is left near
@@ -462,7 +463,7 @@ const isOnErrand = (tad) => !!tasks.get(tad)?.isErrand && !isSteered(tad) && !se
 
 // Tells which places around a spot they can go to by themselves
 function isSafeFor(members, spot) {
-  const guards = Object.values(npcs).filter(n => n.health > 0 && ['phage', 'sentinel', 'boss', 'dickinsonia', 'snare', 'burster', 'amoeba', 'amoebaHalf'].includes(n.variant));
+  const guards = Object.values(npcs).filter(n => n.health > 0 && !n.calm && ['behemoth', 'phage', 'sentinel', 'boss', 'dickinsonia', 'snare', 'burster', 'amoeba', 'amoebaHalf'].includes(n.variant));
   // Wild cells leave those alone who come with a cell
   const hunters = members.some(t => t.type === 'cell') ? [] : Object.values(npcs).filter(n => n.type === 'cell' && !n.variant && !n.isIdlePlayer && n.health > 0);
   const vents = hasTech('thermophily') ? [] : Landmarks.landmarksNear(spot.x, spot.y, FIND_RANGE * 1.4).filter(l => l.kind === 'vent');

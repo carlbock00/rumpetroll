@@ -1645,6 +1645,7 @@ body:not(.may-cheat) .only-cheats { display: none; }
 .chat-message.news.swarm { color: #ff8aa6; }
 .chat-message.news.boss, .chat-message.news.slain { color: #e0a0ff; }
 .chat-message.news.phoenix { color: #ffbe50; }
+.chat-message.news.behemoth, .chat-message.news.guarded { color: #ffdc8c; }
 .biome-open strong { color: #a9c4ee; }
 .chat-message.news.biome-shallows, .biome-shallows strong { color: #7fe3d2; }
 .chat-message.news.biome-rift, .biome-rift strong { color: #ff9a6b; }

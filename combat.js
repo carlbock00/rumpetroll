@@ -54,7 +54,7 @@ module.exports = function createCombat(ctx) {
   }
 
   // How far a blow shoves someone: sleepers with a heavy job hardly, and nobody in a Protector's circle
-  const pushOf = (prey) => (prey.isCovered || prey.circle ? 0 : prey.isIdlePlayer ? Structures.speedOf(prey) : 1);
+  const pushOf = (prey) => (prey.isCovered || prey.circle ? 0 : prey.variant === 'behemoth' ? 0.06 : prey.isIdlePlayer ? Structures.speedOf(prey) : 1);
   function land(npc, prey, damage, crit) {
     const angle = Math.atan2(prey.y - npc.y, prey.x - npc.x);
     const push = pushOf(prey);

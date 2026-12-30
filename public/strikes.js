@@ -36,6 +36,8 @@
     amoeba: { coil: 720, dart: 210, back: 380, rest: [700, 1300], wide: 22, open: 950, dodge: 0, lead: 0.5 },
     amoebaHalf: { coil: 580, dart: 180, back: 320, rest: [350, 750], wide: 18, open: 850, dodge: 0, lead: 0.5 },
     amoebaQuarter: { coil: 440, dart: 150, back: 260, rest: [300, 620], wide: 13, open: 750, dodge: 0.08, lead: 0.6, leap: 14 },
+    behemoth: { coil: 760, dart: 190, back: 420, rest: [500, 1100], wide: 34, open: 900, dodge: 0, lead: 0.5, sweep: true },
+    outrider: { coil: 300, dart: 90, back: 170, rest: [200, 500], wide: 9, open: 620, dodge: 0.3, lead: 0.7, leap: 16 },
     boss: { coil: 680, dart: 170, back: 380, rest: [420, 900], wide: 26, open: 1100, dodge: 0, lead: 0.5, sweep: true }
   };
   function styleOf(creature, isWild) {

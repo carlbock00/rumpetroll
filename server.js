@@ -134,6 +134,7 @@ const expansion = createExpansion({
     people.tally(socketId, 'kills');
     if (npc.variant === 'boss') people.tally(socketId, 'leviathans');
     if (npc.variant === 'golden') people.tally(socketId, 'golden');
+    if (npc.variant === 'behemoth') people.tally(socketId, 'behemoths');
   },
   handleNPCDeath: (npc) => handleNPCDeath(npc),
   moveSpeed: NPC_MOVE_SPEED,
@@ -236,7 +237,7 @@ const wildlife = createWildlife({
   damageOf: (npc) => expansion.npcDamage(npc),
   radiusOf: (kind) => expansion.VARIANTS[kind].radius,
   levelOf: expansion.levelOf,
-  isClear: (x, y) => world.isClear(x, y),
+  isClear: (x, y) => world.isClear(x, y), bubbles: () => bubbles,
   isSheltered: (x, y, npc) => world.isSheltered(x, y, npc), leavesAlone: (...who) => leavesAlone(...who),
   sightOf, drift: (npc) => world.drift(npc),
   tellNear: (x, y, event, data) => sight.near(x, y, event, data),
@@ -794,12 +795,12 @@ function bubblesOf(protectors, more) {
 }
 function keepOut(npc, now) {
   if (npc.isIdlePlayer || npc.variant === 'raider' || npc.variant === 'boss') return;
-  const rim = Math.min(npc.radius, 40) * 0.8;
+  const isGiant = npc.variant === 'behemoth', rim = isGiant ? npc.radius * 1.2 : Math.min(npc.radius, 40) * 0.8;
   for (const { shape, x, y, r, by, owner } of bubbles) {
     if (Math.abs(npc.x - x) > r + rim || Math.abs(npc.y - y) > r + rim) continue;
     const gap = Base.gapIn(shape, npc.x, npc.y);
     if (gap >= rim || gap < -40) continue;
-    if (now - (npc.lastHit || 0) < HOLDS_GRUDGE && (npc.provokedBy === by || owner)) continue;
+    if (!isGiant && now - (npc.lastHit || 0) < HOLDS_GRUDGE && (npc.provokedBy === by || owner)) continue; // That one never fits in
     const { x: nx, y: ny } = Base.outOf(shape, npc.x, npc.y), v = npc.vx * nx + npc.vy * ny, back = Math.min(2.2, (rim - gap) * 0.3);
     npc.x += nx * back;
     npc.y += ny * back;
@@ -872,7 +873,7 @@ function stepSea(time) {
     if (npc.variant !== 'raider') colonies.block(npc);
     if (bubbles.length) keepOut(npc, now);
     // Rock stops everyone. Whoever was just strolling picks another way
-    if (Terrain.collide(npc, Math.min(npc.radius, 70)) && !npc.isIdlePlayer) npc.moveTarget = null;
+    if (Terrain.collide(npc, Math.min(npc.radius, 70), wildlife.isOfHerd(npc)) && !npc.isIdlePlayer) npc.moveTarget = null;
   }
   bodies.forEach(holdTogether);
 }
@@ -973,7 +974,7 @@ function tendNeighbourhoods() {
     if (npc.variant === 'raider') continue;
 
     // If too far from everybody, remove this NPC
-    if (nearestOf(everywhere, npc.x, npc.y) > DESPAWN_RADIUS) {
+    if (nearestOf(everywhere, npc.x, npc.y) > (wildlife.isOfHerd(npc) ? 3200 : DESPAWN_RADIUS)) {
       delete npcs[npcId];
       continue;
     }

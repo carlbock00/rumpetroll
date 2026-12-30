@@ -41,12 +41,13 @@
     biomes: { icon: '🧭', name: 'Explorer', group: 'Exploring', of: 'biomes', want: [2, 5, 8], about: (n) => (n === 8 ? 'Find all biomes' : `Find ${n} biomes beyond the open ocean`) },
     places: { icon: '🗿', name: 'Sightseer', group: 'Exploring', of: 'places', want: [2, 5, 9], about: (n) => `Find ${n} kinds of great structures` },
     strands: { icon: '🧬', name: 'Ancient genes', group: 'Exploring', of: 'strands', want: [1, 5, 20], about: (n) => (n > 1 ? `Take in ${n} glowing strands of genes` : 'Take in a glowing strand of genes at the heart of a structure') },
-    species: { icon: '🔬', name: 'Naturalist', group: 'Exploring', of: 'species', want: [5, 10, 18], about: (n) => (n === 18 ? 'Discover every kind of wild creature' : `Discover ${n} kinds of wild creatures`) },
+    species: { icon: '🔬', name: 'Naturalist', group: 'Exploring', of: 'species', want: [5, 10, 20], about: (n) => (n === 20 ? 'Discover every kind of wild creature' : `Discover ${n} kinds of wild creatures`) },
     items: { icon: '💎', name: 'Collector', group: 'Exploring', of: 'items', want: [3, 7, 14], about: (n) => (n === 14 ? 'Have held every kind of item' : `Have held ${n} kinds of items`) },
 
     kills: { icon: '⚔️', name: 'Hunter', group: 'Hunting', of: 'kills', want: [10, 100, 1000], about: (n) => `Kill ${n.toLocaleString('en')} creatures` },
     golden: { icon: '✨', name: 'Quick catch', group: 'Hunting', of: 'golden', want: [1, 5, 20], about: (n) => (n > 1 ? `Catch ${n} golden tadpoles` : 'Catch a golden tadpole') },
     leviathans: { icon: '🐋', name: 'Giant slayer', group: 'Hunting', of: 'leviathans', want: [1, 5, 20], about: (n) => (n > 1 ? `Bring down ${n} Leviathans` : 'Bring down a Leviathan') },
+    behemoths: { icon: '🏔️', name: 'Mountain mover', group: 'Hunting', of: 'behemoths', want: [1, 3, 10], about: (n) => (n > 1 ? `Bring down ${n} Behemoths` : 'Bring down a Behemoth. Its outriders have to go first') },
     eaten: { icon: '🫧', name: 'Good appetite', group: 'Hunting', of: 'eaten', want: [100, 1000, 10000], about: (n) => `Eat ${n.toLocaleString('en')} plankton` }
   };
   for (const id in BADGES) BADGES[id].id = id;
@@ -66,7 +67,7 @@
     }
     const { isFarmer } = Structures, home = Base.homeOf(creatures), atp = home ? Math.floor(Structures.atpOf(Base.poolOf(home, creatures)) + 1e-6) : 0;
     return {
-      nights: 0, held: 0, keeps: 0, kills: 0, golden: 0, leviathans: 0, eaten: 0, ...n,
+      nights: 0, held: 0, keeps: 0, kills: 0, golden: 0, leviathans: 0, behemoths: 0, eaten: 0, ...n,
       protectors: creatures.filter(c => c.hasProtector).length, fuel: home && isEndless ? max(atp, Base.NIGHT) : atp, fighters: creatures.filter(Base.canFight).length,
       home: Number(!!home?.circle && creatures.every(c => c.hasProtector || Base.coverOf(c, creatures) || Base.isAtWork(c, creatures))),
       farmers: creatures.filter(isFarmer).length, powerhouses: creatures.filter(c => c.job === 'power').length,

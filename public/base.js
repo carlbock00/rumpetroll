@@ -206,7 +206,8 @@
   const EDGE = 26;               // So far inside of the wall, in pixels
   const WATCHED = 480;           // Danger further away than this from the wall doesn't trouble them
   const ROUND = 30;              // Pixels a second, on average
-  const isThreat = (foe) => (foe.variant === 'boss' ? 4 : foe.variant === 'raider' || foe.variant === 'hunter' || !foe.type ? 2.4 : foe.type === 'cell' ? 1.8 : 1);
+  const isHuge = ({ variant }) => variant === 'boss' || variant === 'behemoth';
+  const isThreat = (foe) => (isHuge(foe) ? 4 : foe.variant === 'raider' || foe.variant === 'hunter' || !foe.type ? 2.4 : foe.type === 'cell' ? 1.8 : 1);
   const wideOf = (p) => max(p.circle || 0, 90);
   const gapTo = (homes, foe) => gapIn(shapeOf(homes, wideOf), foe.x, foe.y);
   const isTooClose = (homes, foe, more = 0) => gapTo(homes, foe) < GUARD_RANGE + more;
@@ -227,7 +228,7 @@
     const free = new Set(ready), spare = ready.length > 2 ? 1 : 0;
     if (hasAtp) for (const { c: foe } of close.filter(f => f.gap < GUARD_RANGE + (ready.some(g => onto(g) === f.c) ? 60 : 0)).sort((a, b) => b.danger - a.danger || a.gap - b.gap)) {
       const cost = (g) => hypot(g.x - foe.x, g.y - foe.y) - (onto(g) === foe ? 120 : 0);
-      for (let left = foe.variant === 'boss' ? 9 : foe.health > 90 ? 2 : 1; left > 0 && free.size > spare; left--) {
+      for (let left = isHuge(foe) ? 9 : foe.health > 90 ? 2 : 1; left > 0 && free.size > spare; left--) {
         const g = [...free].reduce((a, b) => (cost(b) < cost(a) ? b : a));
         free.delete(g);
         plan.set(g, { foe });
@@ -286,12 +287,12 @@
   // How close this one may come before they are off home. 0: it is harmless
   function scareOf(n) {
     if (n.calm || n.variant === 'golden' || !(n.health > 0)) return 0;
-    if (n.variant === 'boss') return 650;
+    if (isHuge(n)) return 650;
     if (['snare', 'burster', 'amoeba', 'amoebaHalf', 'amoebaQuarter'].includes(n.variant)) return n.provoked ? 300 : 170; // These don't come after everybody
     return n.variant || n.provoked ? 330 : n.type === 'cell' ? 190 : 0; // Wild cells hunt tadpoles that come too near
   }
   // Is it all but certain that it wins against them? mine: { health, damage }. Each strikes a little more than once a second
-  const BITES = { swarm: 2.3, raider: 10, phage: 7, hunter: 13, amoeba: 29, amoebaHalf: 26, amoebaQuarter: 18, harpooner: 14 };
+  const BITES = { swarm: 2.3, raider: 10, phage: 7, hunter: 13, amoeba: 29, amoebaHalf: 26, amoebaQuarter: 18, harpooner: 14, outrider: 12 };
   function isSureOf(mine, foes) {
     let taken = 0, time = 0;
     for (const n of foes) {

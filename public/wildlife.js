@@ -23,14 +23,15 @@ const Wildlife = (() => {
     burster: { deep: [70, 38, 8], body: [224, 160, 48], light: [255, 226, 140], skin: [255, 244, 206], core: [255, 116, 46] },
     grazer: { deep: [58, 46, 62], body: [196, 170, 150], light: [240, 224, 206], skin: [252, 242, 230], core: [150, 120, 200] },
     glimmer: { deep: [8, 52, 84], body: [84, 208, 238], light: [190, 246, 255], skin: [232, 252, 255], core: [255, 255, 255] },
-    bell: Jellyfish.TINT,
+    bell: Jellyfish.TINT, behemoth: Behemoth.TINT, outrider: Behemoth.RIDER,
     cleaner: { deep: [6, 34, 84], body: [36, 128, 222], light: [150, 236, 255], skin: [226, 250, 255], core: [255, 236, 120] }
   };
   const isOne = (npc) => !!npc && Object.hasOwn(TINTS, npc.variant || '');
   const isLurking = (npc) => npc.variant === 'snare' && !npc.grip;
-  const isHidden = (npc) => npc.variant === 'glimmer' || npc.variant === 'cleaner' || isLurking(npc); // Not on the maps
+  const isGiant = (npc) => npc.variant === 'behemoth' || npc.variant === 'outrider'; // Those see to themselves: behemoth.js
+  const isHidden = (npc) => npc.variant === 'glimmer' || npc.variant === 'cleaner' || npc.variant === 'outrider' || isLurking(npc); // Not on the maps
   const hasTail = ({ variant }) => variant === 'glimmer' || variant === 'cleaner';
-  const remainsOf = (npc) => (isOne(npc) ? hasTail(npc) ? 'tadpole' : 'cell' : null); // What is left of it, see dust.js
+  const remainsOf = (npc) => (isOne(npc) ? hasTail(npc) || npc.variant === 'outrider' ? 'tadpole' : 'cell' : null); // What is left of it, see dust.js
   const toneOf = (npc) => ({ light: TINTS[npc.variant].light, body: TINTS[npc.variant].body });
 
   const spot = (c) => ({ x: c.renderX ?? c.x, y: c.renderY ?? c.y });
@@ -46,6 +47,7 @@ const Wildlife = (() => {
   function step() {
     const now = Date.now();
     fly(now);
+    Behemoth.step();
     for (const npc of Object.values(npcs)) if (npc.grip) hold(npc, now);
     if (now - sweptAt < 300) return;
     sweptAt = now;
@@ -60,6 +62,7 @@ const Wildlife = (() => {
     npc.healthSeen = npc.health;
     npc.bend ??= 0;
     if (npc.variant === 'snare') return;
+    if (isGiant(npc)) return Behemoth.face(npc);
     let want = strikes ?? (speed > 0.12 ? atan2(npc.vy, npc.vx) : null), most = 0.12;
     if (npc.variant === 'harpooner') {
       const at = gazeOf(npc);
@@ -173,7 +176,7 @@ const Wildlife = (() => {
 
   // Who gives light of its own. floor: bright enough to be seen on the sea floor
   function lights() {
-    const t = performance.now() / 1000, all = [];
+    const t = performance.now() / 1000, all = Behemoth.lights();
     for (const npc of Object.values(npcs)) {
       if (npc.variant === 'bell') all.push({ thing: npc, reach: 135, strength: 0.8 + 0.15 * sin(t * 1.3 + npc.x) + 1.4 * Jellyfish.flareOf(npc), floor: [0.55, 0.6, 1] });
       else if (npc.variant === 'glimmer') all.push({ thing: npc, reach: 34, strength: 0.85 });
@@ -500,6 +503,7 @@ const Wildlife = (() => {
     if (!isInView(x, y, npc.radius * 3 + 90)) return;
     if (npc.bend === undefined) face(npc, Date.now() / 1000); // It has only just come
     if (npc.variant === 'bell') return Jellyfish.draw(npc, x, y);
+    if (isGiant(npc)) return Behemoth.draw(npc, x, y);
     const t = performance.now() / 1000, pose = npc.pose || Combat.CALM, R = npc.radius, life = lifeOf(npc, x, y), tint = TINTS[npc.variant];
     if (npc.tail && hasTail(npc)) drawTaperedTail(npc.tail, { x, y }, R * 1.05, npc.color, 0.9);
     ctx.save();
@@ -518,6 +522,7 @@ const Wildlife = (() => {
   function drawOver() {
     const now = Date.now(), t = performance.now() / 1000;
     Jellyfish.drawRemains();
+    Behemoth.drawOver();
     for (const npc of Object.values(npcs)) {
       if (npc.variant === 'snare' && npc.closed > 0.3 && npc.arms) {
         const { x, y } = spot(npc);
@@ -585,6 +590,7 @@ const Wildlife = (() => {
       darts.push({ ...d, by: d.id, at: Date.now(), far: 0, met: new Set() });
     });
     socket.on('burst', burst);
+    Behemoth.listen();
   }
 
   return { isOne, isHidden, isLurking, remainsOf, lights, toneOf, step, face, draw, drawOver, holderOf, holdsOf, slipped, healing, listen };

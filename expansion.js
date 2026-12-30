@@ -29,7 +29,10 @@ const VARIANTS = {
   grazer: { type: 'cell', color: '#9c8f78', radius: 18, health: 260, damage: 0, xp: 8, plankton: 5, life: Infinity, calm: true },
   glimmer: { type: 'tadpole', color: '#8fe8ff', radius: 5.5, health: 8, damage: 0, xp: 1, plankton: 1, life: Infinity, calm: true },
   bell: { type: 'cell', color: '#a9b8ff', radius: 44, health: 300, damage: 0, xp: 9, plankton: 7, life: Infinity, calm: true },
-  cleaner: { type: 'tadpole', color: '#5ad0e8', radius: 6, health: 14, damage: 0, xp: 1, plankton: 1, life: Infinity, calm: true }
+  cleaner: { type: 'tadpole', color: '#5ad0e8', radius: 6, health: 14, damage: 0, xp: 1, plankton: 1, life: Infinity, calm: true },
+  // Peaceful too, until somebody strikes one of them (behemoth.js). Made to be a match for a joined fighter with Stingers
+  behemoth: { type: 'cell', color: '#8fb6c4', radius: 92, health: 14000, damage: 38, xp: 250, plankton: 24, life: Infinity, calm: true },
+  outrider: { type: 'tadpole', color: '#e8c878', radius: 13, health: 380, damage: 12, xp: 4, plankton: 1, life: Infinity, calm: true }
 };
 const KILL_XP = { tadpole: 6, cell: 20, bacteria: 6 };
 const EVENT_KINDS = ['bloom', 'golden', 'swarm', 'boss'];
@@ -288,15 +291,16 @@ module.exports = function createExpansion(ctx) {
       });
     }
     meta.delete(npc.id);
-    if (npc.variant === 'boss') {
+    if (npc.variant === 'boss' || npc.variant === 'behemoth') {
       const names = [...m.attackers].map(sid => ctx.players()[sid]?.name).filter(Boolean);
-      io.emit('worldEvent', { kind: 'slain', text: ['Leviathan slain', names.join(', ')].filter(Boolean).join(': ') });
+      io.emit('worldEvent', { kind: 'slain', text: [`${npc.variant === 'boss' ? 'Leviathan' : 'Behemoth'} slain`, names.join(', ')].filter(Boolean).join(': ') });
     }
     ctx.handleNPCDeath(npc);
   }
 
   // Every hit on an NPC outside the normal attack path goes through here
   function damageNPC(npc, amount, sid, attackerId) {
+    amount *= ctx.wildlife().softness(npc);
     npc.health = Math.max(0, npc.health - amount);
     npc.lastHit = Date.now();
     npc.provoked = true;

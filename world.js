@@ -174,8 +174,8 @@ module.exports = function createWorld(ctx) {
   return {
     openBloom,
     isClear,
-    // Hunters (except the Leviathan) leave creatures in a reef alone
-    isSheltered: (x, y, npc) => npc.variant !== 'boss' && isInReef(x, y),
+    // Hunters (except the Leviathan and an angry Behemoth) leave creatures in a reef alone
+    isSheltered: (x, y, npc) => !['boss', 'behemoth', 'outrider'].includes(npc.variant) && isInReef(x, y),
     // Currents carry NPCs too
     // home: of a sleeper. Currents take that along, or it would swim against them all night
     drift(npc, home = npc.home) {

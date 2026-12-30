@@ -584,9 +584,10 @@
   // ---------- Bumping into things ----------
   // Moves a creature out of whatever it swam into and takes away the speed that
   // carried it there, so it slides along. True if it touched something
-  function collide(thing, radius = thing.radius) {
+  // isAbove: it glides over what lies on the floor, and only rock stops it
+  function collide(thing, radius = thing.radius, isAbove = false) {
     let touched = false;
-    for (const o of solidsAround(thing.x, thing.y)) {
+    if (!isAbove) for (const o of solidsAround(thing.x, thing.y)) {
       const dx = thing.x - o.x, dy = thing.y - o.y, dist = Math.hypot(dx, dy), least = o.radius * SOLID[o.kind] + radius;
       if (dist >= least || isBroken(o.id)) continue;
       const n = dist > 0.01 ? { x: dx / dist, y: dy / dist } : { x: 1, y: 0 };

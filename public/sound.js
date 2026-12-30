@@ -311,6 +311,21 @@ const Sound = (() => {
         [0, 1, 2].forEach(i => tone('effects', at, chord.notes[i] + 12, { loud: 0.045, attack: 0.25, hold: 0.5, fade: 2.8, type: 'triangle', cut: 1100, pan: (i - 1) * 0.3 }));
         run(at + 0.1, [2, 4, 3, 5, 6, 8], { loud: 0.042, apart: 0.1, fade: 1.9, from: 69 });
       },
+      // A Behemoth calls: low and long, up and down again, and an answer from further off
+      giant(at) {
+        for (const [later, note, up, loud, pan] of [[0, 38, 7, 0.15, -0.25], [2.7, 45, -5, 0.13, -0.1], [5.6, 41, 5, 0.05, 0.5]]) {
+          tone('effects', at + later, note, { to: note + up, glide: 2.1, loud, attack: 0.9, hold: 0.8, fade: 2.2, type: 'triangle', cut: 420, pan });
+          tone('effects', at + later + 0.05, note + 12, { to: note + 12 + up, glide: 2.1, loud: loud * 0.32, attack: 1.1, hold: 0.6, fade: 1.8, cut: 700, pan, detune: 5 });
+        }
+      },
+      // It falls: a last call that sinks away
+      fall(at, { pan = 0 }) {
+        for (const [later, note, down, loud] of [[0, 45, 9, 0.17], [1.1, 40, 12, 0.13]]) tone('effects', at + later, note, { to: note - down, glide: 3, loud, attack: 0.3, hold: 1, fade: 3.2, type: 'triangle', cut: 460, pan });
+        [0, 2, 4, 3, 5].forEach((up, i) => tone('effects', at + 1.4 + i * 0.42, chord.notes[up % chord.notes.length] + 24, { loud: 0.03, attack: 0.05, fade: 2.6, pan: pan + (i - 2) * 0.12 }));
+      },
+      // It draws itself together, and lets go
+      charge(at, { pan = 0 }) { tone('effects', at, 34, { to: 53, glide: 1.65, loud: 0.13, attack: 1.35, hold: 0.25, fade: 0.2, type: 'triangle', cut: 520, pan }); tone('effects', at + 0.3, 46, { to: 65, glide: 1.35, loud: 0.05, attack: 1.1, hold: 0.2, fade: 0.2, cut: 900, pan }); },
+      wave(at, { pan = 0 }) { tone('effects', at, 43, { to: 24, glide: 0.5, loud: 0.34, attack: 0.008, hold: 0.05, fade: 0.9, pan }); puff(at, { loud: 0.62, fade: 1.1, cut: 900, pan }); },
       warn(at) { [0, 0.42].forEach(later => tone('effects', at + later, 50, { to: 49, loud: 0.13, attack: 0.05, hold: 0.1, fade: 0.6, type: 'triangle', cut: 420 })); },
       gone(at) { [57, 53, 48, 45].forEach((note, i) => tone('effects', at + i * 0.6, note, { loud: 0.1, attack: 0.25, hold: 0.3, fade: 3.4, type: 'triangle', cut: 620 })); },
       hatch(at) { run(at, [0, 2, 4, 5, 6], { loud: 0.055, apart: 0.16, fade: 2 }); }
@@ -374,7 +389,7 @@ const Sound = (() => {
     sea.effect(name, now + 0.01, { power, pan: x === undefined ? 0 : max(-0.7, min(0.7, (x - camera.x) / view.width * 1.4)) });
   }
   // The news in the chat, see announce()
-  const NEWS = { level: 'level', phoenix: 'hatch', strand: 'found', discovery: 'found', swarm: 'warn', boss: 'warn', golden: 'found' };
+  const NEWS = { level: 'level', phoenix: 'hatch', strand: 'found', discovery: 'found', swarm: 'warn', boss: 'warn', golden: 'found', behemoth: 'giant' };
   const news = (kind = '') => { const name = NEWS[kind] || (kind.startsWith('biome-') && 'found'); if (name) play(name); };
 
   function init() {

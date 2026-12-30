@@ -556,6 +556,6 @@ const Combat = (() => {
 
   return {
     strike, step, slide, slip, crewOf, wayFor, whoDodges, threatTo, isFighting, isOpen, isSlipping, slipFar, spinOf, weakness, feel, show, blowOn,
-    place, lungeOf, whipOf, aimOf, jolted, healthShown, draw, drawWounds, listen, CALM
+    place, lungeOf, whipOf, aimOf, shake, jolted, healthShown, draw, drawWounds, listen, CALM
   };
 })();

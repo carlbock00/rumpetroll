@@ -26,7 +26,8 @@ const Zoom = (() => {
     for (const c of mates) if (mates.length > 1) show(c, min(W, H) * 0.62); // A large creature with water around it
     for (const c of myTadpoles) if (selectedTadpoles.has(c.id) && distanceBetween(c, camera) < 1000) show(c, 60);
     for (const c of Object.values(npcs)) {
-      if (!isFoe(c)) continue;
+      if (c.variant === 'behemoth') show(c, 130, smooth(1050, 720, distanceBetween(c, camera)) * (c.calm ? 0.8 : 1)); // One wants to see all of it, at peace or not
+      if (!isFoe(c) || c.variant === 'behemoth') continue;
       const far = distanceBetween(c, camera);
       if (c.variant === 'boss') show(c, 110, smooth(1300, 900, far));
       else if (far < 760) show(c, 50, smooth(760, 430, far) * (c.provoked ? 1 : 0.55));

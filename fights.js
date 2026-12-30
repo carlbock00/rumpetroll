@@ -112,7 +112,7 @@ module.exports = function createFights(ctx) {
         if (isSafe(npc.ownerName, socket)) return;
       }
 
-      const damage = strength(player, from.c, data.damage) * (npc.isIdlePlayer ? colonies.night.softness(npc) : 1) * combat.weakness(npc);
+      const damage = strength(player, from.c, data.damage) * (npc.isIdlePlayer ? colonies.night.softness(npc) : wildlife.softness(npc)) * combat.weakness(npc);
       if (!damage) return;
       npc.health = Math.max(0, npc.health - damage);
       npc.lastHit = Date.now();

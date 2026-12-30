@@ -7,6 +7,7 @@
 const Biomes = require('./public/biomes');
 const Terrain = require('./public/terrain');
 const Strikes = require('./public/strikes');
+const createBehemoth = require('./behemoth');
 
 const { PI, sin, cos, atan2, hypot, min, max, floor, sqrt, random } = Math, TAU = PI * 2;
 const STEP = 1 / 30;              // Seconds, as in public/motion.js
@@ -31,8 +32,8 @@ const HOMES = {
 const SIZES = { burster: [1, 2], grazer: [3, 4], glimmer: [7, 9], cleaner: [3, 4] }; // Of a group. The others live alone
 const CALM = ['grazer', 'glimmer', 'bell', 'cleaner'], FOES = ['burster', 'snare', 'amoeba', 'harpooner'];
 const KINDS = [...CALM, ...FOES, 'hunter'];
-const sideOf = (kind) => (CALM.includes(kind) ? 'calm' : kind === 'hunter' ? 'hunters' : 'foes');
-const EMPTY = { calm: 60000, foes: 75000, hunters: 240000 }; // Once a group is dead, nobody takes its place for so long
+const sideOf = (kind) => (CALM.includes(kind) ? 'calm' : kind === 'hunter' ? 'hunters' : kind === 'behemoth' ? 'giants' : 'foes');
+const EMPTY = { calm: 60000, foes: 75000, hunters: 240000, giants: 0 }; // Once a group is dead, nobody takes its place for so long
 const HUNTERS_COME = Number(process.env.HUNTERS_COME || 0.4); // Often no hunter comes where there is room for one, and it stays empty for that time
 
 // ---------- What they do ----------
@@ -154,10 +155,12 @@ module.exports = function createWildlife(ctx) {
         }
       }
     }
+    giants.tend(players);
   }
 
   // A cheat: one of these, close by
   function call(player, kind) {
+    if (kind === 'behemoth') return giants.comeBy(player, 480, 640);
     if (!KINDS.includes(kind)) return;
     const a = random() * TAU, near = { x: player.x + cos(a) * 400, y: player.y + sin(a) * 400 };
     let at = kind !== 'snare' && Terrain.clearSpot(near.x, near.y, 60);
@@ -309,12 +312,12 @@ module.exports = function createWildlife(ctx) {
   // ---------- The amoeba ----------
   // It leaves everybody alone until it is struck. Then it goes for whoever did that, and so do the
   // pieces it falls into
-  function isAngry(npc, m, now) {
+  function isAngry(npc, m, now, temper = TEMPER) {
     const g = m.group;
     if (!g.foes || (g.foes.size && now > g.angryUntil)) g.foes = new Set();
     if (npc.lastHit > (m.hitAt || 0)) {
       m.hitAt = npc.lastHit;
-      g.angryUntil = now + TEMPER;
+      g.angryUntil = now + temper;
       if (npc.provokedBy) g.foes.add(npc.provokedBy);
     }
     npc.provoked = now < (g.angryUntil || 0);
@@ -545,7 +548,8 @@ module.exports = function createWildlife(ctx) {
     steer(npc, angleTo(npc, goal), min(215, 8 + dist * 3.4), 0.18);
   }
 
-  const WAYS = { hunter, amoeba, amoebaHalf: amoeba, amoebaQuarter: amoeba, harpooner, snare, burster, grazer, glimmer, bell, cleaner };
+  const giants = createBehemoth(ctx, { groups, minds, join, newGroup, leave, steer, swimTo, glide, coast, preyOf, nearest, awayFrom, isAngry, isFairGame });
+  const WAYS = { behemoth: giants.behemoth, outrider: giants.outrider, hunter, amoeba, amoebaHalf: amoeba, amoebaQuarter: amoeba, harpooner, snare, burster, grazer, glimmer, bell, cleaner };
 
   // One step, in place of the ordinary behaviour (see updateNPC in server.js)
   function step(npc, now) {
@@ -554,7 +558,7 @@ module.exports = function createWildlife(ctx) {
     WAYS[npc.variant](npc, m, now);
     if (ctx.npcs()[npc.id] !== npc) return;
     if (npc.variant !== 'snare') {
-      if (npc.variant !== 'glimmer' && npc.variant !== 'cleaner') ctx.pushApart(npc);
+      if (!['glimmer', 'cleaner', 'behemoth', 'outrider'].includes(npc.variant)) ctx.pushApart(npc);
       const pace = Biomes.valueAt('speed', npc.x, npc.y);
       npc.x += npc.vx * pace;
       npc.y += npc.vy * pace;
@@ -569,5 +573,5 @@ module.exports = function createWildlife(ctx) {
     leave(npc);
   }
 
-  return { step, died, tend, call, turnAway, tornLoose, splits: (npc) => !!SPLITS[npc.variant], KINDS };
+  return { step, died, tend, call, turnAway, tornLoose, softness: giants.softness, isOfHerd: giants.isOfHerd, splits: (npc) => !!SPLITS[npc.variant], KINDS };
 };

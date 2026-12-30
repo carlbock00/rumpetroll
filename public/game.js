@@ -505,6 +505,7 @@ socket.on('npcDamaged', (data) => {
   const share = data.damage / (npc.maxHealth || NPC_MAX_HEALTH);
   if (data.angle !== undefined && data.by !== myId) Combat.show(npc, data.angle, Math.min(1, share * 1.6), data.crit); // Your own show at once
   if (data.isCovered) Home.sleeperHit(npc, data);
+  if (npc.variant === 'behemoth') Behemoth.hit(npc, data);
   if (data.crit || share > 0.35) spawnDamageText(npc.easedX ?? data.x, (npc.easedY ?? data.y) - npc.radius - 24, data.damage);
 });
 
@@ -512,7 +513,8 @@ socket.on('npcDied', (data) => {
   claimSpoils(data.id, data.x, data.y);
   const npc = npcs[data.id];
   if (npc?.variant === 'bell') Jellyfish.release(npc);
-  if (!npc?.isIdlePlayer && !data.splits) Dust.die(data.x, data.y, data.radius, npc, false, true); // A sleeper only goes because its owner is back
+  if (npc?.variant === 'behemoth') Behemoth.release(npc);
+  else if (!npc?.isIdlePlayer && !data.splits) Dust.die(data.x, data.y, data.radius, npc, false, true); // A sleeper only goes because its owner is back
 
   // Remove the NPC from local state
   delete npcs[data.id];
@@ -2715,7 +2717,7 @@ function drawEntity(entity, isMe, isNPC, isSelected = false) {
 
   // Draw health bar if damaged
   const maxHealth = entity.maxHealth || (isNPC ? NPC_MAX_HEALTH : MAX_HEALTH);
-  if (entity.health < maxHealth) {
+  if (entity.health < maxHealth && entity.variant !== 'behemoth') { // That one has a larger one, see behemoth.js
     const { share, before } = Combat.healthShown(entity), off = entity.seams ? Combat.CALM : entity.pose || Combat.CALM; // It stays put during a strike
     healthBars.push([x - off.x, (isNPC ? (y - entity.radius - 12) : (y + entity.radius + 8)) - off.y, Math.max(22, entity.radius * 2), share, healthRgb(share), before]);
   }

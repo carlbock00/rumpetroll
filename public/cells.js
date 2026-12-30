@@ -1354,6 +1354,6 @@ const Cells = (() => {
   return {
     toneOf, mito, SPLIT_TIME, BIRTH_TIME, draw, drawSkins, drawBacterium, drawTurning, outline, newborn, emerge, birthAngle, splitSide, childPlace, report,
     actOf: (entity) => actOf(entity, lifeOf(entity, entity.renderX || entity.x, entity.renderY || entity.y)),
-    tools: { SUN, clamp, lerp, rise, rgba, lifeOf, loop, jelly, rim, nucleus, stamp, sheen, plasma, bubble, shine, sparks } // For wildlife.js
+    tools: { SUN, clamp, lerp, rise, rgba, dice, lifeOf, loop, jelly, rim, nucleus, stamp, sheen, plasma, bubble, shine, sparks } // For wildlife.js
   };
 })();
