@@ -16,12 +16,14 @@ function secret() {
   return fresh;
 }
 
+const SECRET = secret();
 module.exports = () => session({
   name: 'connect.sid',
   store: new SqliteStore({ client: new Database(path.join(config.dataDir, 'sessions.db')), expired: { clear: true, intervalMs: 900000 } }),
-  secret: secret(),
+  secret: SECRET,
   resave: false,
   saveUninitialized: false,
   rolling: true, // Counted from the last visit
   cookie: { httpOnly: true, sameSite: 'lax', secure: config.online, maxAge: 30 * 24 * 3600000 }
 });
+module.exports.SECRET = SECRET;

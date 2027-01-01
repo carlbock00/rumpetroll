@@ -8,6 +8,7 @@ const config = require('./config');
 const { db, backUp } = require('./db');
 const gate = require('./gate');
 const createSessions = require('./sessions');
+const createDoor = require('./door');
 const createPulse = require('./pulse');
 const createPeople = require('./people');
 const createSight = require('./sight');
@@ -44,7 +45,7 @@ if (config.online && !config.keepsData) console.warn('WARNING: no disk (DATA_DIR
 console.log(`Data in ${config.dataDir}`);
 require('./oldsaves')(); // Before anything asks for what is saved
 
-const sessions = createSessions();
+const sessions = createSessions(), door = createDoor({ secret: createSessions.SECRET });
 app.set('trust proxy', config.online ? 1 : false); // The host's proxy ends the encryption
 app.disable('x-powered-by');
 app.use(gate.headers);
@@ -1217,6 +1218,10 @@ const ranks = createRanks({ people, levelOf: expansion.levelOf, badgesOf: badges
 io.engine.use(sessions);
 io.use(gate.letIn);
 io.on('connection', (socket) => {
+  if (!door.isOpenTo(socket.request)) { // Pages from before there was a password load again when they hear this
+    socket.emit('goodbye', { why: 'password' });
+    return socket.disconnect(true);
+  }
   for (const part of [people, fights, chat, ranks, expansion, items, colonies, vents, wild]) part.register(socket);
 
   // Cheats, for trying things out
@@ -1236,6 +1241,7 @@ io.on('connection', (socket) => {
 
 // ---------- Pages ----------
 app.use('/api', express.json({ limit: '20kb' }), sessions, require('./auth')({ people, levelOf: expansion.levelOf }));
+app.use(door.router);
 app.use(require('./pages')({ ranks, sessions, version }));
 app.use((req, res, next) => { // Asked for by version, a file never changes
   if (config.online && req.query.v === version) res.set('Cache-Control', 'public, max-age=31536000, immutable');

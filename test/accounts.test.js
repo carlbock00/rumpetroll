@@ -21,6 +21,23 @@ test('a guest keeps the same name in the same browser', async () => {
   assert.notEqual((await server.browser().ask('session')).name, first.name);
 });
 
+test('a guest who never pressed anything leaves nothing behind, even if the tadpole ate something while it drifted about', async () => {
+  const asleep = async () => (await fetch(`${server.url}/healthz`)).json().then(h => h.asleep), before = await asleep();
+  for (const isByHand of [false, true]) {
+    const browser = server.browser();
+    await browser.ask('session');
+    const window = await browser.play(undefined, { isByHand }), [{ id }] = window.me.creatures;
+    window.say('report', { c: [{ id, food: 3 }] });
+    window.say('colonySync', { level: 1, xp: 5, picks: 0, tech: [], mutations: {}, found: ['creature:tadpole'] });
+    await sleep(200);
+    await window.close();
+    assert.equal(await asleep(), before + (isByHand ? 1 : 0));
+    const again = await browser.play();
+    assert.equal(!!again.me.isNew, !isByHand);
+    assert.equal(again.me.creatures[0].food, isByHand ? 3 : 0);
+    await again.close();
+  }
+});
 test("signing up takes the guest's colony along", async () => {
   const browser = server.browser();
   await browser.ask('session');

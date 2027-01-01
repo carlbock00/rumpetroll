@@ -26,7 +26,8 @@ const Tips = (() => {
   const hasEaten = () => myTadpoles.some(t => t.food > 0) || colony.level > 1;
 
   // What comes up later in the game goes first. With a button the tip unfolds below it, otherwise it floats in the sea.
-  // more: in smaller letters. pause, rest: instead of those above. isUrgent: also in the middle of a fight
+  // more: in smaller letters. pause, rest: instead of those above. isUrgent: also in the middle of a fight. node: what it is
+  // about in the colony tree, shown there once that is open
   const TIPS = [
     {
       id: 'danger', text: 'It attacks you. Swim away!', at: () => menace, isUrgent: true, pause: 0,
@@ -70,6 +71,20 @@ const Tips = (() => {
     {
       id: 'sleep', text: 'Make your colony safe to sleep', button: byId('goalBtn'),
       isDue: () => myTadpoles.some(t => t.type === 'cell'), isDone: () => Badges.isOpen() || Badges.isReady()
+    },
+    // Joining: it has to be researched, as soon as there are two cells or could be. Then the button, and then the clicks
+    {
+      id: 'sides', text: `${press} a side of one cell, then a side of the other`, button: byId('joinBtn'), pause: 300,
+      isDue: () => !!joining, isDone: () => myTadpoles.some(t => t.body)
+    },
+    {
+      id: 'join', text: 'Join your cells into one body', button: byId('joinBtn'),
+      isDue: () => !joining && !byId('joinBtn').classList.contains('hidden'), isDone: () => myTadpoles.some(t => t.body)
+    },
+    {
+      id: 'adhesion', text: 'Research Cell Adhesion, and your cells can join', button: byId('openTreeBtn'), node: 'adhesion',
+      isDue: () => nodeState(COLONY_TREE.adhesion) === 'ready' && myTadpoles.filter(t => t.type === 'cell').length > (hasTech('fission') ? 0 : 1),
+      isDone: () => hasTech('adhesion')
     },
     // How one becomes a cell: first what it takes, then what is still missing, and in the end the moment itself
     {
@@ -116,12 +131,13 @@ const Tips = (() => {
   const NEW = ['register', 'keep']; // Everybody gets to see these
   if (seen.length >= [5, 7, 8][version - 1] && !(version < 2 && seen.includes('sleep'))) seen = ALL.filter(id => !NEW.includes(id)); // Was done with them before there were tips about sleeping, about the box, or about wild cells
   if (version === 5 && seen.length >= 14) seen = ALL; // Or before there were more on how to become a cell
+  if ((version === 6 || version === 7) && seen.length >= 18) seen = ALL; // Or on how to join
   let known = null; // The colony as of the last frame
   let shown = null, shownAt = 0, coming = null, comingSince = 0, restUntil = 0;
 
   function save(ids) {
     seen = ids;
-    localStorage.setItem('tips', JSON.stringify({ seen, owner, version: 7 }));
+    localStorage.setItem('tips', JSON.stringify({ seen, owner, version: 8 }));
   }
 
   // The plankton to start with: near, in open water, and no hunter around it
@@ -183,7 +199,7 @@ const Tips = (() => {
       box.style.setProperty('--tilt', `${Math.min(80, at - middle)}px`);
       document.body.append(box);
     } else if (button) {
-      if (Phone.isSmall) byId('actions').before(box);
+      if (Phone.isSmall && !button.closest('.creature-card')) byId('actions').before(box); // The other buttons are down there
       else (button.closest('.selection-menu, .atp-more') || button).after(box);
       box.style.setProperty('--at', `${button.offsetLeft + button.offsetWidth / 2}px`); // Where it points on a phone
     }
@@ -222,6 +238,7 @@ const Tips = (() => {
       save(isNew || colony === known ? seen : [...new Set([...seen, ...ALL.filter(id => !NEW.includes(id))])]); // Whoever brings a colony along has played before. Signing up keeps the same one
     }
     known = colony;
+    if (shown?.node && isOpen('colony')) showTreeNode(shown.node);
 
     // The last of the first steps. From here on it is up to the player
     if (Badges.hasDone('power')) {

@@ -60,9 +60,11 @@ class Browser {
   }
   // Opens the game. The answer to `init` is in .me
   open(auth = {}) { return new Window(this, auth); }
-  async play(auth) {
+  // isByHand: a person, who presses something. Programs that look at every page don't
+  async play(auth, { isByHand = true } = {}) {
     const window = this.open(auth);
     window.me = await window.next('init');
+    if (isByHand) window.say('touched');
     return window;
   }
 }

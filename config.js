@@ -17,6 +17,7 @@ module.exports = {
   keepsData: !online || dataDir !== __dirname, // Without a disk, a restart online wipes everything
   siteName: env.SITE_NAME || 'Edicaria',
   siteUrl: (env.SITE_URL || env.RENDER_EXTERNAL_URL || `http://localhost:${port}`).replace(/\/+$/, ''),
+  password: (env.GAME_PASSWORD || '').trim(), // Whoever wants to play has to know it, see door.js. Without one the game is open
   contactEmail: env.CONTACT_EMAIL || '', // Shown on the privacy page
   admins: list(env.ADMIN_EMAILS),       // Accounts that may ban, mute and cheat
   cheats: env.CHEATS ? env.CHEATS === 'on' : !online, // For everybody; admins always can

@@ -24,6 +24,7 @@ All of them are environment variables, and all are optional.
 | Name | What for |
 | --- | --- |
 | `SITE_URL` | The address people use, e.g. `https://example.com`. Links in mails start with it |
+| `GAME_PASSWORD` | A password in front of the game. Without one it is open to everybody |
 | `SITE_NAME` | The name shown on all pages (default: Edicaria) |
 | `CONTACT_EMAIL` | Shown on the privacy page. Without it no address is shown |
 | `ADMIN_EMAILS` | Accounts that may keep order and cheat, separated by commas. Sign up first and set it afterwards: these addresses can't be used to sign up |
@@ -83,6 +84,7 @@ A browser is only told about what its creatures could see, and only what it can'
 | `combat.js` | How wild creatures strike, circle and dodge |
 | `wildlife.js` | Hunters, amoebas, snares and other wild creatures with ways of their own: where they live and what they do |
 | `behemoth.js` | The Behemoth and its outriders: when it comes by, whom it fights, its wave |
+| `door.js` | The password in front of the game, if there is one |
 | `gate.js` | Limits, and which messages are let in at all. **A new message has to be listed here** |
 | `auth.js`, `sessions.js`, `mail.js`, `chat.js` | Accounts, logins, mails, chat |
 | `vents.js` | Who holds the great vents, and what they get for it |

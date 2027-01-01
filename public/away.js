@@ -5,7 +5,7 @@ const Away = (() => {
   const AFTER = 40000;           // So long nobody has to touch anything, in ms
   const LEFT = 60000;            // After so long, whoever dies died while nobody was there
   const IDLE_SPEED = 1;          // Pixels per step at most
-  let touchedAt = Date.now(), pointer = '';
+  let touchedAt = Date.now(), pointer = '', hasPlayed = false; // By hand: so the server knows it isn't a program that looks at every page
   const homes = new Map();       // Creature → where it was when its player left (see idling.js)
 
   let story = [], fallen = [];   // What happened since the last touch, as in absence.js on the server
@@ -21,6 +21,12 @@ const Away = (() => {
   for (const kind of ['keydown', 'pointerdown', 'wheel', 'touchstart']) addEventListener(kind, touch, { capture: true, passive: true });
   addEventListener('pointermove', ({ clientX, clientY }) => { // Browsers also say so when only the page has moved
     if (pointer !== (pointer = `${clientX},${clientY}`)) touch();
+  }, { capture: true, passive: true });
+  const sayPlayed = () => { if (hasPlayed) socket.emit('touched'); };
+  for (const kind of ['keydown', 'pointerdown']) addEventListener(kind, () => {
+    if (hasPlayed) return;
+    hasPlayed = true;
+    sayPlayed();
   }, { capture: true, passive: true });
   const time = () => Date.now() - touchedAt; // Since somebody was there
   const isAway = () => time() > AFTER && !isSecondaryWindow;

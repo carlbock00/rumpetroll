@@ -18,10 +18,10 @@ const HIT_RANGE = 220;         // Furthest a creature can hit from (reach plus l
 const HAND_RANGE = 420;        // Furthest from its creatures a player can take or drop things
 const HEAL_AFTER = 45000;      // A damaged object left alone is whole again
 const WILD_LOOT = {            // On average. Of an amoeba only the last pieces leave something
-  hunter: { barb: 1, enzyme: 0.3, lipid: 0.15 }, harpooner: { barb: 1, silica: 0.3, enzyme: 0.15 }, snare: { tendril: 1, enzyme: 0.3 }, burster: { capsid: 1, sulfur: 0.25 }, // Only if it dies before it bursts
+  hunter: { barb: 1, enzyme: 0.3, lipid: 0.3 }, harpooner: { barb: 1, silica: 0.3, enzyme: 0.15 }, snare: { tendril: 1, enzyme: 0.3 }, burster: { capsid: 1, sulfur: 0.25 }, // Only if it dies before it bursts
  
-  amoeba: {}, amoebaHalf: {}, amoebaQuarter: { lipid: 0.12, enzyme: 0.06 },
-  grazer: { lime: 0.35, lipid: 0.2 }, bell: { lipid: 0.4 }, glimmer: {}, cleaner: {}, outrider: { enzyme: 0.1 }
+  amoeba: {}, amoebaHalf: {}, amoebaQuarter: { lipid: 0.3, enzyme: 0.06 },
+  grazer: { lime: 0.35, lipid: 0.4 }, bell: { lipid: 1.2 }, glimmer: {}, cleaner: {}, outrider: { enzyme: 0.1 }
 };
 
 module.exports = function createItems(ctx) {
@@ -100,7 +100,7 @@ module.exports = function createItems(ctx) {
     if (npc.variant === 'sentinel') return roll(richer({ enzyme: 0.5, lipid: 0.5 }));
     if (npc.variant === 'dickinsonia') return roll(richer({ lipid: 1, enzyme: 0.7, silica: 0.4 }));
     if (npc.variant) return roll(richer(WILD_LOOT[npc.variant] || { lipid: 0.05 }));
-    if (npc.type === 'cell') return roll(richer({ nucleotide: 1, enzyme: 0.35, lipid: 0.25 }));
+    if (npc.type === 'cell') return roll(richer({ nucleotide: 1, enzyme: 0.35, lipid: 0.7 })); // A first Protector takes two: about three cells
     return roll(richer({ enzyme: 0.06 }));
   }
 

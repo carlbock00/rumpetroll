@@ -696,7 +696,8 @@ function updateJoinButton() {
   if (joining?.cell && !myTadpoles.includes(joining.cell)) joining = {};
   joinBtn.classList.toggle('hidden', !joining && !(picked && canJoin(picked) && myTadpoles.filter(canJoin).length > 1));
   joinBtn.classList.toggle('active', !!joining);
-  joinBtn.textContent = !joining ? 'Join cells' : joining.cell ? 'Click the edge to join' : 'Click an edge (Esc: cancel)';
+  const isFinger = matchMedia('(pointer: coarse)').matches;
+  joinBtn.textContent = !joining ? 'Join cells' : joining.cell ? `${isFinger ? 'Tap' : 'Click'} the edge to join` : isFinger ? 'Tap an edge (here: cancel)' : 'Click an edge (Esc: cancel)';
   const leaving = joining ? 0 : leavers().flat().length, splitOffBtn = document.getElementById('splitOffBtn');
   splitOffBtn.classList.toggle('hidden', !leaving);
   splitOffBtn.textContent = leaving > 1 ? `Split off ${leaving}` : 'Split off';

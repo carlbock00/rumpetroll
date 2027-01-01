@@ -106,3 +106,9 @@ test('only a Leviathan has the heart for a forge, and only a Behemoth the lanter
   assert.match(Landmarks.ITEMS.heart.from, /Leviathan/);
   assert.match(Landmarks.ITEMS.lantern.from, /Behemoth/);
 });
+
+test('the first lipids are no hard work: a Protector takes two, and three wild cells or two jellyfish leave as many', () => {
+  const loot = source('items.js'), average = (line, kind) => Number(new RegExp(`${kind}: ([0-9.]+)`).exec(line)[1]);
+  const cell = /if \(npc\.type === 'cell'\) return roll\(richer\((\{.*?\})\)\)/.exec(loot)[1], bell = /bell: (\{.*?\})/.exec(loot)[1];
+  assert.ok(average(cell, 'lipid') * 3 >= 2 && average(bell, 'lipid') * 2 >= 2);
+});

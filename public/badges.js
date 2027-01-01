@@ -83,7 +83,8 @@ const Badges = (() => {
     if (of === 'farmers') return needs('filter') || (myTadpoles.some(t => t.type === 'bacteria') ? ['Select your bacterium and click “Farm”'] : !isCarried('tendril') && !myTadpoles.some(t => t.job === 'collector') ? ['A collar cell takes a tendril. Grabbers leave one when they die'] : ['Choose Collar cell for a cell under Upgrades, and bring it right above a bloom vent', 'Show the way', toBloom]);
     if (of === 'powerhouses') return needs('powerhouse') || helpForPowerhouse();
     if (of === 'supplied') return needs('nanotubes') || ['Select the collar cell, click “Nanotube”, then the Powerhouse. In the bubble its ATP is there for everybody, without a tube'];
-    return needs('nucleus') || (!m.cells ? ['First a tadpole has to become a cell'] : needs('differentiation') || ['Choose it for a cell under Upgrades']);
+    const fats = myTadpoles.reduce((n, t) => n + heldOf(t, 'lipid'), 0);
+    return needs('nucleus') || (!m.cells ? ['First a tadpole has to become a cell'] : needs('differentiation') || (fats < 2 ? [`It takes 2 lipids${fats ? ', you have one' : ''}. Wild cells and Bells, the jellyfish, leave them`] : ['Choose it for a cell under Upgrades']));
   }
   function helpOf(step, m) {
     const [text, ...more] = helpFor(step, m), run = more.at(-1), label = more.length > 1 ? more[0] : text;

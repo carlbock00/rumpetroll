@@ -159,7 +159,7 @@ module.exports = function createPages({ ranks, sessions, version }) {
       <h2>Guests</h2>
       <p>Without an account you play as a guest. A guest's colony is deleted eight days after the last visit.</p>
       <h2>Cookies</h2>
-      <p>There is one cookie. It remembers who you are for 30 days after your last visit. There is no advertising, and nothing here follows you to other sites.</p>
+      <p>${config.password ? 'There are two cookies. One remembers that you have entered the password of the game, the other' : 'There is one cookie. It'} remembers who you are for 30 days after your last visit. There is no advertising, and nothing here follows you to other sites.</p>
       <h2>Where</h2>
       <p>The game runs on servers of <a href="https://render.com/privacy" rel="noreferrer">Render</a>, which, like every web server, sees the internet address you connect from.${config.mailKey && html` Mails are sent by <a href="https://resend.com/legal/privacy-policy" rel="noreferrer">Resend</a>.`}</p>
       <h2>Your data is yours</h2>

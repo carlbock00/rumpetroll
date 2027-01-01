@@ -39,7 +39,7 @@
   // it moves by the stack.
   const ITEMS = {
     plankton: { name: 'Plankton', about: 'Tiny drifting life that everything out here lives on. Shares the room in a creature with its items.', from: 'open water, vents, creatures you kill and farming bacteria', uses: ['every upgrade, ability and job', 'Mitosis', 'Splitting'], stacks: true, color: '150, 255, 225' },
-    lipid: { name: 'Lipid', about: "Fatty molecules that close into bubbles: the first cell membranes.", from: 'vesicles by soup pools and in the Abyss, cells and jellies', color: '245, 190, 90' },
+    lipid: { name: 'Lipid', about: "Fatty molecules that close into bubbles: the first cell membranes.", from: 'wild cells, Bells (the jellyfish), and vesicles by soup pools and in the Abyss', color: '245, 190, 90' },
     silica: { name: 'Silica', about: "Glassy mineral. Good for hard, sharp skeletons.", from: 'ice crystals in Glacial Waters, floating pumice and harpooners', color: '150, 215, 245' },
     pyrite: { name: 'Pyrite', about: "Fool's gold, a mix of iron and sulfur that drives early chemistry.", from: 'pyrite nodules and meteorites', color: '240, 200, 90' },
     sulfur: { name: 'Sulfur', about: "Volcanic crystals. A key ingredient of toxins.", from: 'crystals round vents and in the Volcanic Rift', color: '255, 235, 70' },
@@ -227,7 +227,7 @@
     else if (l.kind === 'soup') {
       const angle = hash(cx, cy, 60) * Math.PI * 2, d = l.radius * 0.6;
       l.objects = [
-        ...ring('vesicles', 'v', 2, l.radius + 35, 20, 15, { lipid: 1 }),
+        ...ring('vesicles', 'v', 2, l.radius + 35, 20, 15, { lipid: 2 }),
         { id: `${l.id}:n0`, kind: 'spawner', x: l.x + Math.cos(angle) * d, y: l.y + Math.sin(angle) * d, radius: 24, hp: 300, drops: { ribozyme: 1, mitochondrion: 1 }, seed: l.seed % 1000 }
       ];
     }
@@ -257,7 +257,7 @@
       if (kind === 'pumice') result = { ...base, kind: 'pumice', radius: 24 + size * 9, hp: 40, drops: { silica: 0.5 } };
       else if (kind === 'ice') result = { ...base, kind, radius: 22 + size * 12, hp: 50, drops: { silica: 1 } };
       else if (kind === 'sulfur') result = { ...base, kind, radius: 19 + size * 5, hp: 45, drops: { sulfur: 1 } };
-      else if (kind === 'vesicles') result = { ...base, kind, radius: 20, hp: 15, drops: { lipid: 1 } };
+      else if (kind === 'vesicles') result = { ...base, kind, radius: 20, hp: 15, drops: { lipid: 2 } };
       else if (kind === 'pyrite') result = { ...base, kind: 'pyrite', radius: 23 + size * 7, hp: 70, drops: { pyrite: 1.2 } }; // What is named after something always holds some of it
       else result = { ...base, kind: 'meteorite', radius: 38 + size * 8, hp: 220, drops: { pyrite: 1, enzyme: 1, silica: 0.5 } };
       if (terrain && terrain.distanceAt(x, y) < result.radius + 6) result = null;

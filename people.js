@@ -26,6 +26,7 @@ const FASTEST = 800, LEAP = 2500;     // Pixels a second a creature can keep up,
 module.exports = function createPeople(ctx) {
   const { io, players, npcs } = ctx;
   const windows = new Map(); // name → its open windows (sockets); one plays, the others watch
+  const playedByHand = new Set(); // Names of those who have pressed something since the server started
   const maps = new Map();    // name → what it has explored, while it is here
   const issued = new Map();  // guest number → when, for those who have not connected yet
 
@@ -157,7 +158,7 @@ module.exports = function createPeople(ctx) {
     }
     if (player) player.isDead ? remove(player) : fallAsleep(player);
     if (windows.has(me.name)) return;
-    if (me.isGuest && isUntouched(me.name)) return forget(me.name); // Only had a look
+    if (me.isGuest && isUntouched(me.name)) return forget(me.name); // Only had a look, or wasn't a person at all
     saveMap(me.name);
     maps.delete(me.name);
   }
@@ -167,11 +168,12 @@ module.exports = function createPeople(ctx) {
   }
 
   // ---------- Asleep in the sea ----------
-  // A colony nobody would miss: one tadpole that has not eaten yet
+  // A colony nobody would miss: one plain tadpole that has not eaten yet. Or it has, but only by drifting about: many of
+  // those who look at a new address are programs, and never press anything
   function isUntouched(name) {
     const [c, ...more] = sleepersOf(name);
-    return !!c && !more.length && c.type === 'tadpole' && !c.food && !c.healthLevel && !c.strengthLevel && !c.capacityLevel &&
-      !c.perks.length && !Object.keys(c.items).length && ctx.xpOf(name) === 0;
+    return !!c && !more.length && c.type === 'tadpole' && !c.healthLevel && !c.strengthLevel && !c.capacityLevel && !c.perks.length && !Object.keys(c.items).length &&
+      (playedByHand.has(name) ? !c.food && ctx.xpOf(name) === 0 : ctx.levelOf({ name }) === 1);
   }
 
   // creatures: cleaned up
@@ -316,6 +318,7 @@ module.exports = function createPeople(ctx) {
 
   function register(socket) {
     const mine = () => players[socket.id];
+    socket.on('touched', () => playedByHand.add(socket.data.me.name));
     // Its creature closest to an enemy, many times a second: what wild creatures go by
     socket.on('move', (data) => {
       const player = mine();
@@ -472,6 +475,7 @@ module.exports = function createPeople(ctx) {
     dismiss(name, why);
     for (const n of sleepersOf(name)) delete npcs[n.id];
     saves.dropAll(name);
+    playedByHand.delete(name);
     ctx.forgotten(name);
   }
 
