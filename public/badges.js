@@ -72,7 +72,7 @@ const Badges = (() => {
   const hasJob = (job) => myTadpoles.some(t => t.job === job);
   function helpFor({ of }, m) {
     if (of === 'minerals') return needs('minerals') || [''];
-    if (of === 'fields') return ['Break its Protector, and its workers come over to you', 'Show the way', toOre];
+    if (of === 'fields') return ['Beat the fighters that come out, and then break its Protector', 'Show the way', toOre];
     if (of === 'smelts') return !hasJob('drill') ? ['Choose Drill for a cell under Upgrades, and bring it right above the ore'] : !hasJob('smelter') ? ['Choose Smelter for a cell close by, in the bubble of a Protector'] : ['Select the drill, click “Nanotube”, then the smelter'];
     if (of === 'forges') return isCarried('heart') ? ['You have one. Choose Forge for a cell under Upgrades'] : ['As long as you need one, a Leviathan comes by every few minutes'];
     if (of === 'scales') return [!hasJob('forge') ? 'A forge makes them' : !hasJob('press') ? 'The forge needs lipid, too: choose Lipid press for a cell' : 'Link the smelter and the lipid press to the forge'];

@@ -515,6 +515,7 @@ const Combat = (() => {
     }
     for (const b of bursts) {
       const q = (now - b.at) / BURST_TIME, out = 1 - (1 - q) ** 3, size = 12 + 20 * b.power, rgb = b.crit ? '255, 214, 120' : '255, 240, 232';
+      if (q >= 1) continue; // A picture that took long comes too late for it, and it would only grow and grow
       drawGlow(b.x, b.y, size * (0.8 + 0.7 * out), rgb, (b.crit ? 0.85 : 0.45 + 0.3 * b.power) * (1 - q) ** 2);
       drawGlint(b.x, b.y, size * (0.55 + 0.5 * out), (1 - q) ** 1.5);
       ctx.strokeStyle = `rgba(${rgb}, ${0.6 * (1 - q) ** 1.5})`; // A ripple, open to the side the blow came from

@@ -24,7 +24,7 @@ const WORKERS = new Set(['drill', 'smelter', 'press', 'forge', 'storage', 'power
 // ---------- What one looks like ----------
 const at = (table, level) => table[Math.min(table.length, level) - 1];
 const PLAN = { // By level, from 1 to 9
-  protectors: [1, 1, 1, 2, 2, 2, 3, 3, 3], bubble: [0, 1, 1, 1, 2, 2, 2, 3, 3], walls: [0, 2, 3, 3, 4, 4, 6, 7, 8], glands: [0, 0, 1, 1, 2, 2, 3, 3, 4],
+  protectors: [1, 1, 1, 2, 2, 2, 3, 3, 3], bubble: [0, 1, 1, 1, 2, 2, 2, 3, 3], walls: [0, 2, 3, 3, 4, 4, 6, 7, 8], glands: [0, 0, 0, 1, 2, 2, 3, 3, 4],
   packs: [0, 0, 1, 1, 2, 2, 2, 3, 3], singles: [1, 2, 1, 2, 1, 2, 3, 2, 3], bite: [0, 0, 1, 1, 2, 2, 3, 3, 4], guards: [1, 2, 2, 3, 3, 4, 5, 6, 8], grown: [0, 1, 2, 2, 3, 3, 4, 4, 5],
   drills: [1, 1, 2, 2, 2, 3, 3, 4, 4], smelters: [0, 1, 1, 1, 1, 2, 2, 2, 2], presses: [0, 0, 0, 1, 1, 1, 1, 1, 2], store: [0, 0, 1, 1, 1, 2, 2, 3, 3]
 };

@@ -187,7 +187,7 @@ const Dust = (() => {
       ctx.globalCompositeOperation = 'source-over';
     },
     bubble(p) { const q = p.age / p.last; drawBubble(p.sx, p.sy - p.age * p.rise, p.size, 0.85 * (1 - q) * min(1, p.age * 8)); },
-    flash(p) { const q = p.age / p.last; drawGlow(p.sx, p.sy, p.size * (1 + 1.3 * q), p.tone.map(round).join(', '), 0.8 * (1 - q) ** 2); }
+    flash(p) { const q = p.age / p.last; drawGlow(p.sx, p.sy, p.size * (1 + 1.3 * q), p.tone.map(round).join(', '), 0.8 * (1 - min(1, q)) ** 2); }
   };
   const FLOATS = new Set(['bubble', 'flash']), PALE = new Set(['scrap', 'tail', 'rod', 'grain']);
   const SHADOW = { shard: 0.42, ball: 0.34, picture: 0.34, rod: 0.34, item: 0.34, tail: 0.2, scrap: 0.12 }; // How dark

@@ -28,7 +28,8 @@ float highAt(vec2 q) {
 float map(vec3 p) {
   float z = p.z + DEPTH;
   if (z > uFace.x + 4.) return z - uFace.x;
-  return (z - highAt(p.xy) + 3.) * .62; // All that is lower than this is the floor itself
+  float h = highAt(p.xy);
+  return (z - h + mix(14., 3., min(1., h))) * .62; // All that is lower than this is the floor itself. Away from the ore so far below it that no pixel brushes past it
 }
 vec3 colorAt(vec3 p, vec3 n, inout vec3 shine) {
   float z = p.z + DEPTH, deep = deepOf(p), open = openAt(p, n), light = sunAt(p + n);
