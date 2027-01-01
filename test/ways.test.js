@@ -45,3 +45,21 @@ test('whoever is in a narrow place gets out of it', () => {
     assert.ok(there >= 32, `only ${there} of 40 get out with a size of ${size}`);
   }
 });
+
+test('a journey right across the sea is found at once, and leads there', () => {
+  for (const [size, far] of [[9, 9000], [82, 9000], [110, 15000]]) {
+    seed = 5;
+    for (let n = 0; n < 8;) {
+      const x = (roll() - 0.5) * 50000, y = (roll() - 0.5) * 50000, way = roll() * Math.PI * 2, goal = { x: x + Math.cos(way) * far, y: y + Math.sin(way) * far };
+      if (Terrain.distanceAt(x, y) < Terrain.FAR || Terrain.distanceAt(goal.x, goal.y) < Terrain.FAR) continue;
+      n++;
+      const corners = Terrain.journeyTo(x, y, goal.x, goal.y, size);
+      assert.ok(corners, 'there is a way');
+      let at = { x, y };
+      for (const next of [...corners, goal]) {
+        assert.ok(arrives({ ...at, goal: next }, size) || Math.hypot(next.x - at.x, next.y - at.y) > 4400, 'from one corner to the next'); // So far arrives() swims
+        at = next;
+      }
+    }
+  }
+});

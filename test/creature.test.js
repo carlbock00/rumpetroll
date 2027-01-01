@@ -105,3 +105,10 @@ test('bacteria have levels like tadpoles', () => {
   assert.equal(c.maxHealth, 60 + 75 + 60); // There are three of them
   assert.equal(Creature.damage(c), 22);
 });
+
+test('where a creature is going is kept, if it is a place', () => {
+  const known = Creature.clean({ id: 'a', type: 'cell', x: 1, y: 2, goes: [5000.4, -700] });
+  assert.deepEqual(known.goes, [5000, -700]);
+  assert.equal(Creature.clean({ id: 'a', goes: ['north', null] }, known).goes, null);
+  assert.equal(Creature.clean({ id: 'a', goes: null }, known).goes, null);
+});

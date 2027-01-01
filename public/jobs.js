@@ -58,6 +58,7 @@ function initJobs() {
   Home.init();
   Safety.init();
   Vents.init();
+  Journeys.init();
   Badges.init();
   Sound.init();
   setInterval(workJobs, 1000);

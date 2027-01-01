@@ -663,12 +663,9 @@
   const sees = (a, b) => freeLine(a.x, a.y, b.x, b.y, 0);
 
   // ---------- Finding a way round ----------
-  // The way from one point to another as a list of places to swim to, straight
-  // where possible. If there is none within reach, as close as it gets. Whoever is in a narrow place first
-  // goes wherever there is more room
-  function wayTo(ax, ay, bx, by, radius, limit = 3500) {
-    radius = Math.min(radius, ROOMIEST);
-    const small = radius < 20, G = small ? 20 : 32, need = small ? 6 : radius; // Pores are narrow: sliding along the walls does the rest
+  // From one knot of a net to the next, until it is as close as one mesh (A*). look(from, i, j, di, dj): what it is like
+  // to go there, { times: how much longer it seems, ... }, or null. Returns the knot it got to, each with the one before in `from`
+  function search(ax, ay, bx, by, G, limit, eager, room, look) {
     const key = (i, j) => (i + 32768) * 65536 + j + 32768;
     const si = Math.round(ax / G), sj = Math.round(ay / G), ti = Math.round(bx / G), tj = Math.round(by / G);
     const guess = (i, j) => { const dx = Math.abs(i - ti), dy = Math.abs(j - tj); return (dx + dy - 0.5858 * Math.min(dx, dy)) * G; };
@@ -692,7 +689,7 @@
       }
       return top;
     };
-    const first = { i: si, j: sj, g: 0, h: guess(si, sj), from: null, done: false, room: Math.min(distanceAt(ax, ay), need) };
+    const first = { i: si, j: sj, g: 0, h: guess(si, sj), from: null, done: false, room };
     first.f = first.h;
     nodes.set(key(si, sj), first);
     push(first);
@@ -708,16 +705,31 @@
         if (!di && !dj) continue;
         const i = n.i + di, j = n.j + dj, k = key(i, j), old = nodes.get(k);
         if (old?.done) continue;
-        const clear = distanceAt(i * G, j * G);
-        if ((clear < need && clear <= n.room) || distanceAt((i - di / 2) * G, (j - dj / 2) * G) < Math.min(need, n.room) - 3) continue;
-        // A little extra for hugging walls
-        const g = n.g + (di && dj ? 1.4142 : 1) * G * (clear < need + 14 ? 1.25 : 1);
+        const shortest = n.g + (di && dj ? 1.4142 : 1) * G;
+        if (old && old.g <= shortest) continue;
+        const there = look(n, i, j, di, dj);
+        if (!there) continue;
+        const g = n.g + (shortest - n.g) * there.times;
         if (old && old.g <= g) continue;
-        const h = guess(i, j), next = { i, j, g, h, f: g + h * 1.02, from: n, done: false, room: Math.min(clear, need) };
+        const h = guess(i, j), next = { i, j, g, h, f: g + h * eager, from: n, done: false, room: there.room };
         nodes.set(k, next);
         push(next);
       }
     }
+    return best;
+  }
+  // The way from one point to another as a list of places to swim to, straight
+  // where possible. If there is none within reach, as close as it gets. Whoever is in a narrow place first
+  // goes wherever there is more room
+  function wayTo(ax, ay, bx, by, radius, limit = 3500) {
+    radius = Math.min(radius, ROOMIEST);
+    const small = radius < 20, G = small ? 20 : 32, need = small ? 6 : radius; // Pores are narrow: sliding along the walls does the rest
+    // A little extra for hugging walls
+    const best = search(ax, ay, bx, by, G, limit, 1.02, Math.min(distanceAt(ax, ay), need), (n, i, j, di, dj) => {
+      const clear = distanceAt(i * G, j * G);
+      if ((clear < need && clear <= n.room) || distanceAt((i - di / 2) * G, (j - dj / 2) * G) < Math.min(need, n.room) - 3) return null;
+      return { times: clear < need + 14 ? 1.25 : 1, room: Math.min(clear, need) };
+    });
     const reached = best.h < G, points = [];
     for (let n = best; n.from; n = n.from) points.unshift({ x: n.i * G, y: n.j * G });
     if (reached) points.push({ x: bx, y: by });
@@ -733,6 +745,32 @@
     }
     way.reached = reached;
     return way;
+  }
+
+  // Right across the sea, in large steps: the corners on the way, without the goal itself. From one to the next wayTo()
+  // knows the way. null if it finds none
+  const LEAGUE = 128;
+  function journeyTo(ax, ay, bx, by, size, limit = 6000) {
+    for (const need of [Math.min(size + 10, ROOMIEST), 40, 24]) {
+      if (need > size + 10) continue;
+      const spot = (n) => (n.from ? { x: n.i * LEAGUE, y: n.j * LEAGUE } : { x: ax, y: ay });
+      const best = search(ax, ay, bx, by, LEAGUE, limit, 1.05, 0, (n, i, j) => {
+        const p = spot(n), x = i * LEAGUE, y = j * LEAGUE;
+        return distanceAt(x, y) >= need && freeLine(p.x, p.y, x, y, need - 4) ? { times: 1, room: 0 } : null;
+      });
+      if (best.h >= LEAGUE * 1.5) continue;
+      const points = [], corners = [];
+      for (let n = best; n.from; n = n.from) points.unshift(spot(n));
+      for (let from = { x: ax, y: ay }, k = 0; k < points.length;) { // Leave out what can be cut across
+        let far = k;
+        while (far + 1 < points.length && freeLine(from.x, from.y, points[far + 1].x, points[far + 1].y, need - 4)) far++;
+        if (far === points.length - 1 && freeLine(from.x, from.y, bx, by, need - 4)) break;
+        corners.push(from = points[far]);
+        k = far + 1;
+      }
+      return corners;
+    }
+    return null;
   }
 
   // Where a creature should head right now to get to a goal: the goal itself, or
@@ -825,7 +863,7 @@
   }
 
   const api = {
-    KINDS, CHUNK, STEP, N, FAR, SOLID, chunkAt, distanceAt, heatAt, normalAt, collide, clearSpot, openAngle, freeLine, sees, wayTo, headFor, atDeadEnd,
+    KINDS, CHUNK, STEP, N, FAR, SOLID, chunkAt, distanceAt, heatAt, normalAt, collide, clearSpot, openAngle, freeLine, sees, wayTo, journeyTo, headFor, atDeadEnd,
     structuresNear, geodesNear, geodeById, heartsNear, byId, setBroken, noise
   };
   Landmarks.useTerrain(api); // Its objects have to stand in free water

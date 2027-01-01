@@ -57,6 +57,7 @@ const FIELDS = {
   radius: number(5, 45), // Grows while it turns into a cell
   health: number(-1e5, 1e5), food: number(0, 1e5), atp: number(0, Structures.STORAGE.atp),
   ebb: number(0, 1), circle: whole(300), // Of a Protector: how much of its circle is gone, and how wide that is right now
+  goes: (v) => (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? v.map(at => clamp(Math.round(at), -EDGE, EDGE)) : null), // Where it is going, if that is far
   guards: (v) => word(v), gathers: (v) => word(v), // The id of the Protector it swims round, or brings plankton to
   bare: flag,                             // It has just attacked another player, so no circle protects it
   act, perks, body, items, lines: words(12), outs: words(12), group: (v) => word(v), // lines: its nanotubes, outs: those that start at it

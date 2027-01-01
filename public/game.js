@@ -1089,26 +1089,28 @@ canvas.addEventListener('click', (e) => {
     attackTarget = clickedEntity;
     moveTarget = null;
     wentOnTo.delete(clickedEntity.id);
-  } else {
-    // Move to location - check if any selected creature can actually move
-    const selectedCreatures = myTadpoles.filter(t => selectedTadpoles.has(t.id));
-
-    const creaturesCanMove = selectedCreatures.filter(takesOrders);
-
-    if (creaturesCanMove.length > 0) {
-      const grips = gripsOf(creaturesCanMove);
-      // Set per-creature targets for selected creatures that can move
-      creaturesCanMove.forEach(t => {
-        t.moveTarget = { x: worldX, y: worldY, grips };
-        t.attackTarget = null;
-        t.collectFoodAt = null; // Clear auto-collect
-      });
-      // Keep global for backwards compatibility
-      moveTarget = { x: worldX, y: worldY, grips };
-      attackTarget = null;
-    }
-  }
+  } else sendSelected(worldX, worldY);
 });
+// A click in the water, or on the map (journeys.js)
+function sendSelected(x, y) {
+  // Check if any selected creature can actually move
+  const selectedCreatures = myTadpoles.filter(t => selectedTadpoles.has(t.id));
+
+  const creaturesCanMove = selectedCreatures.filter(takesOrders);
+
+  if (creaturesCanMove.length > 0) {
+    const grips = gripsOf(creaturesCanMove);
+    // Set per-creature targets for selected creatures that can move
+    creaturesCanMove.forEach(t => {
+      t.moveTarget = { x, y, grips };
+      t.attackTarget = null;
+      t.collectFoodAt = null; // Clear auto-collect
+    });
+    // Keep global for backwards compatibility
+    moveTarget = { x, y, grips };
+    attackTarget = null;
+  }
+}
 
 canvas.addEventListener('contextmenu', (e) => {
   e.preventDefault();

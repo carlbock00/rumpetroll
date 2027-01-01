@@ -742,6 +742,8 @@ function doingOf(tad) {
   if (tad.isHibernating) return `gives birth in ${Math.max(1, Math.ceil((tad.hibernationStartTime + hibernationDuration(tad) - Date.now()) / 1000))} s`;
   if (Works.statusFor(tad)?.is === 'lacks') return 'needs something';
   if (tad.health < maxHealthOf(tad) * 0.35) return 'badly hurt';
+  const trip = Journeys.tripOf(tad);
+  if (trip?.far > Journeys.FAR) return `on its way · ${Journeys.inTime(trip.left)}`;
   return hasOrders(headOf(unitOf(tad))) || hasOrders(tad) ? 'on its way' : tad.isFarming ? 'farms' : '';
 }
 function drawCreatureArrows() { // In pixels of the screen, see onGlass()

@@ -1,5 +1,5 @@
 // One of ours is attacked where nobody is looking: it calls, with its name, what is left of its health
-// and an arrow that shows the way. A click leads there. On the maps and at the edge of the screen it is
+// and an arrow that shows the way. Calmer ones only say something, as when they have arrived. A click leads there. On the maps and at the edge of the screen it is
 // marked as well. Loaded before game.js, sharing its scope.
 const Alerts = (() => {
   const CALLS_FOR = 7000;       // After the last blow, or its death, in ms
@@ -26,11 +26,19 @@ const Alerts = (() => {
     }
     Object.assign(calls.get(key), { tad, name: titleOf(tad), foe: nameOf(foe), at: now, isDead: false });
   }
+  // Something good. Nobody needs to hear what they see
+  function tell(tad, words) {
+    if (isSecondaryWindow || isDead || isSeen(tad)) return;
+    const key = `says ${tad.id}`;
+    if (!calls.has(key)) calls.set(key, { row: makeRow(key) });
+    Object.assign(calls.get(key), { tad, name: titleOf(tad), at: Date.now(), isDead: false, words });
+    Sound.play('found');
+  }
   // It died of it
   function lost(tad) {
     for (const call of calls.values()) if (call.tad === tad) Object.assign(call, { isDead: true, at: Date.now() });
   }
-  const isCalling = (tad) => [...calls.values()].some(call => !call.isDead && (call.tad === tad || sameBody(call.tad, tad)));
+  const isCalling = (tad) => [...calls.values()].some(call => !call.isDead && !call.words && (call.tad === tad || sameBody(call.tad, tad)));
 
   function goTo(key) {
     const call = calls.get(key);
@@ -58,15 +66,16 @@ const Alerts = (() => {
     }
     const shown = [...calls.values()].sort((a, b) => b.at - a.at).slice(0, MOST), rows = shown.map(call => call.row);
     if ([...box.children].some((row, i) => row !== rows[i]) || box.children.length !== rows.length) box.replaceChildren(...rows);
-    for (const { row, tad, name, foe, isDead: died } of shown) {
+    for (const { row, tad, name, foe, isDead: died, words: said } of shown) {
       const [way, words, health] = row.children, [who, what] = words.children; // Its name, and what happens to it
       row.classList.toggle('died', died);
+      row.classList.toggle('calm', !!said);
       way.style.rotate = `${Math.atan2(tad.y - camera.y, tad.x - camera.x).toFixed(2)}rad`;
       who.textContent = name;
-      what.textContent = died ? 'has died' : `is under attack${foe ? ` · ${foe}` : ''}`;
+      what.textContent = said || (died ? 'has died' : `is under attack${foe ? ` · ${foe}` : ''}`);
       health.firstChild.style.width = `${Math.round(Math.max(0, Math.min(1, tad.health / maxHealthOf(tad))) * 100)}%`;
     }
   }
 
-  return { raise, lost, isCalling, update };
+  return { raise, tell, lost, isCalling, update };
 })();

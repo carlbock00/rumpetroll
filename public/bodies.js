@@ -518,6 +518,7 @@ function girthOf(tad) {
 const pilots = new Map(); // body id → where its middle is; terrain.js remembers its way by this
 function headRound(tad, goal) {
   const body = bodyOf(tad), girth = girthOf(tad);
+  goal = Journeys.legOf(tad, goal) || goal; // Of a long way only the next part
   if (!body) return Terrain.headFor(tad, goal, girth);
   const off = offCentre(tad), { id } = tad.body, across = body.forward + Math.PI / 2;
   if (!pilots.has(id)) pilots.set(id, {});

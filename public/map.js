@@ -323,10 +323,37 @@ const SeaMap = (() => {
         g.lineWidth = 3.4; g.strokeStyle = 'rgba(3, 12, 24, 0.95)'; g.stroke();
         g.fillStyle = 'rgb(255, 226, 120)'; g.fill();
       } else pin(g, px, py, r, tad.hasProtector ? 'rgb(236, 255, 252)' : tad.type === 'tadpole' ? 'rgb(120, 214, 255)' : 'rgb(120, 240, 200)', { corners: tad.type === 'cell' ? 8 : 0 });
-      mark(f, CREATURE, px, py, r, () => ({ title: `Your ${bodyOf(tad) ? `creature of ${bodyOf(tad).mates.length} cells` : kindOf(tad).name}`, about: tad === head ? 'You are here' : '' }));
+      mark(f, CREATURE, px, py, r, () => ({ tad, title: `Your ${bodyOf(tad) ? `creature of ${bodyOf(tad).mates.length} cells` : kindOf(tad).name}`, about: tad === head ? 'You are here' : doingOf(tad) }));
     }
     // Pushed away: the way back to us
     if (!isOn(f, across(f, camera.x), down(f, camera.y), -6)) edgePin(g, f, camera.x, camera.y, size, 'rgb(255, 226, 120)', () => ({ title: 'You', about: 'Your creatures are in this direction' }));
+  }
+
+  // ---------- Where they are going ----------
+  // The whole way, in dots that run along it, and a flag where it ends
+  function paintTrips(g, f, isLarge) {
+    const done = new Set(), color = '255, 226, 120';
+    for (const tad of myTadpoles) {
+      const trip = Journeys.tripOf(tad), goal = trip?.points.at(-1), key = goal && `${round(goal.x)},${round(goal.y)},${anchorOf(tad).id}`;
+      if (!trip || trip.far < 260 || done.has(key)) continue;
+      done.add(key);
+      const spots = trip.points.map(p => [across(f, p.x), down(f, p.y)]), [px, py] = spots.at(-1), high = isLarge ? 15 : 9;
+      g.save();
+      g.lineCap = g.lineJoin = 'round';
+      for (const [wide, style] of [[isLarge ? 4.5 : 3.5, 'rgba(3, 12, 24, 0.6)'], [isLarge ? 2.4 : 1.7, `rgba(${color}, 0.95)`]]) {
+        g.lineWidth = wide; g.strokeStyle = style;
+        g.setLineDash([0.1, isLarge ? 8 : 6]);
+        g.lineDashOffset = -performance.now() / 90;
+        g.beginPath(); for (const [x, y] of spots) g.lineTo(x, y); g.stroke();
+      }
+      g.setLineDash([]);
+      for (const [wide, style] of [[3.4, 'rgba(3, 12, 24, 0.95)'], [1.4, '#fff']]) { g.lineWidth = wide; g.strokeStyle = style; g.beginPath(); g.moveTo(px, py); g.lineTo(px, py - high); g.stroke(); }
+      g.beginPath(); g.moveTo(px, py - high); g.lineTo(px + high * 0.72, py - high * 0.72); g.lineTo(px, py - high * 0.42); g.closePath();
+      g.lineWidth = 1; g.strokeStyle = 'rgba(3, 12, 24, 0.95)'; g.stroke(); g.fillStyle = `rgb(${color})`; g.fill();
+      g.restore();
+      const unit = unitOf(tad), name = bodyOf(tad) ? `Body of ${matesOf(tad).length}` : kindOf(tad).name;
+      mark(f, STRAND, px + high * 0.3, py - high * 0.6, high * 0.6, () => ({ title: `${name}: there in ${Journeys.inTime(trip.left)}`, about: '', unit }));
+    }
   }
 
   // ---------- Something one is looking for ----------
@@ -373,6 +400,7 @@ const SeaMap = (() => {
       dot(g, px, py, isLarge ? 5 : 3, 'rgba(150, 180, 220, 0.5)');
       mark(f, PLACE, px, py, 3, () => ({ title: 'The middle of the sea', about: 'New colonies begin around here' }));
     }
+    paintTrips(g, f, isLarge);
     paintCreatures(g, f, isLarge);
     paintSought(g, f, isLarge);
     if (pointer?.map === f && pointer.isFinger) {
@@ -414,8 +442,8 @@ const SeaMap = (() => {
     const at = seaAt(f, x, y), reach = isFinger ? 18 : 7;
     const [thing] = things.map(({ rank, far, tell }) => ({ rank, tell, far: far(x, y) })).filter(o => o.far <= reach).sort((a, b) => a.rank - b.rank || a.far - b.far);
     if (!thing && !isExplored(at.x, at.y)) return { title: 'Not explored yet' };
-    const { title, about, isWater } = thing ? thing.tell() : tellWater(at);
-    return { title, about, where: `${isWater ? '' : `${Biomes.BIOMES[Biomes.idAt(at.x, at.y)].name} · `}${steps(at.x)}, ${steps(-at.y)}` };
+    const { title, about, isWater, tad } = thing ? thing.tell() : tellWater(at);
+    return { title, about, tad, where: `${isWater ? '' : `${Biomes.BIOMES[Biomes.idAt(at.x, at.y)].name} · `}${steps(at.x)}, ${steps(-at.y)}` };
   }
 
   let pointer = null; // { map, x, y: there; atX, atY: on the screen; isFinger, until }
@@ -426,16 +454,47 @@ const SeaMap = (() => {
       if (told) tip.classList.add('hidden');
       return void (told = '');
     }
-    const { title, about, where } = whatIsAt(pointer.map, pointer), now = [title, about, where, pointer.atX, pointer.atY].join('|');
+    const { title, about, where, tad } = whatIsAt(pointer.map, pointer), does = pointer.map === large ? wouldDo(tad) : '', now = [title, about, where, does, pointer.atX, pointer.atY].join('|');
     if (now === told) return;
     told = now;
     const part = (tag, className, textContent) => Object.assign(document.createElement(tag), { className, textContent });
     tip.replaceChildren(part('strong', '', title), ...(about ? [part('p', '', about)] : []), ...(where ? [part('p', 'where', where)] : []));
+    if (does && pointer.isFinger) { // Nobody points at things with a finger before they tap
+      const { map: f, x, y } = pointer, button = Object.assign(part('button', 'map-send', does), { type: 'button' });
+      button.onclick = () => { act(f, x, y); pointer = null; };
+      tip.append(button);
+    } else if (does) tip.append(part('p', 'tip-hint', `Click: ${does[0].toLowerCase()}${does.slice(1)}`));
     tip.classList.remove('hidden');
     const { width, height } = tip.getBoundingClientRect(), { atX, atY, isFinger } = pointer;
     const x = isFinger ? atX - width / 2 : atX + 14 + width > innerWidth - 8 ? atX - width - 12 : atX + 14;
     const y = isFinger ? (atY - height - 24 > 8 ? atY - height - 24 : atY + 24) : atY + 16 + height > innerHeight - 8 ? atY - height - 10 : atY + 16;
     Object.assign(tip.style, { left: `${clamp(x, 8, innerWidth - width - 8)}px`, top: `${max(8, y)}px` });
+  }
+
+  // ---------- Sending somebody there ----------
+  // What a click there does, in words. tad: one of ours that lies there
+  const isTaken = (tad) => !!tad && !selectedTadpoles.has(tad.id);
+  function wouldDo(tad) {
+    if (isTaken(tad)) return 'Select it';
+    const who = tad ? '' : Journeys.whoGoes();
+    return who && `Send ${who} here`;
+  }
+  function act(f, x, y) {
+    const { tad } = whatIsAt(f, { x, y });
+    if (isTaken(tad)) {
+      moveTarget = attackTarget = null; // The others go on with what they were told
+      selectThose(matesOf(tad));
+      updateSelectionCount();
+      return say(`${Journeys.whoGoes()} selected`);
+    }
+    const who = Journeys.whoGoes();
+    if (tad || !Journeys.sendTo(seaAt(f, x, y))) return;
+    const trip = Journeys.tripOf(activeCreature() || myTadpoles[0]);
+    say(`${who} ${who.endsWith('s') ? 'are' : 'is'} on ${who.endsWith('s') ? 'their' : 'its'} way${trip ? ` · ${Journeys.inTime(trip.left)}` : ''}`);
+  }
+  function say(words) {
+    note.textContent = words;
+    note.classList.remove('read');
   }
 
   // ---------- Pushing it about ----------
@@ -513,6 +572,7 @@ const SeaMap = (() => {
       if (isDragging) return;
       if (f === small) open();
       else if (e.pointerType === 'touch') point(e, { isFinger: true, until: Date.now() + TOLD_FOR });
+      else act(f, ...local(e));
     });
   }
 
@@ -599,7 +659,7 @@ const SeaMap = (() => {
     if (e.key === 'Escape') { e.stopPropagation(); close(); }
     else if (['r', 't', 'u', 'v', 'b'].includes(e.key.toLowerCase()) && !e.ctrlKey && !e.metaKey && !e.altKey) close(); // Another window takes its place
   }, true);
-  if (matchMedia('(pointer: coarse)').matches) note.textContent = 'Drag to move around. Tap anything to see what it is.';
+  if (matchMedia('(pointer: coarse)').matches) note.textContent = 'Tap a place to send the selected creature there. Drag to move the map.';
 
   return { draw, open, close, seek, soughtNow, get isOpen() { return isOpen(); }, view: () => ({ ...(isOpen() ? large : small) }) };
 })();
