@@ -17,6 +17,7 @@ const HEALS = 10 * 60000;                // Whoever comes back within this time 
 const WATCHES = 230;                     // So far from its skin it goes for whoever comes
 const RETURNS = 60 * 60000;              // After this long without anybody there, another brood settles
 const HOLDS = 620;                       // A Protector with an open bubble this close to the middle holds the field
+const ON_TOP = 380;                      // Whoever had a base so close to it before anybody has seen a wild colony there keeps their place
 const COLOR = '#b4573a';
 const WORKERS = new Set(['drill', 'smelter', 'press', 'forge', 'storage', 'power', 'collector', 'wall', 'spikes']); // They go with the winner
 
@@ -90,6 +91,8 @@ function createWild(ctx) {
   const awake = new Map();               // field id → { field, name, seenAt, count, shift }
   const hurt = new Map();                // field id → { at, cells }: those who were left when the last player went away
   const holders = new Map();             // field id → the player who holds it
+  const met = new Set();                 // Ids of fields where somebody has seen a wild colony
+  let isSurveyed = false;                // Nobody settles before it is known who has a base where
   const cellsOf = (w) => ctx.sleepersOf(w.name);
   const isBack = (id, now) => now - Math.max(state[id]?.fell || 0, state[id]?.held || 0) > RETURNS;
   const lives = (field, now = Date.now()) => !holders.has(field.id) && isBack(field.id, now);
@@ -97,6 +100,7 @@ function createWild(ctx) {
   function settle(field, now) {
     const was = hurt.get(field.id), creatures = was && now - was.at < HEALS ? was.cells : Creature.cleanAll(layoutOf(field));
     hurt.delete(field.id);
+    met.add(field.id);
     const name = [...awake.values()].some(w => w.name === field.name) ? `${field.name} II` : field.name; // Of the same name, far away
     ctx.putInSea(name, creatures, now);
     for (const c of ctx.sleepersOf(name)) Object.assign(c, { isWild: true, wildOf: field.id, level: field.level, color: COLOR, asleepSince: Infinity });
@@ -111,6 +115,7 @@ function createWild(ctx) {
 
   // ---------- Every half second ----------
   function step(now = Date.now()) {
+    if (!isSurveyed) return;
     const places = ctx.places(), near = new Map();
     for (const p of places) for (const f of Ores.near(p.x, p.y, GOES)) near.set(f.id, Math.min(near.get(f.id) ?? Infinity, Math.hypot(f.x - p.x, f.y - p.y)));
     for (const [id, far] of near) {
@@ -127,15 +132,16 @@ function createWild(ctx) {
       watchOut(w, cells);
     }
   }
-  // It goes for whoever comes close, but for those in a bubble of their own
+  // It goes for whoever comes close, but for those in a bubble of their own. Somebody who has nothing but tadpoles yet it
+  // doesn't mind, unless they strike
   function watchOut(w, cells) {
     const homes = cells.filter(c => c.hasProtector && c.circle > 0);
     if (!homes.length) return;
     const shape = Base.shapeOf(homes), { x, y } = w.field;
     let closest = null, best = WATCHES;
     for (const player of Object.values(ctx.players())) {
-      if (player.isDead || player.isInactive) continue;
-      for (const c of player.creatures || []) {
+      if (player.isDead || player.isInactive || !player.creatures?.some(c => c.type === 'cell')) continue;
+      for (const c of player.creatures) {
         if (Math.abs(c.x - x) > 1400 || Math.abs(c.y - y) > 1400 || player.safe?.has(c.id)) continue;
         const gap = Base.gapIn(shape, c.x, c.y);
         if (gap < best) { best = gap; closest = { player, c }; }
@@ -189,13 +195,17 @@ function createWild(ctx) {
   }
   // Every few seconds
   function survey(owners, now = Date.now()) {
-    const there = new Map();
-    for (const [name, { cells }] of owners) for (const p of cells) {
-      if (!p.hasProtector || !(p.circle > 40)) continue;
-      for (const f of Ores.near(p.x, p.y, HOLDS)) if (!awake.has(f.id) && !there.has(f.id)) there.set(f.id, holders.get(f.id) === name || !holders.has(f.id) ? name : holders.get(f.id));
+    isSurveyed = true;
+    const there = new Map();             // field id → whoever could have it
+    for (const [name, { cells }] of owners) for (const p of cells) if (p.hasProtector) for (const f of Ores.near(p.x, p.y, HOLDS)) {
+      if (awake.has(f.id)) continue;
+      const isHolder = holders.get(f.id) === name, wasFirst = !met.has(f.id) && Math.hypot(p.x - f.x, p.y - f.y) < ON_TOP;
+      if (!isHolder && !wasFirst && (lives(f, now) || !(p.circle > 40))) continue; // Nobody gets it by just lying down beside a wild colony
+      there.set(f.id, [...(there.get(f.id) || []), name]);
     }
     for (const id of new Set([...holders.keys(), ...there.keys()])) {
-      if (there.has(id)) holders.set(id, there.get(id));
+      const names = there.get(id);
+      if (names) holders.set(id, names.includes(holders.get(id)) ? holders.get(id) : names[0]);
       else holders.delete(id);
       state[id] = { ...state[id], held: now };
       tell(id);

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { startServer, until } = require('./helpers');
+const { startServer, sleep, until } = require('./helpers');
 
 const dataDir = process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'rumpetroll-wild-'));
 const Ores = require('../public/ores');
@@ -42,6 +42,7 @@ function sea() {
     putInSea(name, creatures) { for (const c of creatures) { const npc = { ...Creature.clean(c), ownerName: name, isIdlePlayer: true, circle: c.hasProtector ? 150 : 0 }; npcs[npc.id] = Object.assign(npc, { maxHealth: npc.health }); } },
     atHome: (cells) => cells.map(c => Creature.forSaving(c)), shiftOf: () => null, work() {}, rise() {}, credit() {}, tell: (...what) => told.push(what), count: (...what) => counted.push(what)
   });
+  wild.survey(new Map());
   const kill = (npc, by) => { npc.health = 0; npc.struckBy = by; delete npcs[npc.id]; wild.died(npc); };
   return { wild, npcs, told, counted, players, places, kill, cells: (field) => Object.values(npcs).filter(c => c.wildOf === field.id) };
 }
@@ -96,13 +97,28 @@ test('with its last Protector its workers come over, its fighters go wild, and t
 });
 
 test('whoever settles there holds it, and an hour after the last one another brood comes', () => {
-  const { wild, places, cells } = sea(), field = ofLevel(3), now = Date.now(), home = { type: 'cell', hasProtector: true, circle: 200, x: field.x + 90, y: field.y };
+  const { wild, places, cells, kill } = sea(), field = ofLevel(3), now = Date.now(), home = { type: 'cell', hasProtector: true, circle: 200, x: field.x + 90, y: field.y };
+  const at = { x: field.x, y: field.y };
+  places.push(at);
+  wild.step(now - 60000);
+  places.length = 0;
+  wild.step(now - 30000);
+  wild.survey(new Map([['Ann', { cells: [home] }]]), now - 29000);
+  assert.ok(!wild.all()[field.id], 'nobody gets it by lying down beside them while they aren\'t in the sea');
+  places.push(at);
+  wild.step(now - 28000);
+  for (const p of cells(field).filter(c => c.hasProtector)) kill(p, null);
+  places.length = 0;
+  wild.survey(new Map([['Ann', { cells: [{ ...home, circle: 0 }] }]]), now - 1000);
+  assert.equal(wild.all()[field.id].by, null, 'not without a bubble');
   wild.survey(new Map([['Ann', { cells: [home] }]]), now);
   assert.equal(wild.all()[field.id].by, 'Ann');
   wild.survey(new Map([['Bob', { cells: [{ ...home, x: field.x - 200 }] }], ['Ann', { cells: [home] }]]), now + 3000);
   assert.equal(wild.all()[field.id].by, 'Ann', 'who was there first');
   wild.rename('Ann', 'Anna');
   assert.equal(wild.all()[field.id].by, 'Anna');
+  wild.survey(new Map([['Bob', { cells: [home] }], ['Anna', { cells: [] }]]), now + 6000);
+  assert.equal(wild.all()[field.id].by, 'Bob', 'once she has lost her Protector');
   wild.survey(new Map(), now + 2 * 60 * MINUTE);
   places.push({ x: field.x, y: field.y });
   wild.step(now + 2.9 * 60 * MINUTE);
@@ -114,16 +130,34 @@ test('whoever settles there holds it, and an hour after the last one another bro
   assert.ok(cells(field).length > 5 && !wild.all()[field.id]);
 });
 
+test('nobody settles on top of somebody\'s base, however long the server was off', () => {
+  const field = ofLevel(6), day = 24 * 60 * MINUTE, now = Date.now(), home = { type: 'cell', hasProtector: true, circle: 200, x: field.x, y: field.y + 60 }, first = sea();
+  first.wild.survey(new Map([['Ann', { cells: [home] }]]), now - day);
+  first.wild.save();
+  const put = [], wild = createWild({ io: { emit() {} }, npcs: () => ({}), players: () => ({}), places: () => [home], sleepersOf: () => [], putInSea: (name) => put.push(name), atHome: () => [], shiftOf: () => null, work() {}, rise() {}, credit() {}, tell() {}, count() {} });
+  wild.step(now);
+  assert.deepEqual(put, [], 'not before it is known who is where');
+  wild.survey(new Map([['Ann', { cells: [home] }]]), now + 1000);
+  wild.step(now + 1500);
+  assert.deepEqual(put, []);
+  assert.equal(wild.all()[field.id].by, 'Ann');
+});
+
 describe('in the real sea', () => {
   let server;
   before(async () => { server = await startServer(); });
   after(() => server.stop());
   test('one comes, strikes, and takes it', { timeout: 60000 }, async () => {
     const field = closest(1), window = await server.browser().play(), id = window.me.creatures[0].id, fighter = { type: 'cell', radius: 30, hasSword: true, cellStrengthLevel: 4, health: 300 }, isTheirs = (c) => c.isWild && c.wildOf === field.id;
-    window.put(field.x - 700, field.y, fighter);
+    window.put(field.x - 700, field.y);
     const home = await until(() => window.sees(c => isTheirs(c) && c.hasProtector && c.circle > 0), 'its Protector', 9000);
     assert.equal(home.level, 1);
-    assert.ok(window.sees(c => isTheirs(c) && c.job === 'drill') && !window.sees(c => isTheirs(c) && c.provoked), 'at peace so far');
+    assert.ok(window.sees(c => isTheirs(c) && c.job === 'drill'));
+    window.put(home.x - home.circle - 90, home.y);
+    await sleep(1500);
+    assert.ok(!window.sees(c => isTheirs(c) && c.provoked), 'a tadpole is nothing to them');
+    window.put(home.x - home.circle - 90, home.y, fighter);
+    await until(() => window.sees(c => isTheirs(c) && c.provoked), 'them to go for a cell');
     window.put(home.x - 75, home.y, fighter);
     window.say('attackNPC', { npcId: home.id, damage: 1, attackerId: id });
     await until(() => window.sees(c => isTheirs(c) && c.provoked && c.hasSword), 'those who defend it');
