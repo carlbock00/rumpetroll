@@ -1789,6 +1789,7 @@ function update(deltaTime = 1) {
             tad.vy += flow.y;
             tad.reachedTarget = currentMoveTarget;
             if (tad.moveTarget === currentMoveTarget) tad.moveTarget = null;
+            if (distance > 120 && atDeadEnd(tad)) spawnDamageText(tad.x, tad.y - 24, 0, girthOf(tad) > 40 ? 'Too large to get through' : 'No way through');
           }
           // Arrived - fixed-speed entities stop immediately, others coast
           if (isFixedSpeed) {

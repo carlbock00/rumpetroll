@@ -645,7 +645,10 @@
   }
 
   // Can a creature this wide go straight from one point to the other? 0 = can it see it?
+  // Distances are only known up to FAR, so nobody can ask for more room than this, however large they are
+  const ROOMIEST = FAR - 5;
   function freeLine(ax, ay, bx, by, radius = 0) {
+    radius = Math.min(radius, ROOMIEST);
     const far = Math.hypot(bx - ax, by - ay);
     if (far < 1) return true;
     const ux = (bx - ax) / far, uy = (by - ay) / far;
@@ -661,8 +664,10 @@
 
   // ---------- Finding a way round ----------
   // The way from one point to another as a list of places to swim to, straight
-  // where possible. If there is none within reach, as close as it gets
+  // where possible. If there is none within reach, as close as it gets. Whoever is in a narrow place first
+  // goes wherever there is more room
   function wayTo(ax, ay, bx, by, radius, limit = 3500) {
+    radius = Math.min(radius, ROOMIEST);
     const small = radius < 20, G = small ? 20 : 32, need = small ? 6 : radius; // Pores are narrow: sliding along the walls does the rest
     const key = (i, j) => (i + 32768) * 65536 + j + 32768;
     const si = Math.round(ax / G), sj = Math.round(ay / G), ti = Math.round(bx / G), tj = Math.round(by / G);
@@ -687,7 +692,7 @@
       }
       return top;
     };
-    const first = { i: si, j: sj, g: 0, h: guess(si, sj), from: null, done: false };
+    const first = { i: si, j: sj, g: 0, h: guess(si, sj), from: null, done: false, room: Math.min(distanceAt(ax, ay), need) };
     first.f = first.h;
     nodes.set(key(si, sj), first);
     push(first);
@@ -704,11 +709,11 @@
         const i = n.i + di, j = n.j + dj, k = key(i, j), old = nodes.get(k);
         if (old?.done) continue;
         const clear = distanceAt(i * G, j * G);
-        if (clear < need || distanceAt((i - di / 2) * G, (j - dj / 2) * G) < need - 3) continue;
+        if ((clear < need && clear <= n.room) || distanceAt((i - di / 2) * G, (j - dj / 2) * G) < Math.min(need, n.room) - 3) continue;
         // A little extra for hugging walls
         const g = n.g + (di && dj ? 1.4142 : 1) * G * (clear < need + 14 ? 1.25 : 1);
         if (old && old.g <= g) continue;
-        const h = guess(i, j), next = { i, j, g, h, f: g + h * 1.02, from: n, done: false };
+        const h = guess(i, j), next = { i, j, g, h, f: g + h * 1.02, from: n, done: false, room: Math.min(clear, need) };
         nodes.set(k, next);
         push(next);
       }
@@ -745,6 +750,12 @@
       if (!way.points.reached && narrow < radius) {
         const slimmer = wayTo(mover.x, mover.y, goal.x, goal.y, narrow, limit);
         if (slimmer.reached) way.points = slimmer;
+      }
+      // Shut in, for its size: but where it is it does fit, so it can go wherever there is as much room
+      const here = distanceAt(mover.x, mover.y);
+      if (!way.points.length && !way.points.reached && here < Math.min(radius, ROOMIEST)) {
+        const squeezed = wayTo(mover.x, mover.y, goal.x, goal.y, Math.max(22, here - 3), limit);
+        if (squeezed.reached) way.points = squeezed;
       }
       ways.set(mover, way);
     }
