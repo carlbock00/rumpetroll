@@ -4,7 +4,7 @@
 // The rules and numbers, known to the browser (home.js) and to the server (night.js).
 (function (root) {
   const isServer = typeof module !== 'undefined' && module.exports;
-  const Structures = isServer ? require('./structures') : root.Structures;
+  const Structures = isServer ? require('./structures') : root.Structures, GreatVents = isServer ? require('./greatvents') : root.GreatVents;
   const { hypot, max, min, round, abs, cos, sin, PI } = Math;
   const HOUR = 3600;             // Seconds
   const FADES_IN = HOUR / 2;     // Without ATP the circle shrinks: gone after this long
@@ -39,13 +39,20 @@
   }
   // p.circle: as reachOf() says, kept up to date by whoever looks after it
 
+  // Whoever holds a great vent has all of its ring under the bubble. p.span: how wide that part is right now
+  function spanOf(p) {
+    const l = p.span > 0 && GreatVents.near(p.x, p.y, GreatVents.REACH + 60)[0];
+    return l ? { x: l.x, y: l.y, r: p.span } : null;
+  }
+  const spanFor = (p, l) => (l && p.circle > 40 ? round(GreatVents.REACH * min(1, p.circle / Structures.protects(p, 'radius'))) : 0); // l: the vent it holds
+
   // ---------- Bubbles that grow together ----------
   // Two of one colony that come close reach out for each other. The skin pulls tight between them, as that of soap
   // does: what lies in between is inside as well, and both swell a little. So together they cover more than apart
   const LINKS = 0.6;             // They still reach each other this far apart. Of the smaller one's radius
   const SWELLS = 1.1;            // So much wider they are together
   const NECK = 1.1;              // How round the skin bends in between: the radius of that curve, of the smaller one's
-  const areLinked = (p, q, of) => hypot(p.x - q.x, p.y - q.y) < of(p) + of(q) + LINKS * min(of(p), of(q));
+  const areLinked = (a, b) => hypot(a.x - b.x, a.y - b.y) < a.own + b.own + LINKS * min(a.own, b.own); // Two discs. own: how wide each is by itself
   // The skin between two discs is part of a circle that rolls along both: where that lies. bend: its radius
   function neckOf(a, b, bend) {
     const d = hypot(b.x - a.x, b.y - a.y);
@@ -53,18 +60,19 @@
     const u = (d * d + (a.r + bend) ** 2 - (b.r + bend) ** 2) / (2 * d), h2 = (a.r + bend) ** 2 - u * u;
     return h2 > bend * bend ? { x: a.x, y: a.y, ux: (b.x - a.x) / d, uy: (b.y - a.y) / d, d, u, h: Math.sqrt(h2), bend, a, b } : null;
   }
-  // The shape of all bubbles of one colony: { discs: [{ x, y, r, p }], necks }. of: how wide one is.
+  // The shape of all bubbles of one colony: { discs: [{ x, y, r, own, p: whose }], necks }. of: how wide one is.
   // tie(p, q): how far two have grown together, from 0 to 1 (home.js lets them do so slowly)
   function shapeOf(protectors, of = (p) => p.circle || 0, tie = () => 1) {
-    const open = protectors.filter(p => p.hasProtector && of(p) > 0), discs = open.map(p => ({ x: p.x, y: p.y, r: of(p), p })), necks = [];
+    const open = protectors.filter(p => p.hasProtector && of(p) > 0), discs = open.map(p => ({ x: p.x, y: p.y, r: of(p), own: of(p), p })), necks = [];
+    for (const p of open) { const s = spanOf(p); if (s) discs.push({ ...s, own: s.r, p }); }
     if (discs.length < 2) return { discs, necks };
     const ties = discs.map(() => 0);
-    discs.forEach((a, i) => discs.forEach((b, k) => { if (i !== k && areLinked(a.p, b.p, of)) ties[i] = max(ties[i], tie(a.p, b.p)); }));
+    discs.forEach((a, i) => discs.forEach((b, k) => { if (a.p !== b.p && areLinked(a, b)) ties[i] = max(ties[i], tie(a.p, b.p)); }));
     discs.forEach((c, i) => { c.r *= 1 + (SWELLS - 1) * ties[i]; });
     discs.forEach((a, i) => discs.slice(i + 1).forEach(b => {
-      if (!areLinked(a.p, b.p, of)) return;
+      if (!areLinked(a, b)) return;
       // The sharper it bends, the thinner is what holds them together. Below that there is nothing between them
-      const least = min(a.r, b.r), full = NECK * least, d = hypot(b.x - a.x, b.y - a.y), bare = max(1, (d * d / 4 - least * least) / (2 * least)), t = tie(a.p, b.p);
+      const least = min(a.r, b.r), full = NECK * least, d = hypot(b.x - a.x, b.y - a.y), bare = max(1, (d * d / 4 - least * least) / (2 * least)), t = a.p === b.p ? 1 : tie(a.p, b.p);
       const neck = neckOf(a, b, d > a.r + b.r ? bare + (full - bare) * t : full * max(0.02, t));
       if (neck) necks.push(neck);
     }));
@@ -92,7 +100,7 @@
     while (left.size) {
       const [first] = left, discs = [first];
       left.delete(first);
-      for (const a of discs) for (const b of left) if (shape.necks.some(n => (n.a === a && n.b === b) || (n.a === b && n.b === a)) || hypot(a.x - b.x, a.y - b.y) < abs(a.r - b.r) + 1) { discs.push(b); left.delete(b); }
+      for (const a of discs) for (const b of left) if (shape.necks.some(n => (n.a === a && n.b === b) || (n.a === b && n.b === a)) || hypot(a.x - b.x, a.y - b.y) < a.r + b.r - 1) { discs.push(b); left.delete(b); }
       parts.push({ discs, necks: shape.necks.filter(n => discs.includes(n.a)) });
     }
     return parts;
@@ -117,14 +125,15 @@
     if (c.hasProtector && !Structures.isFrail(c)) return null;
     const open = creatures.filter(p => p.hasProtector && p.circle > 0);
     if (!open.length) return null;
-    if (open.length === 1) return hypot(c.x - open[0].x, c.y - open[0].y) <= open[0].circle ? open[0] : null;
+    if (open.length === 1 && !open[0].span) return hypot(c.x - open[0].x, c.y - open[0].y) <= open[0].circle ? open[0] : null;
     const shape = shapeOf(open);
     return gapIn(shape, c.x, c.y) <= 0 ? shape.discs.reduce((a, b) => (hypot(c.x - b.x, c.y - b.y) - b.r < hypot(c.x - a.x, c.y - a.y) - a.r ? b : a)).p : null;
   }
   // Which bubble it is in, also right after its owner has left: { x, y, r }, or null
   function bubbleOf(c, creatures) {
-    const p = creatures.find(o => o !== c && !c.hasProtector && o.hasProtector && hypot(c.x - o.x, c.y - o.y) <= reachOf(o));
-    return p ? { x: p.x, y: p.y, r: reachOf(p) } : null;
+    if (c.hasProtector) return null;
+    const all = creatures.filter(o => o !== c && o.hasProtector), { x, y, r } = [...all.map(p => ({ x: p.x, y: p.y, r: reachOf(p) })), ...all.map(spanOf)].find(b => b && hypot(c.x - b.x, c.y - b.y) <= b.r) || {};
+    return r ? { x, y, r } : null;
   }
   // How much of a blow gets through to one of them
   const softness = (c, creatures) => (c.hasProtector && !Structures.isFrail(c) ? Structures.ARMOUR : coverOf(c, creatures) ? SOFTENS : 1);
@@ -159,10 +168,10 @@
   // Every creature is in exactly one pool. Out of all bubbles only nanotubes connect it to others
   function poolsOf(creatures) {
     const homes = creatures.filter(isSettled), names = new Map(homes.map((p, i) => [p, i])), shape = shapeOf(homes, reaches);
-    for (const p of homes) for (const q of homes) {
-      if (names.get(p) === names.get(q) || !areLinked(p, q, reaches)) continue;
-      const old = names.get(q);
-      for (const [o, name] of names) if (name === old) names.set(o, names.get(p));
+    for (const a of shape.discs) for (const b of shape.discs) {
+      if (names.get(a.p) === names.get(b.p) || !areLinked(a, b)) continue;
+      const old = names.get(b.p);
+      for (const [o, name] of names) if (name === old) names.set(o, names.get(a.p));
     }
     return Structures.groupsBy(creatures, (c) => {
       const p = names.has(c) ? c : homes.length && gapIn(shape, c.x, c.y) <= 0 ? shape.discs.reduce((a, b) => (hypot(c.x - b.x, c.y - b.y) - b.r < hypot(c.x - a.x, c.y - a.y) - a.r ? b : a)).p : null;
@@ -377,7 +386,7 @@
 
   const api = {
     SOFTENS, OUTLAW, BY_HAND, FUEL, HAND_RANGE, NIGHT, DEFENDERS, BEGINNER_HOURS, GUARDS, GATHERERS, GUARD_BURNS, GUARD_RANGE,
-    idOf, canFight, reachOf, areLinked, shapeOf, gapIn, outOf, partsOf, skinOf, coverOf, bubbleOf, softness, leftAlone, isOnGuard, isGatherer, isOnDuty, isAtWork, guardsOf, gatherersOf, burnsOf, live, isSettled, poolsOf, poolOf, isBase, hoursOf, accountOf, homeOf, planGuards, pastOthers, isTooClose,
+    idOf, canFight, reachOf, spanOf, spanFor, shapeOf, gapIn, outOf, partsOf, skinOf, coverOf, bubbleOf, softness, leftAlone, isOnGuard, isGatherer, isOnDuty, isAtWork, guardsOf, gatherersOf, burnsOf, live, isSettled, poolsOf, poolOf, isBase, hoursOf, accountOf, homeOf, planGuards, pastOthers, isTooClose,
     broughtTo, scareOf, isSureOf, takerFor, shelterFor, planGatherers
   };
   if (isServer) module.exports = api;

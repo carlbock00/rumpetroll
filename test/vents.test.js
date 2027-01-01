@@ -41,7 +41,7 @@ test('there is one in most wide stretches of the sea, none next to the start, an
   assert.equal(GreatVents.byId('0,0'), null); // The reef at the start
   // Collar cells live twice as well there
   const small = Landmarks.landmarksNear(0, 0, 9000).find(l => l.kind === 'vent' && !GreatVents.isGreat(l));
-  assert.deepEqual([vent, small].map(l => Landmarks.ventFiltering(l.x, l.y, () => false)), [2, 1]);
+  assert.deepEqual([vent, small].map(l => Landmarks.ventFiltering(l.x, l.y)), [2, 1]);
 });
 
 test('it goes to whoever settles beside it with an open bubble, after a minute', () => {
@@ -55,6 +55,26 @@ test('it goes to whoever settles beside it with an open bubble, after a minute',
     s.pass(80);
     assert.equal(s.holder(), null);
   }
+});
+
+test('the bubble of whoever holds it covers all of its ring, and is one with the rest of the base', () => {
+  const Base = require('../public/base'), R = GreatVents.REACH, p = protector(vent, 250, { open: 1, atp: 50 });
+  p.circle = Base.reachOf(p);
+  const around = Array.from({ length: 24 }, (_, i) => ({ id: `c${i}`, type: 'cell', x: vent.x + Math.cos(i / 12 * Math.PI) * (R - 20), y: vent.y + Math.sin(i / 12 * Math.PI) * (R - 20) }));
+  const inside = (all) => around.filter(c => Base.coverOf(c, all)).length, { vents, pass } = sea({ A: { cells: [p] }, B: { cells: [] } });
+  assert.ok(inside([p]) < 12, 'its own bubble alone is smaller');
+  pass(70);
+  assert.equal(vents.heldBy('A', p)?.id, vent.id);
+  assert.equal(vents.heldBy('B', p), null);
+  p.span = Base.spanFor(p, vents.heldBy('A', p));
+  assert.equal(inside([p]), 24);
+  assert.ok(Base.coverOf({ x: p.x + p.circle - 10, y: p.y }, [p]) && !Base.coverOf({ x: vent.x - R - 20, y: vent.y }, [p]));
+  assert.equal(Base.poolsOf([p, ...around]).length, 1);
+  assert.deepEqual(Base.bubbleOf(around[12], [p, ...around]), { x: vent.x, y: vent.y, r: R });
+  assert.equal(Base.spanFor({ ...p, circle: 0 }, vent), 0); // No bubble, nothing to spread
+  const other = { ...p, id: 'q', x: vent.x - R - 150, y: vent.y, span: 0 }; // Another one on the far side of the vent: joined through it
+  assert.equal(Base.poolsOf([p, other]).length, 1);
+  assert.equal(Base.partsOf(Base.shapeOf([p, other])).length, 1);
 });
 
 test('those who can not be attacked yet can not hold one, and nobody can hold two', () => {

@@ -1284,7 +1284,6 @@ void main() {
     size = size === undefined ? goal : goal ? Math.min(1, size + passed * 0.7) : Math.max(0, size - passed * 2.4);
     if (grown.size > 1500) grown.clear();
     grown.set(o.id, size);
-    if (o.bornAt) size *= Math.max(0, Math.min(1, (Date.now() - o.bornAt) / 900, (o.goneAt - Date.now()) / 4000)); // Bloom vents
     return size;
   }
 
@@ -1318,7 +1317,7 @@ void main() {
       thing.sink = (1 - size) * (whole.lies ? 0 : whole.hangs ? thing.o.radius : whole.floats ? DEPTH - thing.o.radius : DEPTH + whole.top - 4);
       thing.model = whole;
       if (size > 0.02) drawShadow(thing, whole, size, thing.sink);
-      if (thing.size < 1 && !thing.o.bornAt) { thing.rubble = broken; drawShadow(thing, broken, 1 - size, 0); }
+      if (thing.size < 1) { thing.rubble = broken; drawShadow(thing, broken, 1 - size, 0); }
     }
     pools.forEach(drawPool);
     for (const thing of things) drawHalo(thing, thing.model, ease(thing.size), t);

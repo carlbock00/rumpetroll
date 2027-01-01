@@ -16,6 +16,12 @@ module.exports = function createVents(ctx) {
   const save = () => saves.put('vents', '*', Object.fromEntries([...vents].filter(([, v]) => v.holder).map(([id, { holder, since, left, kept }]) => [id, { holder, since, left, kept }])));
   const holds = (name) => [...vents].find(([, v]) => v.holder === name)?.[0] || null;
 
+  // The one this colony holds, if this is the Protector beside it
+  function heldBy(name, protector) {
+    const l = GreatVents.byId(holds(name) || '');
+    return l && GreatVents.isIn(l, protector) ? l : null;
+  }
+
   // ---------- What browsers hear ----------
   const told = new Map();                // id → what they know, as a text
   function forBrowser(v) {
@@ -118,5 +124,5 @@ module.exports = function createVents(ctx) {
     setInterval(() => step(), 1000);
     setInterval(save, 15000);
   }
-  return { step, all, holds, rename, forget, register, save, vents };
+  return { step, all, holds, heldBy, rename, forget, register, save, vents };
 };

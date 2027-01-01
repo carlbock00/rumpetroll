@@ -116,7 +116,7 @@ const CELL_MIN_DIST_FROM_PLAYERS = 600;
 // World events, special creatures, venom, colony levels (see expansion.js)
 const expansion = createExpansion({
   leavesAlone: (...who) => leavesAlone(...who),
-  openBloom: (x, y) => world.openBloom(x, y), // world is made further down
+  erupt: (at) => world.erupt(at), // world is made further down
   drift: (thing) => world.drift(thing),
   paceAt: (x, y) => Biomes.valueAt('speed', x, y),
   isClear: (x, y) => world.isClear(x, y),
@@ -190,7 +190,7 @@ function eatUp(id) {
 
 const colonies = createColonies({
   io: crowd,
-  holdsVent: (name) => !!vents.holds(name),
+  holdsVent: (name) => !!vents.holds(name), ventOf: (name, protector) => vents.heldBy(name, protector),
   handleNPCDeath: (npc) => handleNPCDeath(npc),
   players: () => players,
   npcs: () => npcs,
@@ -219,8 +219,8 @@ const colonies = createColonies({
   counted: (name, what) => badges.count(name, what),
   sleepersOf: (name) => people.sleepersOf(name),
   tellNear: (x, y, event, data) => sight.near(x, y, event, data),
-  farmRate: (x, y) => Biomes.valueAt('farm', x, y) * Landmarks.ventFeeding(x, y, items.isBroken),
-  filterRate: (x, y) => Landmarks.ventFiltering(x, y, items.isBroken),
+  farmRate: (x, y) => Biomes.valueAt('farm', x, y) * Landmarks.ventFeeding(x, y),
+  filterRate: (x, y) => Landmarks.ventFiltering(x, y),
   moveSpeed: NPC_MOVE_SPEED,
   friction: FRICTION
 });

@@ -1,5 +1,5 @@
-// Landmarks on the server: vents grow plankton, soup pools grow a guarded
-// ribozyme (see guards.js).
+// Landmarks on the server: vents grow plankton, and now and then a bloom vent erupts; soup
+// pools grow a guarded ribozyme (see guards.js).
 // Where landmarks are comes from public/landmarks.js, shared with the browser.
 const Landmarks = require('./public/landmarks');
 const Terrain = require('./public/terrain');
@@ -11,10 +11,10 @@ const VENT_START_FOOD = 4;   // ...and has waiting when someone comes near
 // Vents must feed you slower than swimming around does (plankton in open water
 // comes back at about 6 a minute), or camping beside one would be the best plan.
 const VENT_PUFF = 20000;     // A hydrothermal vent makes one plankton this often
-const BLOOM_PUFF = 15000;    // A bloom vent, too, after its opening burst
-const BLOOM_BURST = 5;
-const BLOOM_LIFE = 120000;   // Then it runs dry
-const BLOOM_FOOD_TTL = 35000;
+const BLOOM_PUFF = 15000;    // A bloom vent this often
+const BLOOM_START = 5, BLOOM_MAX = 8; // So much is waiting around it, and that is the most
+const BLOOM_TTL = 90000;
+const ERUPTS_FOR = 120000, ERUPTION_PUFF = 2500; // While it erupts
 const TICK = 1000;
 
 const LAIR_WAKE = 1400;
@@ -22,9 +22,8 @@ const FIRST_HEART = 's0,0';
 
 module.exports = function createWorld(ctx) {
   const { io } = ctx;
-  const blooms = new Map(); // object id → { x, y, nextAt, closesAt }
+  const blooms = new Map(); // id → { x, y, nextAt, until: it erupts that long }, those with somebody near
   const vents = new Map();  // landmark id → when it next makes plankton
-  let nextBloom = 1;
   const soups = new Map(); // landmark id → { readyAt, itemId }
   const lairs = new Map();    // Heart id → its place, as guards.js wants it
 
@@ -45,24 +44,36 @@ module.exports = function createWorld(ctx) {
     const angle = Math.random() * Math.PI * 2, dist = 60 + Math.random() * 120;
     spawn({
       ...Terrain.clearSpot(b.x + Math.cos(angle) * dist, b.y + Math.sin(angle) * dist, 10), fromX: b.x, fromY: b.y,
-      radius: 3 + Math.random() * 2, type: 'plankton', vent: id, ttl: BLOOM_FOOD_TTL * (0.8 + Math.random() * 0.4)
+      radius: 3 + Math.random() * 2, type: 'plankton', vent: id, ttl: BLOOM_TTL * (0.8 + Math.random() * 0.4)
     });
   }
 
-  // A bloom: a vent opens, bursts with plankton, then trickles until it runs dry
-  // or someone breaks it for the mineral inside
-  function openBloom(x, y) {
-    const id = `b:${nextBloom++}`, closesAt = Date.now() + BLOOM_LIFE;
-    const mineral = ['pyrite', 'sulfur', 'lime'][Math.floor(Math.random() * 3)];
-    ctx.items.addObject({ id, kind: 'bloomVent', x, y, radius: 28, hp: 80, drops: { [mineral]: 1 }, seed: nextBloom * 37 % 1000, closesAt });
-    const b = { x, y, nextAt: Date.now() + BLOOM_PUFF, closesAt };
-    blooms.set(id, b);
-    for (let i = 0; i < BLOOM_BURST; i++) puff(id, b);
-    return { objectId: id, duration: BLOOM_LIFE };
+  // A bloom: the closest bloom vent bursts with plankton for two minutes. null if there is none within reach
+  function erupt({ x, y }) {
+    const far = (b) => Math.hypot(b.x - x, b.y - y), b = Landmarks.bloomsNear(x, y, 3600).sort((a, b) => far(a) - far(b))[0];
+    if (!b) return null;
+    blooms.set(b.id, { x: b.x, y: b.y, nextAt: 0, until: Date.now() + ERUPTS_FOR });
+    return { x: b.x, y: b.y, duration: ERUPTS_FOR };
+  }
+  function runBlooms(food, now) {
+    const awake = new Set();
+    for (const p of ctx.places()) for (const { id, x, y } of Landmarks.bloomsNear(p.x, p.y, ACTIVE_RANGE)) {
+      awake.add(id);
+      if (!blooms.has(id)) blooms.set(id, { x, y, nextAt: 0, isNew: true });
+    }
+    for (const [id, b] of blooms) {
+      const isErupting = now < (b.until || 0);
+      if (!awake.has(id)) { if (!isErupting) blooms.delete(id); continue; }
+      if (now < b.nextAt) continue;
+      b.nextAt = now + (isErupting ? ERUPTION_PUFF : BLOOM_PUFF);
+      const around = Object.values(food).filter(f => f.vent === id).length;
+      for (let i = around; i < (b.isNew ? BLOOM_START : isErupting ? around + 1 : Math.min(around + 1, BLOOM_MAX)); i++) puff(id, b);
+      b.isNew = false;
+    }
   }
 
-  // Room for something new: no rock, landmark, current, object or other bloom in the way
-  const isClear = (x, y) => Terrain.distanceAt(x, y) > 70 && ![...blooms.values()].some(b => Math.hypot(b.x - x, b.y - y) < 700) && !Landmarks.objectsNear(x, y, 110).length && !Landmarks.landmarksNear(x, y, 0).some(l =>
+  // Room for something new: no rock, landmark, current or object in the way
+  const isClear = (x, y) => Terrain.distanceAt(x, y) > 70 && !Landmarks.bloomsNear(x, y, 500).length && !Landmarks.objectsNear(x, y, 110).length && !Landmarks.landmarksNear(x, y, 0).some(l =>
     l.kind === 'current' ? Landmarks.currentPull(l, x, y) > 0 : Math.hypot(x - l.x, y - l.y) < (l.radius || 250) + 80);
 
   setInterval(() => {
@@ -126,17 +137,7 @@ module.exports = function createWorld(ctx) {
     for (const id of soups.keys()) if (!awakeIds.has(id)) ctx.guards.rest(id);
     for (const id of vents.keys()) if (!awakeIds.has(id)) vents.delete(id);
 
-    for (const [id, b] of blooms) {
-      if (ctx.items.isBroken(id)) { // items.js clears the rubble
-        blooms.delete(id);
-      } else if (now >= b.closesAt) {
-        blooms.delete(id);
-        ctx.items.removeObject(id);
-      } else if (now >= b.nextAt) {
-        b.nextAt = now + BLOOM_PUFF;
-        puff(id, b);
-      }
-    }
+    runBlooms(food, now);
 
     // Plankton from vents decays on time (the normal clean-up only runs every 10 seconds)
     for (const item of Object.values(food)) {
@@ -172,7 +173,7 @@ module.exports = function createWorld(ctx) {
   };
 
   return {
-    openBloom,
+    erupt,
     isClear,
     // Hunters (except the Leviathan and an angry Behemoth) leave creatures in a reef alone
     isSheltered: (x, y, npc) => !['boss', 'behemoth', 'outrider'].includes(npc.variant) && isInReef(x, y),

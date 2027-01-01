@@ -59,18 +59,6 @@ module.exports = function createItems(ctx) {
   // Clocks differ between computers, so send the time left
   const forBrowser = ({ expires, ...item }) => ({ ...item, left: expires - Date.now() });
 
-  // Objects that come and go
-  const objectForBrowser = ({ closesAt, ...o }) => ({ ...o, left: closesAt - Date.now() });
-  function addObject(o) {
-    Landmarks.addObject(o);
-    io.emit('objectAdded', objectForBrowser(o));
-  }
-  function removeObject(id) {
-    Landmarks.removeObject(id);
-    objects.delete(id);
-    io.emit('objectRemoved', id);
-  }
-
   function remove(id) {
     delete loose[id];
     io.emit('itemGone', id);
@@ -129,14 +117,14 @@ module.exports = function createItems(ctx) {
 
   function register(socket) {
     socket.on('getItems', (reply) => {
-      if (typeof reply === 'function') reply({ loose: Object.values(loose).map(forBrowser), objects: [...objects.keys()].map(objectState), temporary: [...Landmarks.temporary.values()].map(objectForBrowser) });
+      if (typeof reply === 'function') reply({ loose: Object.values(loose).map(forBrowser), objects: [...objects.keys()].map(objectState) });
     });
 
     socket.on('hitObject', (data) => {
       const player = ctx.players()[socket.id];
       if (!player || typeof data?.id !== 'string') return;
       const object = Landmarks.objectById(data.id);
-      if (!object || isBroken(object.id)) return;
+      if (!object || object.isLasting || isBroken(object.id)) return;
       if (object.kind === 'spawner' && !ctx.isCleared(object.id.split(':')[0])) return;
       const damage = ctx.blow(player, data, object, HIT_RANGE);
       if (!damage) return;
@@ -176,10 +164,6 @@ module.exports = function createItems(ctx) {
     for (const item of Object.values(loose)) if (now > item.expires) remove(item.id);
     for (const [id, s] of objects) {
       if (s.regrowAt ? now < s.regrowAt : now < s.hitAt + HEAL_AFTER) continue;
-      if (s.regrowAt && Landmarks.temporary.has(id)) {
-        removeObject(id);
-        continue;
-      }
       objects.delete(id);
       if (Landmarks.objectById(id)?.kind === 'spawner') ctx.reviveGuards?.(id.split(':')[0]);
       io.emit('objectState', objectState(id));
@@ -203,8 +187,6 @@ module.exports = function createItems(ctx) {
 
   return {
     register,
-    addObject,
-    removeObject,
     isBroken,
     place,
     unseal,

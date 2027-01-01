@@ -37,7 +37,7 @@ module.exports = function createColonies(ctx) {
   setInterval(save, 15000);
   const night = createNight({
     state, beginnerTime: ctx.beginnerTime, npcs: ctx.npcs, sleepersOf: ctx.sleepersOf, tellNear: ctx.tellNear, tell: ctx.tell,
-    strike: ctx.strike, moveSpeed: ctx.moveSpeed, players: ctx.players, food: ctx.food, eat: ctx.eat,
+    strike: ctx.strike, moveSpeed: ctx.moveSpeed, players: ctx.players, food: ctx.food, eat: ctx.eat, ventOf: ctx.ventOf,
     nextRaider(c) { // Whoever is left of the raid
       const near = [...raids].filter(([, owner]) => owner === c.ownerName).map(([id]) => ctx.npcs()[id]).filter(n => n?.health > 0 && Math.hypot(n.x - c.x, n.y - c.y) < 700);
       return near.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0] || null;

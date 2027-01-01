@@ -26,12 +26,14 @@ const Home = (() => {
       if ((p.guards || p.gathers) && (p.type !== 'tadpole' || bodyOf(p))) p.guards = p.gathers = null; // Part of a larger creature now
       if (Base.isOnDuty(p) && hasOrders(p)) orderedAt.set(p, Date.now()); // Then it goes back to its post by itself
       p.bare = Date.now() < (p.outlawUntil || 0); // For others to see
-      if (!p.hasProtector) { p.circle = 0; continue; }
+      if (!p.hasProtector) { p.circle = p.span = 0; continue; }
       const lead = anchorOf(p);
       if (hasOrders(lead) || dockOf(lead) || hypot(lead.vx, lead.vy) > STILL) p.wentAt = now;
       const isStill = now - (p.wentAt ?? -1e9) > SETTLES;
       p.open = isStill ? min(1, (p.open ?? 1) + passed / OPENS_IN) : max(0, (p.open ?? 1) - passed / SHUTS_IN);
       Structures.setCircle(p, Base.reachOf(p));
+      const span = Base.spanFor(p, Vents.heldBy(p)), has = p.span || 0; // It spreads over the vent, and back again
+      p.span = span > has ? min(span, has + passed * 0.24) : max(span, has - passed * 0.5);
     }
     for (const tad of returning) if (!myTadpoles.includes(tad) || !isOnTheWay(tad)) { returning.delete(tad); if (tad.type === 'bacteria') tad.isFarming = true; }
   }
@@ -61,9 +63,9 @@ const Home = (() => {
     const colonies = new Map(), seen = new Map();
     for (const p of [...myTadpoles, ...Object.values(strangers), ...Object.values(npcs)]) if (p.hasProtector && p.circle > 40) colonies.set(ownerOf(p), [...(colonies.get(ownerOf(p)) || []), p]);
     for (const protectors of colonies.values()) {
-      const spots = protectors.map(p => (npcs[p.id] || strangers[p.id] ? { ...placeOf(p), id: p.id, circle: p.circle, hasProtector: true } : p));
+      const spots = protectors.map(p => (npcs[p.id] || strangers[p.id] ? { ...placeOf(p), id: p.id, circle: p.circle, span: p.span, hasProtector: true } : p));
       for (const shape of Base.partsOf(Base.shapeOf(spots))) {
-        const homes = shape.discs.map(d => d.p), key = homes.map(p => p.id).sort().join(' '), nums = homes.flatMap(p => [p.x, p.y, p.circle]), old = walls.get(key);
+        const homes = shape.discs.map(d => d.p), key = homes.map(p => p.id).sort().join(' '), nums = homes.flatMap(p => [p.x, p.y, p.circle, p.span || 0]), old = walls.get(key);
         const hasMoved = !old || nums.some((n, i) => abs(n - old.nums[i]) > 0.75);
         seen.set(key, { key, shape, homes, nums: hasMoved ? nums : old.nums, form: hasMoved ? (old?.form || 0) + 1 : old.form });
       }
@@ -230,16 +232,17 @@ const Home = (() => {
       const isMine = !p.ownerName && !p.playerId, { x, y } = placeOf(p), full = Structures.protects(p, 'radius');
       seen.add(p.id);
       let ring = rings.get(p.id);
-      if (!ring) rings.set(p.id, ring = { r: p.circle || 0, waves: [], seed: ((x * 0.013 + y * 0.007) % TAU + TAU) % TAU }); // Never below 0, wherever it is
+      if (!ring) rings.set(p.id, ring = { r: p.circle || 0, span: p.span || 0, waves: [], seed: ((x * 0.013 + y * 0.007) % TAU + TAU) % TAU }); // Never below 0, wherever it is
       ring.r += ((p.circle || 0) - ring.r) * ease;
+      ring.span += ((p.span || 0) - ring.span) * ease;
       ring.waves = ring.waves.filter(w => now - w.at < 1500);
       Object.assign(ring, { x, y, isMine });
-      if (ring.r > 3) colonies.set(ownerOf(p), [...(colonies.get(ownerOf(p)) || []), { id: p.id, x, y, r: ring.r, hasProtector: true, p, ring }]);
+      if (ring.r > 3) colonies.set(ownerOf(p), [...(colonies.get(ownerOf(p)) || []), { id: p.id, x, y, r: ring.r, span: ring.span > 2 ? ring.span : 0, hasProtector: true, p, ring }]);
       if (isMine && !p.circle && selectedTadpoles.has(p.id)) drawPlan(x, y, full, now);
       if (pointed.get(p.id) > Date.now()) drawTargetRing(x, y, p.radius + 12 + 3 * sin(now / 130), '255, 190, 90');
     }
     for (const [owner, spots] of colonies) for (const part of Base.partsOf(Base.shapeOf(spots, s => s.r, tieOf))) {
-      const form = Soap.formOf(part.discs), homes = part.discs.map(d => d.p), isMine = homes[0].ring.isMine;
+      const form = Soap.formOf(part.discs), homes = [...new Set(part.discs.map(d => d.p))], isMine = homes[0].ring.isMine;
       if (abs(form.x - camera.x) > view.width / 2 + form.long + 60 || abs(form.y - camera.y) > view.height / 2 + form.long + 60) continue;
       const lit = homes.map(({ p, ring }) => { // Its heart beats: every beat runs out to the skin, and its colours light up
         const isFading = isMine && !p.atp, beat = (now / 2700 + ring.seed) % 1, out = isFading ? 1 : min(1, beat / 0.62), flicker = isFading ? 0.62 + 0.2 * sin(now / 210) * sin(now / 590) : 1, alpha = flicker * min(1, ring.r / 40);

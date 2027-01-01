@@ -68,7 +68,7 @@
     geode: { name: 'Geode', regrow: 10 * 60000 }, // Grows on the walls of the great structures (see terrain.js)
     pearls: { name: 'Cave Pearls', regrow: 20 * 60000 }, // In hollow rocks that only tadpoles get into (see terrain.js)
     spawner: { name: 'Phage Nest', regrow: 2 * 3600000 }, // Breeds the guards of a pool. Broken, it takes long to grow again, and they come back with it
-    bloomVent: { name: 'Bloom Vent', regrow: 20000 } // Temporary: its rubble is cleared away instead
+    bloomVent: { name: 'Bloom Vent', about: 'It puffs out plankton, all the time. Collar cells collect most right above one' } // Nobody can break it
   };
   const OBJECT_CELL = 640;     // At most one free-standing object per cell this size
   const OBJECT_CHANCE = 0.105;
@@ -258,13 +258,38 @@
     return objectCache.set(squareKey(cx, cy), result);
   }
 
-  // Objects that come and go (bloom vents). The server decides, browsers are told
-  const temporary = new Map();
-  const addObject = (o) => temporary.set(o.id, o);
-  const removeObject = (id) => temporary.delete(id);
+  // Bloom vents: flowers of stone that puff out plankton, always in the same places. They are in a net of their own, one in two
+  // meshes of three. Around the middle of the sea, where new colonies begin, there is one in each, and closer by
+  const BLOOM_NET = 2400, BLOOM_ROOM = 330; // So far from landmarks: room for a base
+  const blooms = createMemory(3000);
+  function bloomInCell(cx, cy) {
+    const known = blooms.get(squareKey(cx, cy));
+    if (known !== undefined || !terrain) return known || null;
+    const r = (salt) => hash(cx, cy, 9100 + salt), isMiddle = Math.max(Math.abs(cx + 0.5), Math.abs(cy + 0.5)) < 1;
+    let result = null;
+    if (isMiddle || r(0) < 0.66) for (let i = 1; i <= 14 && !result; i++) {
+      const at = (c, luck) => (!isMiddle ? c + 0.1 + luck * 0.8 : c < 0 ? -0.05 - luck * 0.5 : 0.05 + luck * 0.5) * BLOOM_NET, x = at(cx, r(i * 2)), y = at(cy, r(i * 2 + 1));
+      if (Math.hypot(x, y) < 480 || terrain.distanceAt(x, y) < 88) continue;
+      if (landmarksNear(x, y, BLOOM_ROOM).some(l => (l.kind === 'current' ? currentPull(l, x, y) > 0 : Math.hypot(x - l.x, y - l.y) < (l.radius || 120) + BLOOM_ROOM * 0.6))) continue;
+      const ox = Math.floor(x / OBJECT_CELL), oy = Math.floor(y / OBJECT_CELL);
+      if ([-1, 0, 1].some(i => [-1, 0, 1].some(j => { const o = objectInCell(ox + i, oy + j); return o && Math.hypot(o.x - x, o.y - y) < 130; }))) continue;
+      result = { id: `f:${cx},${cy}`, kind: 'bloomVent', x: Math.round(x), y: Math.round(y), radius: 28, seed: Math.floor(r(40) * 1000), isLasting: true };
+    }
+    return blooms.set(squareKey(cx, cy), result);
+  }
+  function bloomsNear(x, y, range) {
+    const out = [];
+    for (let cx = Math.floor((x - range) / BLOOM_NET); cx <= Math.floor((x + range) / BLOOM_NET); cx++) {
+      for (let cy = Math.floor((y - range) / BLOOM_NET); cy <= Math.floor((y + range) / BLOOM_NET); cy++) {
+        const o = bloomInCell(cx, cy);
+        if (o && Math.hypot(o.x - x, o.y - y) < range) out.push(o);
+      }
+    }
+    return out;
+  }
 
   function objectsNear(x, y, range) {
-    const out = [...temporary.values()];
+    const out = bloomsNear(x, y, range * 1.5);
     for (let cx = Math.floor((x - range) / OBJECT_CELL); cx <= Math.floor((x + range) / OBJECT_CELL); cx++) {
       for (let cy = Math.floor((y - range) / OBJECT_CELL); cy <= Math.floor((y + range) / OBJECT_CELL); cy++) {
         const o = objectInCell(cx, cy);
@@ -276,31 +301,29 @@
     return out.filter(o => Math.abs(o.x - x) < range && Math.abs(o.y - y) < range);
   }
 
-  // Bacteria farm faster in a vent's warm water: twice at a hydrothermal vent, and
-  // eight times at a bloom vent, which only lasts two minutes (or until it is broken)
-  const BLOOM_FEED = 250;
-  function ventFeeding(x, y, isBroken) {
-    for (const o of temporary.values()) {
-      if (o.kind === 'bloomVent' && Math.hypot(x - o.x, y - o.y) < BLOOM_FEED && !isBroken(o.id)) return 8;
-    }
+  // Bacteria farm faster in a vent's warm water: twice at a hydrothermal vent, and three times at a bloom vent
+  const BLOOM_FEED = 250, BLOOM_RICH = 3;
+  function ventFeeding(x, y) {
+    if (bloomsNear(x, y, BLOOM_FEED).length) return BLOOM_RICH;
     return landmarksNear(x, y, 0).some(l => l.kind === 'vent' && Math.hypot(x - l.x, y - l.y) < KINDS.vent.feed) ? 2 : 1;
   }
 
   // A collar cell lives off what a vent stirs up: all of it right above, less and less to the edge of the warm water,
-  // and nothing beyond. While a bloom vent is open there is four times as much
+  // and nothing beyond. At a bloom vent there is three times as much
   const RIGHT_ABOVE = 140;
   let richness = () => 1; // How much more there is at a vent than at others: see greatvents.js
   const useRichness = (fn) => { richness = fn; };
-  function ventFiltering(x, y, isBroken) {
+  function ventFiltering(x, y) {
     const share = (vent, wide) => Math.max(0, Math.min(1, (wide - Math.hypot(x - vent.x, y - vent.y)) / (wide - RIGHT_ABOVE)));
     let best = 0;
-    for (const o of temporary.values()) if (o.kind === 'bloomVent' && !isBroken(o.id)) best = Math.max(best, 4 * share(o, BLOOM_FEED));
+    for (const o of bloomsNear(x, y, BLOOM_FEED)) best = Math.max(best, BLOOM_RICH * share(o, BLOOM_FEED));
     for (const l of landmarksNear(x, y, 0)) if (l.kind === 'vent') best = Math.max(best, richness(l) * share(l, KINDS.vent.feed));
     return best;
   }
 
   function objectById(id) {
-    if (temporary.has(id)) return temporary.get(id);
+    const bloom = /^f:(-?\d{1,6}),(-?\d{1,6})$/.exec(id);
+    if (bloom) return bloomInCell(+bloom[1], +bloom[2]);
     if (id.startsWith('t:')) return terrain?.geodeById(id) || null;
     const free = /^o:(-?\d{1,7}),(-?\d{1,7})$/.exec(id);
     if (free) return objectInCell(+free[1], +free[2]);
@@ -309,7 +332,7 @@
     return (l && objectsOf(l).find(o => o.id === id)) || null;
   }
 
-  const api = { useTerrain, useRichness, ITEMS, OBJECTS, ventFeeding, ventFiltering, objectsNear, objectById, addObject, removeObject, temporary, CELL, KINDS, landmarkInCell, landmarksNear, currentPull, currentAt, currentPoint, currentLocate, reefAt, ventPlumeAt };
+  const api = { useTerrain, useRichness, ITEMS, OBJECTS, ventFeeding, ventFiltering, objectsNear, objectById, bloomsNear, BLOOM_RICH, CELL, KINDS, landmarkInCell, landmarksNear, currentPull, currentAt, currentPoint, currentLocate, reefAt, ventPlumeAt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Landmarks = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -33,7 +33,7 @@ function colonyFlow(tad, near) {
   return { x: flow.x * boost, y: flow.y * boost };
 }
 function ventFarmFactor(tad) {
-  return Landmarks.ventFeeding(tad.x, tad.y, isBroken);
+  return Landmarks.ventFeeding(tad.x, tad.y);
 }
 
 // ---------- Drifting food and items ----------
@@ -98,12 +98,12 @@ function updateLandmarks(now) {
     // Bacteria are heat lovers: the plume doesn't hurt them
     if (tad.type !== 'bacteria' && tad.job !== 'collector' && !hasTech('thermophily') && now > (tad.ventBurnAt || 0) && Landmarks.ventPlumeAt(tad.x, tad.y, near)) burn(tad, now);
 
-    for (const l of near) {
-      const id = `mark:${l.kind}`;
-      if (hasFound(id) || landmarkDistance(l, tad) > 300) continue;
-      announce(`${Landmarks.KINDS[l.kind].name} +${FOUND_XP.mark} XP`, 'discovery');
+    const meet = (id, name) => {
+      announce(`${name} +${FOUND_XP.mark} XP`, 'discovery');
       find(id, FOUND_XP.mark);
-    }
+    };
+    for (const l of near) if (!hasFound(`mark:${l.kind}`) && landmarkDistance(l, tad) <= 300) meet(`mark:${l.kind}`, Landmarks.KINDS[l.kind].name);
+    if (!hasFound('mark:bloom') && Landmarks.bloomsNear(tad.x, tad.y, 300).length) meet('mark:bloom', Landmarks.OBJECTS.bloomVent.name);
   }
 }
 

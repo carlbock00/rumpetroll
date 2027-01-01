@@ -516,6 +516,8 @@ const Cells = (() => {
         }
         ctx.globalAlpha = 1;
       }
+    } else if (entity.job === 'collector') {
+      collar(R, turn, t, life);
     } else if (entity.job === 'gland') {
       // A sac of toxin fed by six smaller ones
       const loaded = (entity.atp || 0) >= 1, pulse = 0.5 + 0.5 * sin(t * 2.6);
@@ -538,6 +540,64 @@ const Cells = (() => {
       stamp(bubble(), 0, 0, R * 0.62, 0, 0.8);
     }
     ctx.restore();
+  }
+
+  // ---------- The collar cell ----------
+  // A ring of fine fingers around a whip that beats. While it filters the whip stirs up the water, and plankton is drawn in
+  // from all around and slips through between the fingers. With nothing to filter, or no more room, it is folded up and still
+  function stirs(entity, life) {
+    const now = performance.now();
+    if (now > (life.looksAt || 0)) {
+      life.looksAt = now + 400;
+      life.isFiltering = Landmarks.ventFiltering(entity.x, entity.y) > 0.02 && !entity.isHibernating && storedIn(entity) < storageOf(entity);
+    }
+    const passed = clamp((now - (life.stirredAt || now)) / 1000, 0, 0.1);
+    life.stirredAt = now;
+    life.filters = lerp(life.filters ?? (life.isFiltering ? 1 : 0), life.isFiltering ? 1 : 0, 1 - exp(-passed * 2.2));
+    life.whip = (life.whip || life.seed % 6) + passed * (0.35 + 5.2 * life.filters);
+    const has = floor(entity.food || 0);
+    if (has > (life.had ?? has)) life.gulpAt = now; // Another one is in
+    life.had = has;
+    return life.filters;
+  }
+  function collar(R, turn, t, life) {
+    const on = life.filters || 0, fingers = 28, out = lerp(0.56, 0.83, on), gulp = clamp(1 - (performance.now() - (life.gulpAt ?? -1e9)) / 600);
+    const hollow = ctx.createRadialGradient(0, 0, 0, 0, 0, R * out);
+    hollow.addColorStop(0, `rgba(210, 255, 236, ${0.34 + 0.4 * gulp})`);
+    hollow.addColorStop(0.5, 'rgba(96, 204, 180, 0.26)');
+    hollow.addColorStop(1, 'rgba(96, 204, 180, 0)');
+    ctx.fillStyle = hollow;
+    ctx.beginPath(); ctx.arc(0, 0, R * out, 0, TAU); ctx.fill();
+    const ring = [new Path2D(), new Path2D()];
+    for (let i = 0; i < fingers; i++) { // They sway as the water runs through, one after the other
+      const a = turn + i / fingers * TAU, wave = on * 0.13 * sin(life.whip * 0.9 - a * 3), lean = 0.10 + 0.20 * on + wave, tip = R * (out + 0.03 * sin(i * 5.1) + 0.04 * on * sin(life.whip * 0.9 - a * 3));
+      ring[i % 2].moveTo(cos(a) * R * 0.37, sin(a) * R * 0.37);
+      ring[i % 2].quadraticCurveTo(cos(a + lean * 0.2) * R * 0.64, sin(a + lean * 0.2) * R * 0.64, cos(a + lean) * tip, sin(a + lean) * tip);
+    }
+    for (const [wide, style] of [[0.075, 'rgba(8, 54, 62, 0.55)'], [0.042, 'rgba(206, 255, 238, 0.92)']]) for (const path of ring) { ctx.lineWidth = R * wide; ctx.strokeStyle = style; ctx.stroke(path); }
+    ctx.beginPath(); ctx.arc(0, 0, R * 0.37, 0, TAU);
+    ctx.lineWidth = R * 0.07; ctx.strokeStyle = 'rgba(126, 232, 206, 0.9)'; ctx.stroke();
+    const whip = new Path2D(); // Seen from above it winds outwards
+    for (let k = 0; k <= 14; k++) { const u = k / 14, a = -life.whip + u * 3.4 + 0.35 * sin(life.whip * 1.7 - u * 5), d = R * u * lerp(0.44, 0.72, on); whip[k ? 'lineTo' : 'moveTo'](cos(a) * d, sin(a) * d); }
+    for (const [wide, style] of [[0.11, 'rgba(8, 54, 62, 0.5)'], [0.062, 'rgba(255, 255, 255, 0.95)']]) { ctx.lineWidth = R * wide; ctx.strokeStyle = style; ctx.stroke(whip); }
+    if (gulp) drawGlow(0, 0, R * (0.7 + 0.4 * (1 - gulp)), '180, 255, 214', 0.8 * gulp);
+  }
+  // Over its skin: what it draws in, faster and faster, in a long bend
+  function drawnIn(R, life, t) {
+    const on = life.filters || 0, count = 11;
+    if (on < 0.03) return;
+    for (let i = 0; i < count; i++) {
+      const at = t * 0.36 + i / count + (life.seed % 89) / 89, n = floor(at), p = at - n, own = (k) => cellRandom(n, i * 7 + k, life.seed % 997), from = own(1) * TAU, far = lerp(2.5, 3.6, own(2));
+      const spot = (q) => { const d = R * lerp(far, 0.5, q ** 1.9), a = from + 1.5 * q * q; return [cos(a) * d, sin(a) * d]; };
+      const seen = on * rise(0, 0.22, p) * rise(1, 0.94, p), [x, y] = spot(p), [bx, by] = spot(max(0, p - 0.035 - 0.03 * p)), size = lerp(3.7, 2.2, p) * (0.8 + 0.4 * own(3)), rgb = PLANKTON_COLORS[i % PLANKTON_COLORS.length];
+      if (seen <= 0.02) continue;
+      ctx.globalAlpha = seen * 0.55;
+      ctx.lineCap = 'round'; ctx.lineWidth = size * 1.1; ctx.strokeStyle = `rgba(${rgb}, 0.8)`;
+      ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(x, y); ctx.stroke();
+      ctx.globalAlpha = 1;
+      drawGlow(x, y, size * 3.2, rgb, 0.7 * seen);
+      drawGlow(x, y, size * 1.2, '245, 255, 240', seen);
+    }
   }
 
   // Walls: layer upon layer, woven and full of pores. Spines grow out of the same shell
@@ -968,6 +1028,7 @@ const Cells = (() => {
       if (!walled) cilia(outer, R, tint, life, t, { count: 66 + min(24, levels * 3), long: (0.17 + (seams ? 0 : (entity.strengthLevel || 0) * 0.013)) * (1 - 0.75 * asleep), seams });
       jelly(path, R, tint, { clear: lerp(0.66, 0.5, fused) });
       contents(R, turn, life, tint, t, { alpha: 1 - 0.78 * asleep, core: 1 - asleep, job: entity.job });
+      if (entity.job === 'collector') stirs(entity, life);
       if (entity.job) organ(entity, R, turn, t, life);
       meals(entity, R, turn, life, t);
       if (life.rage > 0.02) drawGlow(life.lagX, life.lagY, R * (1.05 + 0.08 * sin(t * 13)), '255, 34, 40', 0.75 * life.rage);
@@ -994,6 +1055,7 @@ const Cells = (() => {
         ctx.globalAlpha = 1;
       }
       if (walled) shell(entity, points, R, turn, tint, t);
+      if (entity.job === 'collector') drawnIn(R, life, t);
       if (shut < 1) { // Raw skin
         ctx.lineWidth = R * 0.13;
         ctx.strokeStyle = rgba(RAW, 0.5 * (1 - shut));

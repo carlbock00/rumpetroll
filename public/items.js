@@ -106,26 +106,10 @@ function setObjectState({ id, hp, broken }) {
   delete objectTargets[id];
 }
 
-// Vents that open for a while (blooms)
-function addTemporary(o) {
-  Landmarks.addObject({ ...o, bornAt: Date.now(), goneAt: Date.now() + o.left });
-}
-
 function initItems() {
-  socket.on('objectAdded', addTemporary);
-  socket.on('objectRemoved', (id) => {
-    const vent = Landmarks.objectById(id);
-    if (vent && !isBroken(id)) Dust.settle(vent.x, vent.y, vent.radius);
-    objectStates[id] = { hp: 0, broken: true };
-    setObjectState({ id, hp: 0, broken: true }); // Calls off anyone attacking it
-    delete objectStates[id];
-    Landmarks.removeObject(id);
-  });
   const load = () => socket.emit('getItems', (state) => {
     asking.clear(); // Whatever we were waiting for isn't coming any more
     looseItems = Object.fromEntries(state.loose.map(i => [i.id, { ...i, goneAt: Date.now() + i.left }]));
-    for (const id of [...Landmarks.temporary.keys()]) Landmarks.removeObject(id);
-    state.temporary.forEach(addTemporary);
     objectStates = Object.fromEntries(state.objects.map(o => [o.id, { hp: o.hp, broken: o.broken }]));
   });
   socket.on('connect', load);
@@ -180,7 +164,7 @@ function initItems() {
 function objectAt(x, y) {
   const farFrom = (o) => { const at = Minerals.seenAt(o); return Math.hypot(at.x - x, at.y - y) / at.k; };
   const found = Landmarks.objectsNear(x, y, 100 + Math.hypot(x - camera.x, y - camera.y) * Sea.LEAN) // What lies on the floor is seen elsewhere than it is
-    .filter(o => !isBroken(o.id) && farFrom(o) < o.radius + 8)
+    .filter(o => !o.isLasting && !isBroken(o.id) && farFrom(o) < o.radius + 8)
     .sort((a, b) => farFrom(a) - farFrom(b))[0];
   if (!found) return null;
   return objectTargets[found.id] ||= {
@@ -990,7 +974,11 @@ function drawObjects(t) {
 // What rises from an object or glints on it, over the solid thing itself
 function drawAir(o, t) {
   const R = o.radius;
-  if (o.kind === 'bloomVent') drawPuffs(o);
+  if (o.kind === 'bloomVent') {
+    const at = Minerals.seenAt(o);
+    Hover.add(at.x, at.y, R * 1.3, `${Landmarks.OBJECTS.bloomVent.name}. ${Landmarks.OBJECTS.bloomVent.about}`);
+    drawPuffs(o);
+  }
   else if (o.kind === 'meteorite') { // Sparks that drift up from the heat
     for (let i = 0; i < 5; i++) {
       const phase = (t * 0.13 + i / 5 + o.seed * 0.01) % 1, a = o.seed + i * 2.4 + Math.floor(t * 0.13 + i / 5 + o.seed * 0.01) * 1.7, { x, y } = Minerals.seenAt(o), far = R * (0.5 + phase * 0.8), rise = 1 + phase * 0.22;
@@ -1009,13 +997,12 @@ function drawAir(o, t) {
 
 // What a bloom vent puffs out: specks that rise from the floor and drift apart
 function drawPuffs(o) {
-  const { n, since, every } = Minerals.puffOf(o), grown = Math.min(1, (Date.now() - o.bornAt) / 900, (o.goneAt - Date.now()) / 4000);
-  if (grown < 0.3) return;
+  const { n, since, every } = Minerals.puffOf(o);
   for (let puff = 0; puff < 2; puff++) for (let i = 0; i < 16; i++) {
     const own = (k) => cellRandom(n - puff, i * 7 + k, o.seed), p = (since + puff * every - 0.15 - own(1) * 0.45) / (2.6 + own(2) * 2);
     if (p <= 0 || p >= 1) continue;
     const a = own(3) * Math.PI * 2 + p * 0.7, far = o.radius * (0.25 + (0.7 + own(4) * 2.1) * Math.sqrt(p)), k = 1 / (1 + Sea.LEAN * Math.max(0, 0.86 - p * 1.05)), size = 2.4 + own(5) * 2.6;
-    const x = camera.x + (o.x + Math.cos(a) * far - camera.x) * k, y = camera.y + (o.y + Math.sin(a) * far - camera.y) * k, seen = Math.sin(p * Math.PI) ** 0.7 * grown;
+    const x = camera.x + (o.x + Math.cos(a) * far - camera.x) * k, y = camera.y + (o.y + Math.sin(a) * far - camera.y) * k, seen = Math.sin(p * Math.PI) ** 0.7;
     drawGlow(x, y, size * 2.6 * k, '120, 255, 190', 0.34 * seen);
     drawGlow(x, y, size * 0.8 * k, '240, 255, 220', 0.95 * seen);
   }
@@ -1084,7 +1071,7 @@ function drawHover(objects) {
       ctx.fillStyle = 'white';
       ctx.fillText(item.n > 1 ? countText(item.kind, item.n) : Landmarks.ITEMS[item.kind].name, item.x, item.y + 30);
     }
-    hovered = objects.find(o => { const at = Minerals.seenAt(o); return !isBroken(o.id) && Math.hypot(at.x - x, at.y - y) < (o.radius + 8) * at.k; });
+    hovered = objects.find(o => { const at = Minerals.seenAt(o); return !o.isLasting && !isBroken(o.id) && Math.hypot(at.x - x, at.y - y) < (o.radius + 8) * at.k; });
   }
   canvas.style.cursor = hovered || overItem ? 'pointer' : '';
   if (!hovered) return;
@@ -1190,10 +1177,8 @@ function drawObject(o, x, y, t) {
       ctx.strokeStyle = 'rgba(140, 110, 10, 0.6)'; ctx.lineWidth = 1; ctx.stroke();
     }
   } else if (o.kind === 'bloomVent') {
-    // A flower on the floor that opens for every puff. Grows in, withers when it is dry
-    const size = Math.min(1, (Date.now() - o.bornAt) / 600, Math.max(0, (o.goneAt - Date.now()) / 4000));
-    const S = R * size;
-    if (S < 1) return;
+    // A flower on the floor that opens for every puff
+    const S = R;
     glow(x, y, S * 4.5, '110, 255, 170', 0.13 + Math.sin(t * 1.4 + o.seed) * 0.03);
     const { since, every } = Minerals.puffOf(o), open = since < 0.55 ? since / 0.55 : 1 - (since - 0.55) / (every - 0.55);
     for (const [count, long, wide, color, edge] of [[9, 1.15 + 0.5 * open, 0.42, '#4f9d8c', '#a9ecd2'], [7, 0.75 + 0.45 * open, 0.36, '#86d8bc', '#ffc6cf']]) for (let i = 0; i < count; i++) {

@@ -125,7 +125,7 @@ const LOOKS = { tadpole: '#FFFFFF', cell: '#4a5f7f', bacteria: '#7fbf7f' };
 const plain = () => ({ // What the server leaves out because there is nothing to say
   goes: null, angle: 0, food: 0, atp: 0, items: {}, perks: [], lines: [], outs: [], body: null, group: null, job: null,
   healthLevel: 0, strengthLevel: 0, capacityLevel: 0, cellHealthLevel: 0, cellStrengthLevel: 0, cellCapacityLevel: 0, cellSpeedLevel: 0, jobLevel: 0,
-  ebb: 0, circle: undefined, bare: false, // circle: not known yet. Until then its health is that of one with a bubble
+  ebb: 0, circle: undefined, span: 0, bare: false, // circle: not known yet. Until then its health is that of one with a bubble
   guards: null, gathers: null, hasProtector: false, hasSword: false, hasCellTail: false, isFarming: false, isHibernating: false, isSplitting: false, isTransforming: false
 });
 function wakeUpWith(records) {
@@ -201,7 +201,7 @@ function isWrong(id, tad, time) {
 
 const TOLD = ['goes', 'type', 'radius', 'health', 'food', 'atp', 'act', 'items', 'perks', 'body', 'lines', 'outs', 'group', 'job',
   'healthLevel', 'strengthLevel', 'capacityLevel', 'cellHealthLevel', 'cellStrengthLevel', 'cellCapacityLevel', 'cellSpeedLevel', 'jobLevel',
-  'hasProtector', 'hasSword', 'hasCellTail', 'canHibernate', 'isFarming', 'ebb', 'circle', 'bare', 'guards', 'gathers'];
+  'hasProtector', 'hasSword', 'hasCellTail', 'canHibernate', 'isFarming', 'ebb', 'circle', 'span', 'bare', 'guards', 'gathers'];
 const serverKnows = new Map(); // creature id → what the server knows of it
 let knownOrder = '';
 

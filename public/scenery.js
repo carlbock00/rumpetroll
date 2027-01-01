@@ -24,7 +24,7 @@ const Scenery = (() => {
     if (Terrain.distanceAt(x, y) < min(room, 85)) return false;
     for (let i = 0; i < 8; i++) if (Terrain.distanceAt(x + cos(i / 8 * TAU) * room, y + sin(i / 8 * TAU) * room) < 34) return false;
     if (Landmarks.landmarksNear(x, y, 0).some(l => l.kind !== 'current' && hypot(l.x - x, l.y - y) < (l.radius || 190) + room)) return false;
-    return !Landmarks.objectsNear(x, y, room + 60).some(o => !o.bornAt && hypot(o.x - x, o.y - y) < room + o.radius);
+    return !Landmarks.objectsNear(x, y, room + 60).some(o => hypot(o.x - x, o.y - y) < room + o.radius * (o.isLasting ? 2.2 : 1));
   }
   // Each net has at most one thing per mesh: what grows there, and what lies there since long ago (seafloor.js)
   const nets = [{ size: CELL, chance: CHANCE, salt: 5200, first: 'fronds', lives: LIVES, cells: new Map() }], [{ cells }] = nets;

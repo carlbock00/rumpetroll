@@ -1,7 +1,7 @@
 // Cells with jobs, in the browser: their work each second, toxin glands shooting,
 // other players' walls in the way. How a job shows on a cell is in cells.js.
 // The rules themselves live in structures.js. Loaded before game.js, sharing its scope.
-const JOB_COLORS = { storage: '110, 170, 215', wall: '92, 168, 176', spikes: '196, 110, 122', power: '232, 140, 78', ribo: '158, 122, 224', gland: '132, 190, 76' };
+const JOB_COLORS = { collector: '78, 190, 168', storage: '110, 170, 215', wall: '92, 168, 176', spikes: '196, 110, 122', power: '232, 140, 78', ribo: '158, 122, 224', gland: '132, 190, 76' };
 let toxinShots = []; // { x, y, tx, ty, at }
 
 // ---------- Work ----------

@@ -2,7 +2,7 @@
 const html = require('./html');
 
 const MOST_SHOWN = 30;
-const JOB_COLORS = { storage: '#6eaad7', wall: '#5ca8b0', spikes: '#c46e7a', power: '#e88c4e', ribo: '#9e7ae0', gland: '#84be4c' }; // As in public/jobs.js
+const JOB_COLORS = { collector: '#4ebea8', storage: '#6eaad7', wall: '#5ca8b0', spikes: '#c46e7a', power: '#e88c4e', ribo: '#9e7ae0', gland: '#84be4c' }; // As in public/jobs.js
 const SIZES = { cell: 30, bacteria: 17, tadpole: 13 };
 const n = (value) => Math.round(value * 10) / 10;
 

@@ -360,7 +360,7 @@ const BACTERIA_RADIUS = 18; // Bacteria are medium-sized
 const BACTERIA_MAX_HEALTH = 60; // Bacteria are weaker
 const BACTERIA_FARM_RATE = 0.0005; // Food per frame when farming (~0.03 food/sec at 60fps, ~1 food every 33 sec)
 // Plankton an hour: a bacterium that farms, or a collar cell
-const farmsAnHour = (tad) => (tad.job === 'collector' ? Structures.grown(tad, 'filters') * Landmarks.ventFiltering(tad.x, tad.y, isBroken) : BACTERIA_FARM_RATE * 60 * 3600 * farmFactor(tad));
+const farmsAnHour = (tad) => (tad.job === 'collector' ? Structures.grown(tad, 'filters') * Landmarks.ventFiltering(tad.x, tad.y) : BACTERIA_FARM_RATE * 60 * 3600 * farmFactor(tad));
 // Combat stats - NPCs have advantage until player upgrades
 const MAX_HEALTH = 70; // Player base health (weak at start)
 const CELL_MAX_HEALTH = 120; // Player cell base health

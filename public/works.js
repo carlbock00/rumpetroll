@@ -40,7 +40,7 @@ const Works = (() => {
       return myTadpoles.some(usesPlankton) ? status('lacks', 'Full: a nanotube from here to a Powerhouse or Vacuole would empty it', 'link') : status('waits', 'Full: drag its plankton to others');
     }
     if (c.job === 'collector') {
-      if (farmsAnHour(c) < 0.5) return status('lacks', 'Needs a vent: bring it right above one', 'vent');
+      if (farmsAnHour(c) < 0.5) return status('lacks', 'Needs a vent: bring it right above one, best a bloom vent', 'vent');
       if (heldOf(c, 'plankton') < getFoodCapacity(c)) return status('runs', `Filters ${an(farmsAnHour(c))} plankton an hour`);
       return leads ? status('waits', 'Full: nobody needs more') : status('lacks', 'Full: a nanotube from here to a Powerhouse would empty it', 'link');
     }
@@ -281,6 +281,7 @@ const Works = (() => {
       const isRunning = status.is === 'runs';
       if (c.job === 'power' || c.job === 'ribo') progress(c, c.job === 'power' ? COLORS.atp : COLORS.enzyme, c.jobBusy ? (c.jobWork || 0) / Structures.grown(c, 'time') : 0, passed, isRunning || c.jobBusy);
       else if (c.type === 'bacteria') { if (c.isFarming) progress(c, COLORS.plankton, isRunning ? c.farmingAccumulator || 0 : 1, passed, isRunning); }
+      else if (c.job === 'collector') progress(c, COLORS.plankton, isRunning ? c.farmingAccumulator || 0 : 1, passed, isRunning);
       else if (c.hasProtector) charges(c, now);
     }
     for (const c of rings.keys()) if (!myTadpoles.includes(c)) rings.delete(c);

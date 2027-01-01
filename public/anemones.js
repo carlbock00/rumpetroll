@@ -254,7 +254,7 @@ void main() {
     // What needs room for itself
     const taken = [
       ...Landmarks.landmarksNear(mx, my, 0).filter(l => l.kind !== 'current').map(l => ({ x: l.x, y: l.y, r: (l.radius || 200) + 14 })),
-      ...Landmarks.objectsNear(mx, my, PLOT).filter(o => !o.bornAt).map(o => ({ x: o.x, y: o.y, r: o.radius + 8 })),
+      ...Landmarks.objectsNear(mx, my, PLOT).map(o => ({ x: o.x, y: o.y, r: o.radius + (o.isLasting ? 42 : 8) })),
       ...Terrain.heartsNear(mx, my, PLOT).map(h => ({ x: h.x, y: h.y, r: 74 }))
     ];
     for (const thing of Scenery.thingsNear(mx, my, PLOT)) taken.push({ x: thing.x, y: thing.y, r: (thing.R || 100) + 20 });

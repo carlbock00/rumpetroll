@@ -168,6 +168,19 @@ const SeaMap = (() => {
     }
   }
 
+  // Bloom vents: little flowers
+  function paintBlooms(g, f, isLarge) {
+    for (const b of Landmarks.bloomsNear(f.x, f.y, min(hypot(f.wide, f.high) / f.scale / 2, 12000))) {
+      if (!hasTech('chemotaxis') && !isExplored(b.x, b.y)) continue;
+      const px = across(f, b.x), py = down(f, b.y), r = isLarge ? 2.6 : 1.9;
+      if (!isOn(f, px, py)) continue;
+      shimmer(g, px, py, r * 4.6, '150, 255, 190', 0.45);
+      for (const [more, color] of [[1.1, 'rgba(3, 12, 24, 0.9)'], [0, 'rgb(150, 255, 190)']]) { g.fillStyle = color; g.beginPath(); for (let i = 0; i < 5; i++) { const a = i / 5 * TAU - PI / 2; g.moveTo(px + cos(a) * r, py + sin(a) * r); g.arc(px + cos(a) * r, py + sin(a) * r, r * 0.82 + more, 0, TAU); } g.fill(); }
+      dot(g, px, py, r * 0.62, 'rgb(255, 250, 200)');
+      mark(f, PLACE, px, py, r * 1.9, () => ({ title: 'Bloom Vent', about: 'Plankton, all the time. The best place for collar cells' }));
+    }
+  }
+
   // Strands of ancient genes shimmer until they are taken: where one has been, and faintly within a few
   // minutes' swim. The next one also shows at the edge of the small map
   const SCENT = 3200, SEEN_FAR = 7000;
@@ -393,6 +406,7 @@ const SeaMap = (() => {
     paintSea(g, f);
     paintGrid(g, f, isLarge);
     paintPlaces(g, f, isLarge);
+    paintBlooms(g, f, isLarge);
     paintPearls(g, f, isLarge);
     paintStrands(g, f, isLarge);
     if (isExplored(0, 0)) {

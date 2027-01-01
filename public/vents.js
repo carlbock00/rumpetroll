@@ -40,6 +40,11 @@ const Vents = (() => {
     if (s.rivals?.length) return { whose: isMine ? 'mine' : 'theirs', text: isMine ? `${s.rivals[0]} wants it. It gives nothing until they are gone` : `Held by ${s.holder}, and ${s.rivals[0]} wants it` };
     return { whose: isMine ? 'mine' : 'theirs', text: isMine ? `Yours. Something rare in ${minutes} min` : `Held by ${s.holder}. Break their Protector to take it` };
   }
+  // The great vent that this Protector of ours holds, if it does. Of several beside it the closest one
+  function heldBy(p) {
+    const l = p.circle > 40 && GreatVents.near(p.x, p.y, REACH)[0], far = (o) => Math.hypot(o.x - l.x, o.y - l.y);
+    return l && states[l.id]?.holder === me.name && !myTadpoles.some(o => o !== p && GreatVents.isHolding(l, o) && far(o) < far(p)) ? l : null;
+  }
   const isKeeper = (name) => Object.values(states).some(s => s.holder === name);
 
   // A little crown, for the maps and above the vent
@@ -62,12 +67,14 @@ const Vents = (() => {
       band.addColorStop(0, `rgba(${tone}, 0)`); band.addColorStop(1, `rgba(${tone}, 0.10)`);
       ctx.fillStyle = band;
       ctx.beginPath(); ctx.arc(l.x, l.y, REACH, 0, TAU); ctx.arc(l.x, l.y, REACH - 46, 0, TAU, true); ctx.fill();
-      ctx.strokeStyle = `rgba(${tone}, 0.42)`;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([16, 12]);
-      ctx.lineDashOffset = -t * 5;
-      ctx.beginPath(); ctx.arc(l.x, l.y, REACH, 0, TAU); ctx.stroke();
-      ctx.setLineDash([]);
+      if (!states[l.id]?.holder || share > 0) { // Later a bubble lies over all of it
+        ctx.strokeStyle = `rgba(${tone}, 0.42)`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([16, 12]);
+        ctx.lineDashOffset = -t * 5;
+        ctx.beginPath(); ctx.arc(l.x, l.y, REACH, 0, TAU); ctx.stroke();
+        ctx.setLineDash([]);
+      }
       if (share > 0) { ctx.lineCap = 'round'; ctx.lineWidth = 5; ctx.strokeStyle = `rgba(${tone}, 0.85)`; ctx.beginPath(); ctx.arc(l.x, l.y, REACH, -PI / 2, -PI / 2 + TAU * share); ctx.stroke(); }
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
@@ -95,5 +102,5 @@ const Vents = (() => {
     if (l) SeaMap.seek({ x: l.x, y: l.y, name: 'Great vent' });
     return !!l;
   }
-  return { init, draw, about, crown, isKeeper, lead, TONES };
+  return { init, draw, about, crown, isKeeper, heldBy, lead, TONES };
 })();
