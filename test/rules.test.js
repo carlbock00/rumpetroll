@@ -112,3 +112,9 @@ test('the first lipids are no hard work: a Protector takes two, and three wild c
   const cell = /if \(npc\.type === 'cell'\) return roll\(richer\((\{.*?\})\)\)/.exec(loot)[1], bell = /bell: (\{.*?\})/.exec(loot)[1];
   assert.ok(average(cell, 'lipid') * 3 >= 2 && average(bell, 'lipid') * 2 >= 2);
 });
+
+test('a collar cell reaches as far as its vent puffs plankton, and no further than the server lets it', () => {
+  const collar = Number(/COLLAR = \{ range: (\d+)/.exec(source('public/world.js'))[1]), [, from, more] = /function puff\(id, b\) \{\n.*dist = (\d+) \+ Math\.random\(\) \* (\d+)/.exec(source('world.js'));
+  assert.ok(collar >= Number(from) + Number(more), `${collar}`);
+  assert.ok(collar < constant(source('fights.js'), 'STRAYED'));
+});

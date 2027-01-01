@@ -39,15 +39,16 @@ function ventFarmFactor(tad) {
 // ---------- Drifting food and items ----------
 // Moved once per drawn frame, by the real time passed, so they glide as smoothly
 // as the creatures do. (Physics steps come unevenly: some frames get none, some two.)
-function glide(thing, tad, range, topSpeed, steps) {
+// bend: how far round it comes, instead of straight
+function glide(thing, tad, range, topSpeed, steps, bend = 0) {
   // Pull eases in from nothing at the edge of the range, and out again
   let wantX = 0, wantY = 0;
   if (tad) {
     const dx = tad.x - thing.x, dy = tad.y - thing.y, dist = Math.hypot(dx, dy);
     if (dist > 1 && dist < range) {
-      const speed = topSpeed * (1 - (dist / range) ** 2);
-      wantX = dx / dist * speed;
-      wantY = dy / dist * speed;
+      const speed = topSpeed * (1 - (dist / range) ** 2), way = Math.atan2(dy, dx) + bend * dist / range;
+      wantX = Math.cos(way) * speed;
+      wantY = Math.sin(way) * speed;
     }
   }
   const ease = 1 - Math.pow(0.86, steps);
@@ -68,18 +69,20 @@ function glide(thing, tad, range, topSpeed, steps) {
   }
 }
 
-const RECEPTOR_RANGE = 130;
+// Who draws plankton in. The collar of a collar cell makes a current that takes in all that a vent puffs out around it
+const RECEPTORS = { range: 130, speed: 2.4, bend: 0 }, COLLAR = { range: 190, speed: 2.1, bend: -0.9 }; // The same way round as the specks in cells.js
+const pullOf = (tad) => (tad.job === 'collector' ? COLLAR : hasPerk(tad, 'magnet') ? RECEPTORS : null);
 function glideAll() {
   const steps = Math.min(renderDeltaTime / PHYSICS_TIMESTEP, 4);
-  const receptors = isDead || isSecondaryWindow ? [] : myTadpoles.filter(t => hasPerk(t, 'magnet'));
+  const pullers = isDead || isSecondaryWindow ? [] : myTadpoles.filter(t => pullOf(t) && (t.food || 0) < getFoodCapacity(t) && !t.isHibernating);
   for (const item of Object.values(food)) {
-    let puller = null, best = RECEPTOR_RANGE;
-    for (const tad of receptors) {
-      if ((tad.food || 0) >= getFoodCapacity(tad)) continue;
+    let puller = null, best = Infinity;
+    for (const tad of pullers) {
       const dist = Math.hypot(tad.x - item.x, tad.y - item.y);
-      if (dist < best && Terrain.sees(tad, item)) { best = dist; puller = tad; }
+      if (dist < best && dist < pullOf(tad).range && Terrain.sees(tad, item)) { best = dist; puller = tad; }
     }
-    glide(item, puller, RECEPTOR_RANGE, 2.4, steps);
+    const { range, speed, bend } = (puller && pullOf(puller)) || RECEPTORS;
+    glide(item, puller, range, speed, steps, bend);
   }
   for (const item of Object.values(looseItems)) glide(item, item.puller, PULL_RANGE, 3.5, steps);
 }

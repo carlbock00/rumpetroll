@@ -415,7 +415,7 @@ function trySecondWind(tad) {
 
 // Returns how much food one plankton is worth
 function eatPlankton(eater) {
-  if (!Base.isGatherer(eater)) gainXp(1); // What comes in by itself is no achievement
+  if (!Base.isGatherer(eater) && eater.job !== 'collector') gainXp(1); // What comes in by itself is no achievement
   return 1;
 }
 

@@ -481,8 +481,9 @@ const eaterNear = ({ x, y }) => [...myTadpoles, ...Object.values(npcs), ...Objec
 socket.on('foodEaten', (data) => {
   // Only add to vanishing if food still exists (wasn't already eaten locally)
   // This prevents double-animations when we eat food ourselves
-  const foodItem = food[data.foodId];
-  if (foodItem && !eaterNear(foodItem)) {
+  const foodItem = food[data.foodId], collar = foodItem && [...Object.values(npcs), ...Object.values(strangers)].find(c => c.job === 'collector' && Math.hypot(c.x - foodItem.x, c.y - foodItem.y) < COLLAR.range);
+  if (collar) vanishingFood.push({ ...foodItem, vanishTime: Date.now(), target: collar, targetX: collar.x, targetY: collar.y, startX: foodItem.x, startY: foodItem.y }); // Of another player's
+  else if (foodItem && !eaterNear(foodItem)) {
     if (!foodItem.goneAt) Dust.wilt(foodItem); // Its time was up. From a vent it has faded away already
   } else if (foodItem) {
     // Food eaten by another player - add vanish animation (no suck target)
@@ -1973,7 +1974,7 @@ function update(deltaTime = 1) {
         if (taker) {
           taker.food = Math.min(getFoodCapacity(taker), (taker.food || 0) + eatPlankton(tad));
           eatenThisFrame.add(foodItem.id);
-          Sound.play('eat');
+          Sound.play('eat', tad.job === 'collector' ? { x: tad.x } : undefined);
           // Add to vanishing with suck-in animation targeting this tadpole
           vanishingFood.push({
             ...foodItem,

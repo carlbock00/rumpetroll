@@ -29,7 +29,7 @@
       better: 'Hotter', grows: { time: [30000, 24000, 19000, 15000] }, steps: [{ atp: 5 }, { atp: 10, pyrite: 2 }, { atp: 18, pearl: 1 }]
     },
     collector: { // The feeding cells of a sponge. filters: plankton an hour over a vent
-      name: 'Collar cell', icon: '🧽', effect: 'Filters plankton out of the water over a vent. Link it to a Powerhouse with a nanotube', tech: 'filter', cost: { plankton: 12, tendril: 1 }, speed: 0.25, towed: 0.6, health: 1.3,
+      name: 'Collar cell', icon: '🧽', effect: 'Sucks in all plankton close by, and over a vent it filters more out of the water. Link it to a Powerhouse with a nanotube', tech: 'filter', cost: { plankton: 12, tendril: 1 }, speed: 0.25, towed: 0.6, health: 1.3,
       better: 'Finer', grows: { filters: [24, 36, 54, 80] }, steps: [{ atp: 4 }, { atp: 8, lime: 1 }, { atp: 14, tendril: 1 }]
     },
     brood: { // The only one that hibernates. sleep: until it gives birth, in ms
