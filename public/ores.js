@@ -6,7 +6,7 @@
 // Shared by server and browsers.
 (function (root) {
   const isServer = typeof module !== 'undefined' && module.exports;
-  const Landmarks = isServer ? require('./landmarks') : root.Landmarks, Terrain = isServer ? require('./terrain') : root.Terrain, Biomes = isServer ? require('./biomes') : root.Biomes;
+  const OreSpots = isServer ? require('./orespots') : root.OreSpots, Landmarks = isServer ? require('./landmarks') : root.Landmarks, Terrain = isServer ? require('./terrain') : root.Terrain, Biomes = isServer ? require('./biomes') : root.Biomes;
   const { floor, hypot, cos, sin, PI, max, min, imul } = Math, TAU = PI * 2;
 
   const STRETCH = 5200;                  // One in each square of this size
@@ -43,25 +43,45 @@
     return null;
   }
 
+  // Its mounds, and whether those who live there are a little stronger than others around
+  function shapeOf({ x, y }, roll) {
+    const spots = [{ x, y, r: 92 + 22 * roll() }], n = 6 + floor(roll() * 4);
+    for (let i = 0; i < n; i++) { const a = i / n * TAU + roll() * 0.7, far = 88 + 74 * roll(); spots.push({ x: x + cos(a) * far, y: y + sin(a) * far, r: 50 + 34 * roll() }); }
+    return { spots, luck: floor(roll() * 2.4) };
+  }
+  // The places that come into question in a stretch, one after the other
+  const placesIn = (sx, sy, roll) => () => ({ x: (sx + 0.12 + 0.76 * roll()) * STRETCH, y: (sy + 0.12 + 0.76 * roll()) * STRETCH });
+  // Looks for the field of a stretch: how many places it had to try, which of them it is (-1: none of them), and where its
+  // vent lies from there. That takes a while, and the sea stands still for so long. So for all of the sea where players
+  // are it has been done beforehand: orespots.js, made by tools/orespots.js
+  function lookFor(sx, sy) {
+    const roll = dice(sx, sy), at = placesIn(sx, sy, roll);
+    let tries = 0, chosen = -1, field = null, second = null;
+    while (tries < 60 && !field) {          // In the Iron Sea, if it reaches into this stretch
+      const i = tries++, p = at();
+      if (hypot(p.x, p.y) < FROM_START || !isOpen(p.x, p.y) || !isFree(p.x, p.y)) continue;
+      if (Biomes.idAt(p.x, p.y) === 'iron') { field = p; chosen = i; }
+      else if (!second) { second = p; chosen = i; }
+      if (i > 34 && second) break;
+    }
+    field ||= second;
+    if (!field) return [tries, -1];
+    shapeOf(field, roll);                   // So the dice fall as they do below
+    const vent = ventFor(field, roll);
+    return vent ? [tries, chosen, vent.x - Math.round(field.x), vent.y - Math.round(field.y)] : [tries, chosen];
+  }
+
   const known = new Map();               // "column,row" of a stretch → its field, or null
   function inStretch(sx, sy) {
     const key = `${sx},${sy}`;
     if (known.has(key)) return known.get(key);
-    const roll = dice(sx, sy), at = () => ({ x: (sx + 0.12 + 0.76 * roll()) * STRETCH, y: (sy + 0.12 + 0.76 * roll()) * STRETCH });
-    let field = null, second = null;
-    for (let i = 0; i < 60 && !field; i++) {  // In the Iron Sea, if it reaches into this stretch
-      const p = at();
-      if (hypot(p.x, p.y) < FROM_START || !isOpen(p.x, p.y) || !isFree(p.x, p.y)) continue;
-      if (Biomes.idAt(p.x, p.y) === 'iron') field = p;
-      else second ||= p;
-      if (i > 34 && second) break;
-    }
-    field ||= second;
+    const [tries, chosen, ventX, ventY] = OreSpots.of(sx, sy) || lookFor(sx, sy), roll = dice(sx, sy), at = placesIn(sx, sy, roll);
+    let field = null;
+    for (let i = 0; i < tries; i++) { const p = at(); if (i === chosen) field = p; }
     if (field) {
-      const { x, y } = field, biome = Biomes.idAt(x, y), spots = [{ x, y, r: 92 + 22 * roll() }], n = 6 + floor(roll() * 4);
-      for (let i = 0; i < n; i++) { const a = i / n * TAU + roll() * 0.7, far = 88 + 74 * roll(); spots.push({ x: x + cos(a) * far, y: y + sin(a) * far, r: 50 + 34 * roll() }); }
-      const level = max(1, min(MOST_LEVEL, 1 + floor(max(0, hypot(x, y) - 4200) / FURTHER) + floor(roll() * 2.4) - 1)), name = nameOf(sx, sy);
-      const vent = ventFor(field, roll);
+      const { x, y } = field, biome = Biomes.idAt(x, y), { spots, luck } = shapeOf(field, roll), name = nameOf(sx, sy);
+      const level = max(1, min(MOST_LEVEL, floor(max(0, hypot(x, y) - 4200) / FURTHER) + luck)), vent = ventX === undefined ? null : { x: Math.round(x) + ventX, y: Math.round(y) + ventY };
+      roll();                              // That was for the search of the vent
       field = { id: `ore:${key}`, kind: 'iron', x, y, seed: roll(), vent: vent && { id: `f:ore:${key}`, kind: 'bloomVent', ...vent, radius: 28, seed: floor(roll() * 1000), isLasting: true }, spots, biome, rich: RICH[biome] || 1, level, name };
     }
     if (known.size > 600) known.clear();
@@ -93,7 +113,7 @@
   function paceAt(x, y) { const s = spotAt(x, y); return s ? (0.5 + 0.5 * s.good) * s.field.rich : 0; }
 
   Landmarks.useBlooms({ near: (x, y, range) => near(x, y, range + 700).map(f => f.vent).filter(Boolean), byId: (id) => byId(id)?.vent || null });
-  const api = { STRETCH, WIDE, LEAST, MOST_LEVEL, near, byId, spotAt, paceAt };
+  const api = { lookFor, STRETCH, WIDE, LEAST, MOST_LEVEL, near, byId, spotAt, paceAt };
   if (isServer) module.exports = api;
   else root.Ores = api;
 })(typeof window !== 'undefined' ? window : globalThis);
