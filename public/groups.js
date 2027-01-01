@@ -372,7 +372,7 @@ function foesOf(team, able, before, now) {
       else if (isInLeash(foe, camp) || (now - at < 1500 && isNear(foe, 120))) add(foe);
     }
     if (!isAlone) for (const n of Object.values(npcs)) {
-      if (n.provoked && !n.isIdlePlayer && isOurBusiness(n) && isNear(n, THREAT_RANGE) && isInLeash(n, camp)) add(n);
+      if (n.provoked && (!n.isIdlePlayer || (n.isWild && Base.canFight(n))) && isOurBusiness(n) && isNear(n, THREAT_RANGE) && isInLeash(n, camp)) add(n);
     }
   }
   const packs = new Set([...foes.values()].map(packOf).filter(Boolean));
@@ -532,6 +532,7 @@ function groupDuty(tad) {
   if (isCarried(tad) || tad.isHibernating) return null;
   if (Base.isOnGuard(tad)) return Home.guardDuty(tad);
   if (Base.isGatherer(tad)) return Home.gatherDuty(tad);
+  if (Base.isCarrier(tad)) return Home.carryDuty(tad);
   const dock = dockDuty(tad); // On its way to be joined to another
   if (!canAct(tad)) return dock;
   const task = tasks.get(tad);

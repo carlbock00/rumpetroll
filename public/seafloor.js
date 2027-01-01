@@ -333,6 +333,8 @@ vec3 colorAt(vec3 p, vec3 n, inout vec3 shine) {
   const solid = (name, shape) => ({ [name]: shape + Minerals.FOLLOW, [`${name}Shade`]: shadeOf(shape.slice(0, shape.indexOf('vec3 colorAt('))) });
   Minerals.learn({ ...solid('bones', BONES), ...solid('armour', ARMOUR), ...solid('husks', HUSKS), imprint: IMPRINT, ...solid('columns', COLUMNS), ...solid('clam', CLAM) });
 
+  Scenery.seafloor = { shadeOf, solid, LYING }; // For orefields.js
+
   // ---------- Colours: light, dark, what grows on it ----------
   const BONE = {
     open: [[0.95, 0.93, 0.84], [0.62, 0.58, 0.48], [0.24, 0.36, 0.30]], shallows: [[1, 0.96, 0.84], [0.70, 0.62, 0.44], [0.32, 0.46, 0.22]],

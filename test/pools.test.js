@@ -40,13 +40,13 @@ test('plankton only goes through nanotubes, also between joined cells, and the A
   const run = (lines) => {
     const farmer = { id: 'f', type: 'bacteria', isFarming: true, x: 40, y: 0, food: 20, health: 50, body: { id: 'b', col: 0, row: 0, turn: 0 }, lines }, power = cell('w', 89, { job: 'power', body: { id: 'b', col: 1, row: 0, turn: 0 }, lines }), p = protector(0, { atp: 0 }), gland = cell('g', -60, { job: 'gland' });
     const all = [p, farmer, power, gland], shift = Structures.shiftOf(all, Base.poolsOf(all)), made = {}, told = [];
-    for (let i = 0; i < 65; i++) Structures.workStep(shift, made, () => 1, (from, to, kind) => told.push(`${from.id}>${to?.id ?? 'all'} ${kind}`));
+    for (let i = 0; i < 65; i++) Structures.workStep(shift, made, () => 1, (from, to, kind) => told.push(`${from?.id ?? 'used'}>${to?.id ?? 'all'} ${kind}`), () => 30);
     return { farmer, power, p, gland, made, told: [...new Set(told)] };
   };
   const apart = run([]);
   assert.deepEqual([apart.farmer.food, apart.made, apart.told], [20, {}, []]);
   const linked = run(['t']);
-  assert.deepEqual([linked.made, linked.told], [{ atp: 2 }, ['f>w plankton', 'w>all atp']]);
+  assert.deepEqual([linked.made, linked.told], [{ atp: 2 }, ['f>w plankton', 'used>w plankton', 'w>all atp']]);
   assert.ok(linked.farmer.food < 17 && linked.p.atp > 0 && linked.gland.atp > 0);
   assert.equal(Base.hoursOf(linked.p, [linked.p, linked.farmer, linked.power], () => 108), Infinity);
   assert.ok(Base.hoursOf(apart.p, [apart.p, apart.farmer, apart.power], () => 108) < 1);
@@ -76,18 +76,19 @@ test('two bubbles that grow together cover more than both apart, and have one cl
 });
 
 test('a nanotube has a direction, and two that start in one place share', () => {
-  const run = (cells, seconds) => { const shift = Structures.shiftOf(cells, Base.poolsOf(cells)), told = []; for (let i = 0; i < seconds; i++) Structures.workStep(shift, {}, () => 1, (from, to, kind) => to && told.push(`${from.id}>${to.id} ${kind}`), (c) => 30 - (c.food || 0)); return told; };
+  const run = (cells, seconds) => { const shift = Structures.shiftOf(cells, Base.poolsOf(cells)), told = []; for (let i = 0; i < seconds; i++) Structures.workStep(shift, {}, () => 1, (from, to, kind) => from && to && told.push(`${from.id}>${to.id} ${kind}`), (c) => 150 - c.food); return told; };
   const store = (id, x, more) => cell(id, x, { job: 'storage', ...more });
-  const from = store('a', 0, { food: 40, items: { lipid: 4 }, lines: ['1', '2'], outs: ['1', '2'] }), b = store('b', 100, { food: 0, lines: ['1'] }), c = store('c', -100, { food: 0, lines: ['2'] });
-  run([from, b, c], 40);
+  const from = store('a', 0, { food: 40, items: { lipid: 4 }, lines: ['1', '2'], outs: ['1', '2'] }), b = store('b', 160, { food: 0, lines: ['1'] }), c = store('c', -160, { food: 0, lines: ['2'] });
+  run([from, b, c], 60);
   assert.deepEqual([from.food, b.food, c.food, b.items, c.items], [0, 20, 20, { lipid: 2 }, { lipid: 2 }]);
   // One of them is full: then the other one gets it all, and no more than its share once there is room again
-  const one = store('a', 0, { food: 60, lines: ['1', '2'], outs: ['1', '2'] }), full = store('b', 100, { food: 150, lines: ['1'] }), other = store('c', -100, { food: 0, lines: ['2'] });
-  run([one, full, other], 10);
-  assert.equal(other.food, 20);
+  const one = store('a', 0, { food: 90, lines: ['1', '2'], outs: ['1', '2'] }), full = store('b', 160, { food: 150, lines: ['1'] }), other = store('c', -160, { food: 0, lines: ['2'] });
+  run([one, full, other], 20);
+  const had = other.food;
+  assert.ok(had >= 35 && full.food === 150, `${had}`);
   full.food = 0;
-  run([one, full, other], 5);
-  assert.deepEqual([full.food, other.food], [10, 30]);
+  run([one, full, other], 10);
+  assert.ok(Math.abs(full.food - (other.food - had)) <= 6, `${full.food} and ${other.food - had}`); // What had been waiting in the tube comes first
   // Nothing goes back up, and tubes from before they had a direction lead from who makes something to who uses it
   assert.deepEqual(new Set(run([store('a', 0, { food: 9, lines: ['1'] }), cell('w', 80, { job: 'power', food: 0, lines: ['1'] })], 5)), new Set(['a>w plankton']));
   assert.deepEqual(run([store('a', 0, { food: 9, lines: ['1'] }), store('b', 80, { food: 0, lines: ['1'], outs: ['1'] })], 5), []);

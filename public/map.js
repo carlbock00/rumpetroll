@@ -168,6 +168,19 @@ const SeaMap = (() => {
     }
   }
 
+  // Ore fields: a lump of ore, in the colour of whoever has it. On the large map its name as well
+  function paintFields(g, f, isLarge) {
+    for (const o of Ores.near(f.x, f.y, min(hypot(f.wide, f.high) / f.scale / 2, 14000))) {
+      if (!hasTech('chemotaxis') && !isExplored(o.x, o.y)) continue;
+      const px = across(f, o.x), py = down(f, o.y), { whose, title, text } = Wild.about(o), tone = Wild.TONES[whose], size = isLarge ? clamp(f.scale * 420, 7, 15) : 11;
+      if (!isOn(f, px, py)) continue;
+      shimmer(g, px, py, size * 1.3, tone, 0.5);
+      g.strokeStyle = `rgb(${tone})`; g.lineWidth = 1.4; g.beginPath(); g.arc(px, py, size * 0.72, 0, TAU); g.fillStyle = 'rgba(5, 14, 26, 0.9)'; g.fill(); g.stroke();
+      Works.picture('ore', px, py, size, g);
+      if (isLarge && whose === 'wild' && size > 10) { g.font = '700 11px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = 'rgba(3, 12, 24, 0.9)'; g.strokeText(o.level, px + 11, py - 9); g.fillStyle = `rgb(${tone})`; g.fillText(o.level, px + 11, py - 9); }
+      mark(f, STRAND, px, py, size * 0.75, () => ({ title, about: text }));
+    }
+  }
   // Bloom vents: little flowers
   function paintBlooms(g, f, isLarge) {
     for (const b of Landmarks.bloomsNear(f.x, f.y, min(hypot(f.wide, f.high) / f.scale / 2, 12000))) {
@@ -266,7 +279,7 @@ const SeaMap = (() => {
         const tell = () => ({ title: isMine ? 'Your base' : `Base of ${protectors[0].ownerName || players[protectors[0].playerId]?.name || 'somebody'}`, about: isMine ? `${Safety.inWords(Home.hours())} of ATP` : 'Whoever is inside is well protected' });
         if (!isMine && !isExplored(x, y)) continue;
         if (!isOn(f, px, py, wide)) { if (isMine && !(small.isAway && f === small)) edgePin(g, f, x, y, size, 'rgb(128, 240, 224)', tell); continue; }
-        const tone = isMine ? '128, 240, 224' : '190, 176, 255';
+        const isWild = !!protectors[0].isWild, tone = isMine ? '128, 240, 224' : isWild ? '255, 138, 104' : '190, 176, 255';
         if (isMine) {
           const beat = performance.now() / 3200 % 1;
           g.strokeStyle = `rgba(${tone}, ${0.55 * (1 - beat)})`;
@@ -288,7 +301,7 @@ const SeaMap = (() => {
   }
 
   // Whoever is in sight. Peaceful ones are small green dots, dangerous ones red diamonds, players and those of theirs that sleep orange
-  const kindOnMap = (c) => (c.isIdlePlayer || !npcs[c.id] ? { color: c.isIdlePlayer ? 'rgb(226, 176, 116)' : 'rgb(255, 196, 92)', r: 3 } : c.variant === 'behemoth' ? { color: c.calm ? 'rgb(255, 216, 130)' : 'rgb(255, 92, 88)', r: 6.5 } : c.calm ? { color: 'rgba(130, 225, 170, 0.85)', r: 1.7, edge: 1 }
+  const kindOnMap = (c) => (c.isWild ? { color: c.provoked ? 'rgb(255, 92, 84)' : 'rgb(232, 132, 100)', r: c.hasProtector ? 3.4 : 2.4 } : c.isIdlePlayer || !npcs[c.id] ? { color: c.isIdlePlayer ? 'rgb(226, 176, 116)' : 'rgb(255, 196, 92)', r: 3 } : c.variant === 'behemoth' ? { color: c.calm ? 'rgb(255, 216, 130)' : 'rgb(255, 92, 88)', r: 6.5 } : c.calm ? { color: 'rgba(130, 225, 170, 0.85)', r: 1.7, edge: 1 }
     : c.provoked || c.type === 'cell' || c.variant ? { color: 'rgb(255, 92, 88)', r: c.variant === 'boss' ? 6 : 3.4, corners: 4, turn: PI / 4 } : { color: 'rgb(226, 234, 244)', r: 2, edge: 1.1 });
   // Cave pearls that somebody of ours has come by. Those that are broken grow again
   function paintPearls(g, f, isLarge) {
@@ -407,6 +420,7 @@ const SeaMap = (() => {
     paintGrid(g, f, isLarge);
     paintPlaces(g, f, isLarge);
     paintBlooms(g, f, isLarge);
+    paintFields(g, f, isLarge);
     paintPearls(g, f, isLarge);
     paintStrands(g, f, isLarge);
     if (isExplored(0, 0)) {
@@ -414,9 +428,11 @@ const SeaMap = (() => {
       dot(g, px, py, isLarge ? 5 : 3, 'rgba(150, 180, 220, 0.5)');
       mark(f, PLACE, px, py, 3, () => ({ title: 'The middle of the sea', about: 'New colonies begin around here' }));
     }
+    paintRoutes(g, f, isLarge);
     paintTrips(g, f, isLarge);
     paintCreatures(g, f, isLarge);
     paintSought(g, f, isLarge);
+    if (isLarge) paintAsked(g, f);
     if (pointer?.map === f && pointer.isFinger) {
       g.strokeStyle = 'rgba(255, 255, 255, 0.8)';
       g.lineWidth = 1.5;
@@ -442,6 +458,7 @@ const SeaMap = (() => {
     return { title: Landmarks.KINDS[l.kind].name, about };
   }
   function tellCreature(c) {
+    if (c.isWild) return { title: c.ownerName, about: kindOf(c).name };
     if (c.isIdlePlayer || !npcs[c.id]) return { title: c.ownerName || c.name, about: `${kindOf(c).name}${c.isIdlePlayer ? ', asleep' : ''}` };
     const kind = Species.kindOf(c);
     return { title: hasFound(`creature:${kind}`) ? Species.nameOf(kind) : 'Something unknown', about: c.provoked ? 'Angry' : c.calm ? 'Peaceful' : '' };
@@ -485,15 +502,67 @@ const SeaMap = (() => {
     Object.assign(tip.style, { left: `${clamp(x, 8, innerWidth - width - 8)}px`, top: `${max(8, y)}px` });
   }
 
+  // ---------- Choosing a base ----------
+  // Something wants to know one of these places: { spots: [{ x, y, title, about }], words, does: what a click does, pick, from }
+  let asking = null;
+  function ask(what) {
+    if (!isOpen()) open();
+    asking = what;
+    // As close as all of them fit in
+    const shown = [...what.spots, ...(what.from ? [what.from] : [])], xs = shown.map(s => s.x), ys = shown.map(s => s.y), [left, right, top, bottom] = [min(...xs), max(...xs), min(...ys), max(...ys)];
+    Object.assign(area, { left: min(area.left, left), right: max(area.right, right), top: min(area.top, top), bottom: max(area.bottom, bottom) });
+    const scale = min(large.wide / max(right - left + 900, 2400), large.high / max(bottom - top + 900, 2400)) * 0.72;
+    large.least = min(large.least, scale);
+    Object.assign(large, { x: (left + right) / 2, y: (top + bottom) / 2, scale });
+    say(what.words);
+  }
+  const askedAt = (f, x, y, reach) => asking?.spots.map(s => ({ s, far: hypot(across(f, s.x) - x, down(f, s.y) - y) })).filter(o => o.far < reach).sort((a, b) => a.far - b.far)[0]?.s || null;
+  function answer(f, x, y, isFinger) {
+    const spot = askedAt(f, x, y, isFinger ? 40 : 30), { pick } = asking;
+    if (!spot) return;
+    asking = null;
+    pick(spot);
+  }
+  function paintAsked(g, f) {
+    if (!asking) return;
+    const beat = (performance.now() % 1200) / 1200, over = pointer && askedAt(f, pointer.x, pointer.y, 30);
+    for (const s of asking.spots) {
+      const px = across(f, s.x), py = down(f, s.y);
+      g.strokeStyle = `rgba(255, 226, 120, ${1 - beat})`; g.lineWidth = 2.5; g.beginPath(); g.arc(px, py, 13 + 15 * beat, 0, TAU); g.stroke();
+      g.strokeStyle = 'rgb(255, 226, 120)'; g.lineWidth = s === over ? 3.4 : 2; g.beginPath(); g.arc(px, py, 13, 0, TAU); g.stroke();
+      g.font = '700 12px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      for (const [words, dy, color] of [[s.title, 27, 'rgb(255, 236, 170)'], [s.about, 42, 'rgba(220, 236, 248, 0.9)']]) { g.strokeStyle = 'rgba(3, 12, 24, 0.9)'; g.lineWidth = 3.5; g.strokeText(words, px, py + dy); g.fillStyle = color; g.fillText(words, px, py + dy); }
+    }
+  }
+  // The routes of the convoys, with arrows that run along them
+  function paintRoutes(g, f, isLarge) {
+    for (const { a, b, n } of Convoys.routes()) {
+      const x1 = across(f, a.x), y1 = down(f, a.y), x2 = across(f, b.x), y2 = down(f, b.y), long = hypot(x2 - x1, y2 - y1);
+      if (long < 14) continue;
+      const mx = (x1 + x2) / 2 - (y2 - y1) * 0.12, my = (y1 + y2) / 2 + (x2 - x1) * 0.12, at = (s) => [(1 - s) ** 2 * x1 + 2 * s * (1 - s) * mx + s * s * x2, (1 - s) ** 2 * y1 + 2 * s * (1 - s) * my + s * s * y2];
+      g.save();
+      g.lineCap = g.lineJoin = 'round';
+      g.strokeStyle = 'rgba(150, 190, 255, 0.45)'; g.lineWidth = isLarge ? 2.2 : 1.5; g.beginPath(); g.moveTo(x1, y1); g.quadraticCurveTo(mx, my, x2, y2); g.stroke();
+      const count = max(1, round(long / 42)), go = performance.now() / 2400 % 1;
+      g.strokeStyle = 'rgb(190, 214, 255)'; g.lineWidth = isLarge ? 1.9 : 1.4;
+      for (let i = 0; i < count; i++) { const s = (i + go) / count, [x, y] = at(s), [u, v] = at(min(1, s + 0.02)), w = atan2(v - y, u - x), r = isLarge ? 5 : 3.4; g.beginPath(); for (const side of [-1, 1]) { g.moveTo(x, y); g.lineTo(x - cos(w + side * 0.6) * r, y - sin(w + side * 0.6) * r); } g.stroke(); }
+      g.restore();
+      const [px, py] = at(0.5);
+      mark(f, PLACE, px, py, 9, () => ({ title: 'Convoy', about: `${n} ${n === 1 ? 'carrier' : 'carriers'}` }));
+    }
+  }
+
   // ---------- Sending somebody there ----------
   // What a click there does, in words. tad: one of ours that lies there
   const isTaken = (tad) => !!tad && !selectedTadpoles.has(tad.id);
   function wouldDo(tad) {
+    if (asking) return askedAt(large, pointer.x, pointer.y, 30) ? asking.does[0].toUpperCase() + asking.does.slice(1) : '';
     if (isTaken(tad)) return 'Select it';
     const who = tad ? '' : Journeys.whoGoes();
     return who && `Send ${who} here`;
   }
-  function act(f, x, y) {
+  function act(f, x, y, isFinger) {
+    if (asking) return answer(f, x, y, isFinger);
     const { tad } = whatIsAt(f, { x, y });
     if (isTaken(tad)) {
       moveTarget = attackTarget = null; // The others go on with what they were told
@@ -585,6 +654,7 @@ const SeaMap = (() => {
     surface.addEventListener('click', (e) => {
       if (isDragging) return;
       if (f === small) open();
+      else if (asking) act(f, ...local(e), e.pointerType === 'touch');
       else if (e.pointerType === 'touch') point(e, { isFinger: true, until: Date.now() + TOLD_FOR });
       else act(f, ...local(e));
     });
@@ -601,7 +671,7 @@ const SeaMap = (() => {
   }
   function close() {
     if (!isOpen()) return;
-    pointer = null;
+    pointer = asking = null;
     back.classList.add('hidden');
   }
   // All that is explored, as large as it goes
@@ -675,5 +745,5 @@ const SeaMap = (() => {
   }, true);
   if (matchMedia('(pointer: coarse)').matches) note.textContent = 'Tap a place to send the selected creature there. Drag to move the map.';
 
-  return { draw, open, close, seek, soughtNow, get isOpen() { return isOpen(); }, view: () => ({ ...(isOpen() ? large : small) }) };
+  return { draw, open, close, ask, say, seek, soughtNow, get isOpen() { return isOpen(); }, view: () => ({ ...(isOpen() ? large : small) }) };
 })();

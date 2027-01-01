@@ -61,7 +61,7 @@ module.exports = function createNight(ctx) {
     return isOver && !protectors.some(p => p.circle);
   }
   // How much of a blow gets through to a sleeper
-  const softness = (cell) => (cell.hasProtector && !Structures.isFrail(cell) ? Structures.ARMOUR : cell.isCovered ? Base.SOFTENS : 1);
+  const softness = (cell) => Structures.mailOf(cell) * (cell.hasProtector && !Structures.isFrail(cell) ? Structures.ARMOUR : cell.isCovered ? Base.SOFTENS : 1);
 
   // ---------- Guards ----------
   // What they go for: whatever is angry, and wild cells, which hunt tadpoles
@@ -130,7 +130,7 @@ module.exports = function createNight(ctx) {
   function rise(owner, cell, by) {
     const now = Date.now(), isWild = typeof by === 'object';
     for (const c of ctx.sleepersOf(owner)) {
-      if (Math.hypot(c.x - cell.x, c.y - cell.y) > RISE_RANGE) continue;
+      if (Math.hypot(c.x - cell.x, c.y - cell.y) > RISE_RANGE || (c.isWild && !Base.canFight(c))) continue; // Of a wild colony only those made for it
       rouse(c, isWild ? by : roused.get(c)?.foe, now);
       if (!isWild) c.provokedBy = by;
     }

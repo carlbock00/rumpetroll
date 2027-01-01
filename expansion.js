@@ -241,6 +241,8 @@ module.exports = function createExpansion(ctx) {
     io.emit('worldEvent', { kind, ...info });
   }
 
+  // Whoever could build a forge, had they the heart of a Leviathan. They are visited before anybody else
+  const needsHeart = (p) => !!colonyOf(p.name)?.tech.includes('minerals') && !(p.creatures || []).some(c => c.job === 'forge' || c.items?.heart > 0);
   const bossAlive = () => Object.values(ctx.npcs()).some(n => n.variant === 'boss');
 
   setInterval(() => {
@@ -261,11 +263,13 @@ module.exports = function createExpansion(ctx) {
     if (now < nextEventAt) return;
     nextEventAt = now + EVENT_GAP_MIN + Math.random() * EVENT_GAP_RANGE;
 
+    const isBossDue = now - lastBossAt > BOSS_GAP && !bossAlive(), seekers = isBossDue ? active.filter(needsHeart) : [];
+    if (seekers.length) return startEvent('boss', randomOf(seekers));
     const player = randomOf(active);
     const level = playerLevel(player);
     const options = ['bloom', 'bloom', 'golden', 'golden'];
     if (level >= SWARM_MIN_LEVEL) options.push('swarm', 'swarm');
-    if (level >= BOSS_MIN_LEVEL && now - lastBossAt > BOSS_GAP && !bossAlive()) options.push('boss', 'boss', 'boss');
+    if (level >= BOSS_MIN_LEVEL && isBossDue) options.push('boss', 'boss', 'boss');
     startEvent(randomOf(options), player);
   }, 2000);
 
@@ -273,7 +277,7 @@ module.exports = function createExpansion(ctx) {
   function kill(npc, attackerId) {
     const m = metaFor(npc);
     const v = VARIANTS[npc.variant];
-    const xp = npc.isIdlePlayer ? 0 : (v ? v.xp : Math.round((KILL_XP[npc.type] || 0) * Biomes.valueAt('danger', npc.x, npc.y)));
+    const xp = npc.isWild ? Math.round((KILL_XP[npc.type] || 0) * (0.5 + 0.25 * npc.level)) : npc.isIdlePlayer ? 0 : (v ? v.xp : Math.round((KILL_XP[npc.type] || 0) * Biomes.valueAt('danger', npc.x, npc.y)));
     for (const sid of m.attackers) {
       if (!sid) continue; // Hurt by a colony while its owner is away
       ctx.killed(sid, npc);
@@ -297,7 +301,8 @@ module.exports = function createExpansion(ctx) {
 
   // Every hit on an NPC outside the normal attack path goes through here
   function damageNPC(npc, amount, sid, attackerId) {
-    amount *= ctx.wildlife().softness(npc);
+    amount *= npc.isWild ? ctx.softnessOf(npc) : ctx.wildlife().softness(npc);
+    if (sid) npc.struckBy = sid;
     npc.health = Math.max(0, npc.health - amount);
     npc.lastHit = Date.now();
     npc.provoked = true;
@@ -495,7 +500,7 @@ module.exports = function createExpansion(ctx) {
   const ON_BOARD = 5;
   function topColonies() {
     const played = new Set(Object.values(ctx.players()).filter(p => !p.isDead).map(p => p.name)), names = new Set(played);
-    for (const n of Object.values(ctx.npcs())) if (n.isIdlePlayer) names.add(n.ownerName);
+    for (const n of Object.values(ctx.npcs())) if (n.isIdlePlayer && !n.isWild) names.add(n.ownerName);
     for (const name in colonies) if (!name.startsWith('Guest ')) names.add(name);
     const all = [...names].map(name => ({ name, level: levelOf(name), xp: colonyOf(name)?.xp || 0, isAsleep: !played.has(name) }));
     all.sort((a, b) => b.level - a.level || b.xp - a.xp || a.isAsleep - b.isAsleep);
@@ -550,7 +555,7 @@ module.exports = function createExpansion(ctx) {
     }
     // Not what is far larger, and nobody can be held all the time
     const now = Date.now();
-    if (data.grip && npc.health > 0 && !npc.isIdlePlayer && npc.radius < HOLDS_UP_TO && now > (m.heldUntil || 0) + HELD_AGAIN) {
+    if (data.grip && npc.health > 0 && (!npc.isIdlePlayer || (npc.isWild && !npc.circle)) && npc.radius < HOLDS_UP_TO && now > (m.heldUntil || 0) + HELD_AGAIN) {
       m.heldUntil = now + HELD_FOR;
       npc.held = true;
     }

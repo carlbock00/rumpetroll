@@ -1,16 +1,18 @@
 // Cells with jobs, in the browser: their work each second, toxin glands shooting,
 // other players' walls in the way. How a job shows on a cell is in cells.js.
 // The rules themselves live in structures.js. Loaded before game.js, sharing its scope.
-const JOB_COLORS = { collector: '78, 190, 168', storage: '110, 170, 215', wall: '92, 168, 176', spikes: '196, 110, 122', power: '232, 140, 78', ribo: '158, 122, 224', gland: '132, 190, 76' };
+const JOB_COLORS = { collector: '78, 190, 168', storage: '110, 170, 215', wall: '92, 168, 176', spikes: '196, 110, 122', power: '232, 140, 78', ribo: '158, 122, 224', gland: '132, 190, 76', drill: '176, 124, 96', smelter: '236, 112, 54', press: '206, 176, 88', forge: '112, 142, 206' };
 let toxinShots = []; // { x, y, tx, ty, at }
 
 // ---------- Work ----------
+// How fast a Powerhouse or a drill works where it is
+const paceAt = (c) => (c.job === 'drill' ? Ores.paceAt(c.x, c.y) : Biomes.valueAt('atp', c.x, c.y));
 function workJobs() {
-  if (isPlaying()) Structures.workStep(Structures.shiftOf(myTadpoles, Base.poolsOf(myTadpoles)), null, (c) => Biomes.valueAt('atp', c.x, c.y), Home.passed);
+  if (isPlaying()) Structures.workStep(Structures.shiftOf(myTadpoles, Base.poolsOf(myTadpoles)), Factory.made, paceAt, Factory.heard);
 }
 
 // Toxin glands shoot whatever wild thing comes for the colony, and other players' creatures that have just hurt one of ours
-const isFoe = (n) => !n.isIdlePlayer && !n.calm && n.variant !== 'golden' && n.health > 0 && (n.provoked || !!n.variant || n.type === 'cell') && isOurBusiness(n);
+const isFoe = (n) => (!n.isIdlePlayer || (n.isWild && n.provoked)) && !n.calm && n.variant !== 'golden' && n.health > 0 && (n.provoked || !!n.variant || n.type === 'cell') && isOurBusiness(n);
 function fireGlands() {
   if (!isPlaying()) return;
   const now = Date.now(), attackers = strangersAtUs();
@@ -58,6 +60,8 @@ function initJobs() {
   Home.init();
   Safety.init();
   Vents.init();
+  Wild.init();
+  Factory.init();
   Journeys.init();
   Badges.init();
   Sound.init();

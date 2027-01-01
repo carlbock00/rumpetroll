@@ -86,6 +86,7 @@ A browser is only told about what its creatures could see, and only what it can'
 | `gate.js` | Limits, and which messages are let in at all. **A new message has to be listed here** |
 | `auth.js`, `sessions.js`, `mail.js`, `chat.js` | Accounts, logins, mails, chat |
 | `vents.js` | Who holds the great vents, and what they get for it |
+| `wild.js` | The wild colonies on the ore fields: what one of each level looks like, when it is in the sea, and what becomes of it once somebody has beaten it |
 | `ranks.js`, `badges.js` | The ranks, and what others may know about a colony; who has earned which badge |
 | `pages.js`, `portrait.js`, `html.js` | The pages around the game |
 | `db.js`, `oldsaves.js` | The database; bringing over data of older versions |
@@ -116,11 +117,14 @@ A browser is only told about what its creatures could see, and only what it can'
 | `map.js` | The small map and the large one it opens into: pushing them about, and what they say about the things on them |
 | `vents.js` | The great vents: the ring around them, whose they are, the way there. Their rules are in `greatvents.js`, shared with the server |
 | `alerts.js` | The call of a creature that is attacked out of view |
+| `journeys.js` | Creatures sent far away by a click on the large map: their way around all rock, and when they arrive |
+| `factory.js`, `workshops.js`, `convoys.js` | What drills and workshops make, what there is in store and how fast it comes; how those cells look; tadpoles that carry goods from one base to another |
+| `wild.js`, `orefields.js` | The wild colonies and their fields as one sees them; how the ore looks |
 | `lasso.js` | The box one drags around several creatures to select them |
 | `badges.js` | The next goal, the page with all badges, the moment one is earned. What there is to earn is in `goals.js`, `medal.css` is how they look |
 | `farewell.js`, `portraits.js` | The page for creatures that died while their player was away; living pictures of creatures, for it and the ranks |
 | `expansion.js`, `items.js`, `hold.js`, `world.js` | Tree, upgrades, items, what the selected creature holds, landmarks |
-| `biomes.js`, `terrain.js`, `landmarks.js`, `structures.js`, `base.js`, `strikes.js`, `goals.js` | Rules shared with the server |
+| `biomes.js`, `terrain.js`, `landmarks.js`, `ores.js`, `structures.js`, `base.js`, `strikes.js`, `goals.js` | Rules shared with the server. What a job makes of what, and how things move through nanotubes, is in `structures.js` |
 | `motion.js`, `memory.js` | Where others are right now; remembering what was worked out. Also shared |
 | `idling.js`, `away.js` | How creatures swim about while their player is away (the first one is shared); is anybody at the keyboard? |
 | `scenery.js`, `seafloor.js` | Things to look at: what grows here and there in the sea, and what lies or stands on its floor since long ago, such as skeletons, armour, dead cells, basalt columns and clams |

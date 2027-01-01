@@ -786,8 +786,9 @@ function runCheat(input) {
       myTadpoles.forEach(tad => Object.assign(tad, { x, y, renderX: x, renderY: y, vx: 0, vy: 0 }));
       moveTarget = null;
     }
+    const [field] = from && kind === 'ore' ? Ores.near(from.x, from.y, 16000) : [];
     const [great] = from && kind === 'greatvent' ? GreatVents.near(from.x, from.y, 26000) : [];
-    const sight = great ? Terrain.clearSpot(great.x + 250, great.y, 60) : from && Scenery.visit(kind, from.x, from.y);
+    const sight = field ? Terrain.clearSpot(field.x - 720, field.y, 60) : great ? Terrain.clearSpot(great.x + 250, great.y, 60) : from && Scenery.visit(kind, from.x, from.y);
     if (sight) {
       myTadpoles.forEach(tad => Object.assign(tad, { x: sight.x, y: sight.y, renderX: sight.x, renderY: sight.y, vx: 0, vy: 0 }));
       moveTarget = null;
@@ -1483,6 +1484,7 @@ function update(deltaTime = 1) {
   if (isSecondaryWindow && mirrored?.creatures.length) mirrorCreatures(mirrored.creatures, seaTime);
   Combat.step();
   Wildlife.step();
+  Factory.step();
   for (let npc of Object.values(npcs)) {
 
     // It faces what it strikes at, or the nearest of ours, or when at peace the way it swims
@@ -2607,6 +2609,7 @@ function render() {
   }
 
   drawExpansionWorld();
+  Convoys.drawLoads();
   Works.drawSigns();
   drawNames();
 

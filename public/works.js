@@ -4,14 +4,14 @@
 const Works = (() => {
   const { min, max, floor, round, sin, cos, atan2, hypot, exp, PI } = Math, TAU = 2 * PI;
   const LOOK_EVERY = 350;        // ms
-  const COLORS = { plankton: '132, 255, 190', atp: '255, 212, 84', enzyme: '240, 130, 180' };
+  const COLORS = { plankton: '132, 255, 190', atp: '255, 212, 84', enzyme: '240, 130, 180', ore: '226, 120, 76', iron: '206, 220, 240', lipid: '250, 200, 110', scale: '140, 180, 255' };
   const CHARGES = 12;
   const clamp = (v, lo = 0, hi = 1) => max(lo, min(hi, v));
   const placeOf = (c) => ({ x: c.renderX ?? c.x, y: c.renderY ?? c.y });
   const { isFarmer } = Structures;
-  const paceAt = (c) => Biomes.valueAt('atp', c.x, c.y), richAt = (c) => Biomes.valueAt('food', c.x, c.y);
+  const richAt = (c) => Biomes.valueAt('food', c.x, c.y);
   const an = (n) => (n >= 10 ? round(n) : round(n * 10) / 10); // An hour
-  const usesPlankton = (c) => c.job === 'power' || c.job === 'storage';
+  const usesPlankton = (c) => c.job === 'power' || c.job === 'press' || c.job === 'storage';
 
   // ---------- Who does what, and what is in the way ----------
   // is: 'runs', 'waits' (it will go on by itself), 'lacks' (it won't) or 'rests'. sign: what it needs, as an item, or
@@ -29,6 +29,7 @@ const Works = (() => {
   function statusOf(c) {
     if (Home.isSteeredByHand(c)) return { is: 'manual', text: 'You steer it' };
     if (Base.isOnGuard(c)) return { is: 'runs', text: 'Guards the base' };
+    if (Base.isCarrier(c)) return Convoys.statusOf(c);
     if (Base.isGatherer(c)) { const [is, text, sign] = DOES[Home.taskOf(c)?.why] || ['waits', 'Off duty for a moment']; return { is, text, sign }; }
     const pool = Home.poolOf(c), atp = Structures.atpOf(pool), isFull = !Structures.hasRoomFor(pool, 1), isHome = Base.isBase(pool), status = (is, text, sign) => ({ is, text, sign });
     const lacksAtp = () => (isHome || !myTadpoles.some(Base.isSettled) ? status('lacks', 'Needs ATP: a Powerhouse makes it, or “Make ATP”', 'atp') : status('lacks', 'Needs ATP: bring it into the bubble, or link it there with a nanotube', 'home'));
@@ -68,27 +69,40 @@ const Works = (() => {
       if ((c.items?.enzyme || 0) >= 6) return status('waits', 'Full of enzymes');
       return atp < 3 ? lacksAtp() : status('lacks', 'Needs a nucleotide', 'nucleotide');
     }
+    if (Structures.isWorkshop(c)) return workshopStatus(c, atp, leads, status, lacksAtp);
     return null;
+  }
+  // A drill or a workshop: what it makes an hour, or what it waits for
+  function workshopStatus(c, atp, leads, status, lacksAtp) {
+    const job = Structures.jobOf(c), [[product, n]] = Object.entries(job.makes), name = Landmarks.ITEMS[product].name.toLowerCase(), pace = c.job === 'drill' ? paceAt(c) : 1;
+    if (c.job === 'drill' && !pace) return status('lacks', 'No ore here: bring it above an ore field', 'ore');
+    if (heldOf(c, product) >= Structures.MADE) return leads ? status('waits', `Full of ${name}: what comes next takes no more`) : status('lacks', `Full of ${name}: a nanotube from here would take it on`, 'link');
+    if (c.jobBusy) return status('runs', `Makes ${an(n * 3600000 / Structures.grown(c, 'time') * pace)} ${name} an hour`);
+    const missing = Object.entries(job.takes).find(([kind, some]) => kind !== 'atp' && heldOf(c, kind) < some)?.[0];
+    if (missing) {
+      const what = Landmarks.ITEMS[missing].name.toLowerCase(), comes = tubesNow.some(t => t.to === c && Structures.canUse(c, missing) && (t.from.job === 'storage' || Structures.jobOf(t.from)?.makes?.[missing] || (missing === 'plankton' && !Structures.isMaker(t.from))));
+      return comes ? status('waits', `Waits for ${what}`) : status('lacks', `Needs ${what}: a nanotube has to bring it`, missing);
+    }
+    return atp < (job.takes.atp || 0) ? lacksAtp() : status('waits', 'Begins');
   }
 
   // ---------- What flows where ----------
   // As workStep() would have it, for as long as it goes on. In the bubble ATP needs no tube: it is there for everybody. A tube
   // that leads out of it carries some as well. { a, b, kind, rate } for each
-  const isStuck = (p) => !p.jobBusy && !Structures.hasRoomFor(Home.poolOf(p), 1);
+  const isStuck = (p) => p.job === 'power' && !p.jobBusy && !Structures.hasRoomFor(Home.poolOf(p), 1);
   function streamsNow() {
     tubesNow = Structures.tubesOf(myTadpoles);
-    flow = Structures.currentsOf(tubesNow, c => (isFarmer(c) ? farmsAnHour(c) : 0), c => (isStuck(c) ? 0 : 7200000 / Structures.grown(c, 'time') * paceAt(c)));
+    flow = Structures.currentsOf(tubesNow, c => (isFarmer(c) ? farmsAnHour(c) : 0), c => (isStuck(c) ? 0 : Structures.anHour(c, 'plankton', c.job === 'power' ? paceAt(c) : 1)));
+    lines = new Map(tubesNow.map(t => [pairOf(t.from, t.to), t]));
     return tubesNow.flatMap(t => {
-      const { from, to } = t, room = to.job === 'power' ? !isStuck(to) : to.job === 'storage' ? Structures.storageRoom(to, 'plankton') >= 1 : roomFor(to, 'plankton') >= 1;
-      const rate = !room ? 0 : !isFarmer(from) && from.job !== 'power' && from.food >= 1 ? Math.max(200, flow.get(t)) : flow.get(t), out = [];
-      if (rate > 0.4) out.push({ a: from, b: to, kind: 'plankton', rate });
+      const { from, to } = t, out = [];
       const isOut = (c) => !c.circle && !Home.coverOf(c), makers = [from, to].filter(c => c.job === 'power');
       if ((isOut(from) || isOut(to)) && Structures.atpHeld(from) && Structures.atpHeld(to) && Home.atp(from) >= 1) { const a = makers.length === 1 ? makers[0] : from; out.push({ a, b: a === from ? to : from, kind: 'atp', rate: 120 }); }
       return out;
     });
   }
 
-  let looked = -1e9, statuses = new Map(), streams = [], tubes = new Map();
+  let looked = -1e9, statuses = new Map(), streams = [], tubes = new Map(), lines = new Map(); // lines: two that a tube connects → that tube
   const pairOf = (a, b) => (a.id < b.id ? `${a.id} ${b.id}` : `${b.id} ${a.id}`);
   function look() {
     const now = performance.now();
@@ -123,10 +137,52 @@ const Works = (() => {
       ctx.globalAlpha = 1;
     }
   }
+  // What is in a tube, one behind the other, as large as it fits
+  function thing(kind, x, y, size = 13) {
+    if (kind === 'plankton') {
+      drawGlow(x, y, 8, COLORS.plankton, 0.55);
+      ctx.fillStyle = `rgb(${COLORS.plankton})`;
+      ctx.beginPath(); ctx.arc(x, y, 2.9, 0, TAU); ctx.fill();
+      return;
+    }
+    const image = imageOf(kind);
+    drawGlow(x, y, size * 0.8, COLORS[kind] || '220, 235, 255', 0.35);
+    if (image.complete && image.naturalWidth) ctx.drawImage(image, x - size / 2, y - size / 2, size, size);
+  }
+  const picture = (kind, x, y, size, g = ctx) => { const image = imageOf(kind); if (image.complete && image.naturalWidth) g.drawImage(image, x - size / 2, y - size / 2, size, size); };
+  // What stands in front there is in the way: whoever is at the end has enough of it, and waits for something else
+  const waitsSince = new Map();  // Tube's id → since when its first thing has not moved on
+  function isJammed(t, belt) {
+    const first = belt[0], need = Structures.isWorkshop(t.to) && Object.entries(Structures.jobOf(t.to).takes).find(([kind, n]) => kind !== 'atp' && heldOf(t.to, kind) < n)?.[0];
+    if (!first || !need || first.kind === need || t.to.jobBusy || first.at < Structures.longOf(t) - 1) { waitsSince.delete(t.id); return null; }
+    if (!waitsSince.has(t.id)) waitsSince.set(t.id, performance.now());
+    return performance.now() - waitsSince.get(t.id) > 4000 ? need : null;
+  }
+  // p, q: its two ends, of which p is where it starts
+  function drawBelt(t, p, q) {
+    const belt = Structures.beltOf(t), long = hypot(q.x - p.x, q.y - p.y) || 1, isShort = t.from.body && t.from.body.id === t.to.body?.id, start = isShort ? 0 : Structures.rimOf(t, t.from), room = isShort ? Structures.longOf(t) : long;
+    for (const { kind, at } of belt) {
+      const s = clamp((start + at) / room), { x, y } = isShort ? { x: p.x + (q.x - p.x) * s, y: p.y + (q.y - p.y) * s } : tubePoint(p.x, p.y, q.x, q.y, s);
+      thing(kind, x, y, isShort ? 12 : 16);
+      const need = belt[0].at === at && isJammed(t, belt);
+      if (!need) continue;
+      const beat = 0.6 + 0.4 * sin(performance.now() / 200);
+      ctx.strokeStyle = `rgba(255, 110, 90, ${beat})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, 10, 0, TAU); ctx.stroke();
+      Hover.add(x, y, 12, `In the way: ${titleOf(t.to)} waits for ${Landmarks.ITEMS[need].name.toLowerCase()}`);
+    }
+    return belt.length > 0;
+  }
+  // The same in the tubes of others. Their browsers say what is in there, and not where
+  function drawCargo({ id, from, to }, p, q) {
+    const [, ...kinds] = from.cargo?.find(line => line.startsWith(`${id} `))?.split(' ') || [], long = hypot(q.x - p.x, q.y - p.y) || 1, { speed, gap } = Structures.BELT, room = max(long - 50, kinds.length * gap);
+    kinds.forEach((kind, i) => { const s = (25 + (performance.now() / 1000 * speed + i * gap) % room) / long; if (s < 1) { const { x, y } = tubePoint(p.x, p.y, q.x, q.y, s); thing(kind, x, y, 13); } });
+    return kinds.length > 0;
+  }
   // Inside of a tube between two of ours (bodies.js). Returns false if nothing flows there
   function drawTube(a, b, p = placeOf(a), q = placeOf(b)) {
-    const flows = tubes.get(pairOf(a, b));
-    if (!flows) return false;
+    const flows = tubes.get(pairOf(a, b)), t = lines.get(pairOf(a, b)), isFull = !!t && Structures.beltOf(t).length > 0;
+    if (!flows) { if (isFull) t.from === a ? drawBelt(t, p, q) : drawBelt(t, q, p); return isFull; }
     const m = bendOf(p.x, p.y, q.x, q.y), long = hypot(q.x - p.x, q.y - p.y);
     ctx.lineCap = 'round';
     for (const [i, { a: from, kind, rate }] of flows.entries()) {
@@ -136,6 +192,7 @@ const Works = (() => {
       ctx.beginPath(); ctx.moveTo(p.x + ox, p.y + oy); ctx.quadraticCurveTo(m.x + ox, m.y + oy, q.x + ox, q.y + oy); ctx.stroke();
       beads(kind, rate, long, (s) => { const { x, y } = tubePoint(p.x, p.y, q.x, q.y, isBack ? 1 - s : s); return { x: x + ox, y: y + oy }; });
     }
+    if (isFull) t.from === a ? drawBelt(t, p, q) : drawBelt(t, q, p);
     return true;
   }
 
@@ -279,7 +336,7 @@ const Works = (() => {
       const status = statuses.get(c);
       if (!status || !isInView(c)) continue;
       const isRunning = status.is === 'runs';
-      if (c.job === 'power' || c.job === 'ribo') progress(c, c.job === 'power' ? COLORS.atp : COLORS.enzyme, c.jobBusy ? (c.jobWork || 0) / Structures.grown(c, 'time') : 0, passed, isRunning || c.jobBusy);
+      if (Structures.isMaker(c)) progress(c, COLORS[Object.keys(Structures.jobOf(c).makes)[0]], c.jobBusy ? (c.jobWork || 0) / Structures.grown(c, 'time') : 0, passed, isRunning || c.jobBusy);
       else if (c.type === 'bacteria') { if (c.isFarming) progress(c, COLORS.plankton, isRunning ? c.farmingAccumulator || 0 : 1, passed, isRunning); }
       else if (c.job === 'collector') progress(c, COLORS.plankton, isRunning ? c.farmingAccumulator || 0 : 1, passed, isRunning);
       else if (c.hasProtector) charges(c, now);
@@ -314,5 +371,5 @@ const Works = (() => {
     }
   }
 
-  return { draw, drawSigns, drawTube, statusFor, look, statusOf };
+  return { draw, drawSigns, drawTube, drawCargo, picture, statusFor, look, statusOf };
 })();

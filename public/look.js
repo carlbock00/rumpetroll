@@ -186,7 +186,7 @@ function drawNameTag(entity, x, y, isMe) {
   if (entity.isPicture) return; // In the ranks window
   const name = isMe ? me.name : entity.ownerName || entity.name;
   if (entity.pose && !entity.seams) { x -= entity.pose.x; y -= entity.pose.y; } // It stays put while its creature strikes
-  if (name) nameTags.push({ name, x, y, body: entity.seams && entity.body?.id, color: isMe ? '#8ff0cf' : entity.isIdlePlayer ? '#9a9ab0' : '#e4f0ff' });
+  if (name) nameTags.push({ name, x, y, body: entity.seams && entity.body?.id, color: isMe ? '#8ff0cf' : entity.isWild ? '#ff9a7a' : entity.isIdlePlayer ? '#9a9ab0' : '#e4f0ff' });
 }
 function drawNames() {
   // Joined cells are one creature: they share a name, above the topmost of them

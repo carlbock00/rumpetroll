@@ -13,7 +13,7 @@ const Zoom = (() => {
   const smooth = (from, to, v) => { const k = max(0, min(1, (v - from) / (to - from))); return k * k * (3 - 2 * k); };
   let aim = 1, speed = 0, lookedAt = -1e9, roomierSince = 0, last = null; // aim: where it is going
 
-  const isFoe = (c) => c.health > 0 && !c.calm && !c.isIdlePlayer && (c.provoked || c.type === 'cell' || c.variant === 'boss');
+  const isFoe = (c) => c.health > 0 && !c.calm && (!c.isIdlePlayer || c.isWild) && (c.provoked || c.type === 'cell' || c.variant === 'boss');
   // How close one may look for all that matters to fit in
   function wanted() {
     const lead = activeCreature() || myTadpoles[0], W = view.screenWidth / 2, H = view.screenHeight / 2, least = min(1, max(LEAST, W / FURTHEST));

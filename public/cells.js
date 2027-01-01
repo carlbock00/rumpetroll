@@ -516,6 +516,8 @@ const Cells = (() => {
         }
         ctx.globalAlpha = 1;
       }
+    } else if (Structures.isWorkshop(entity)) {
+      Workshops.draw(entity, R, turn, t);
     } else if (entity.job === 'collector') {
       collar(R, turn, t, life);
     } else if (entity.job === 'gland') {
@@ -670,9 +672,28 @@ const Cells = (() => {
     }
   }
 
+  // Scales of iron, three rows deep, each lying over the gap between two of the next
+  const ironScale = () => pixels('ironScale', 64, (x, y) => {
+    const v = (y + 0.9) / 1.8, half = 0.86 * (v < 0.45 ? 1 : max(0, 1 - ((v - 0.45) / 0.56) ** 2.2) ** 0.5), side = abs(x) / (half || 1);
+    if (v < 0 || v > 1.01 || side > 1) return [0, 0, 0, 0];
+    const edge = max(rise(0.72, 1, side), rise(0.80, 1, v)), ridge = exp(-((x / 0.11) ** 2)) * (1 - v) * 0.7, lit = clamp(0.30 + 0.46 * (1 - v) + 0.34 * ridge - 0.24 * (x * 0.5 + 0.5) + 0.42 * edge * (v > 0.5 ? 1 : 0.35));
+    return [...mixRgb([34, 48, 84], [206, 226, 255], lit), rise(1, 0.93, side)];
+  });
+  function mail(entity, points, R, t) {
+    const n = points.length / 2, count = 22, out = entity.hasProtector ? 1.06 : 1;
+    for (const [row, far, size] of [[0, 0.70, 0.27], [1, 0.82, 0.29], [2, 0.945, 0.31]]) for (let i = 0; i < count; i++) {
+      const f = (i + (row % 2) * 0.5) / count;
+      if (!isBare(entity.seams, f % 1)) continue;
+      const at = f * n % n, k = floor(at), m = (k + 1) % n, part = at - k, x = lerp(points[k * 2], points[m * 2], part), y = lerp(points[k * 2 + 1], points[m * 2 + 1], part), a = atan2(y, x);
+      const gleam = max(0, cos(a + 2.3 - t * 0.5)) ** 24;
+      stamp(ironScale(), x * far * out, y * far * out, R * size, a - PI / 2, 0.96);
+      if (gleam > 0.05 && row === 2) drawGlow(x * far * out, y * far * out, R * 0.11, '220, 236, 255', 0.8 * gleam);
+    }
+  }
+
   // A hollow needle with barbs, fed by a sac of venom
   // grown: how much larger than a new one, see structures.js. Large ones have more barbs
-  function stinger(R, turn, t, striking, grown = 1) {
+  function stinger(R, turn, t, striking, grown = 1, isTipped = false) {
     ctx.save();
     ctx.rotate(turn);
     const from = R * 0.72, tip = R * (0.72 + 0.96 * grown + 0.42 * striking), girth = R * 0.16 * grown, wide = (u) => girth * (1 - u) ** 1.5 + R * 0.012 * (1 - u);
@@ -683,9 +704,7 @@ const Cells = (() => {
     for (let i = 10; i >= 0; i--) ctx.lineTo(lerp(from, tip, i / 10), wide(i / 10));
     ctx.closePath();
     const glass = ctx.createLinearGradient(from, 0, tip, 0);
-    glass.addColorStop(0, 'rgba(214, 58, 120, 0.95)');
-    glass.addColorStop(0.4, 'rgba(255, 176, 200, 0.95)');
-    glass.addColorStop(1, 'rgba(255, 255, 255, 1)');
+    for (const [at, color] of isTipped ? [[0, 'rgba(214, 58, 120, 0.95)'], [0.3, 'rgba(255, 176, 200, 0.95)'], [0.40, '#2c3c62'], [0.66, '#8fb0ea'], [1, '#f4f9ff']] : [[0, 'rgba(214, 58, 120, 0.95)'], [0.4, 'rgba(255, 176, 200, 0.95)'], [1, 'rgba(255, 255, 255, 1)']]) glass.addColorStop(at, color);
     ctx.fillStyle = glass;
     ctx.fill();
     ctx.strokeStyle = 'rgba(255, 240, 246, 0.8)';
@@ -1023,7 +1042,7 @@ const Cells = (() => {
       drawGlow(0, 0, R * 1.75, tint.light.join(', '), (0.17 + (isMe ? min(0.3, levels * 0.03) : 0)) * (1 - fused));
       if (dream) sleepLight(R, dream.p, asleep, t, beat, life.seed);
       if (entity.variant === 'boss') tentacles(R, turn, life, t, Combat.whipOf(entity));
-      if (entity.hasSword) stinger(R, turn, t, pose.thrust, Structures.stingGrowth(entity));
+      if (entity.hasSword) stinger(R, turn, t, pose.thrust, Structures.stingGrowth(entity), hasPerk(entity, 'tipped'));
       const outer = points.map(v => v * (1 + HIDE / FLAT * fused));
       if (!walled) cilia(outer, R, tint, life, t, { count: 66 + min(24, levels * 3), long: (0.17 + (seams ? 0 : (entity.strengthLevel || 0) * 0.013)) * (1 - 0.75 * asleep), seams });
       jelly(path, R, tint, { clear: lerp(0.66, 0.5, fused) });
@@ -1060,6 +1079,12 @@ const Cells = (() => {
         ctx.lineWidth = R * 0.13;
         ctx.strokeStyle = rgba(RAW, 0.5 * (1 - shut));
         ctx.stroke(path);
+      }
+      if (hasPerk(entity, 'mail') && asleep < 0.5) mail(entity, points, R, t);
+      if (entity.hasProtector && hasPerk(entity, 'lantern')) { // The light of the Behemoth
+        const beat = 0.5 + 0.5 * sin(t * 1.7);
+        drawGlow(0, 0, R * (2.6 + 0.2 * beat), '255, 220, 130', 0.34 + 0.1 * beat);
+        shine(() => { drawGlow(0, 0, R * 0.62, '255, 244, 190', 0.85); stamp(star(), 0, 0, R * (1.15 + 0.15 * beat), t * 0.2, 0.7); });
       }
       if (entity.hasProtector) armour(entity, points.map(v => v * (1 + HIDE * 0.6 * fused)), R, turn, shut, t);
       if (dream) cocoon(R, dream.p, asleep, t, beat);

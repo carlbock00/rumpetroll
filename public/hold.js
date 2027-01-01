@@ -15,9 +15,9 @@ const Hold = (() => {
       if (room <= FEW) for (let i = 0; i < n; i++) places.push({ is: `${mark}${kind}`, kind, mark });
       else if (n) places.push({ is: `${mark}${kind}*${n}`, kind, n, mark });
     };
-    const items = Object.keys(Landmarks.ITEMS).filter(kind => !inStacks(kind));
+    const items = Object.keys(Landmarks.ITEMS).filter(kind => kind !== 'plankton');
     for (const kind of items) add(kind, heldOf(tad, kind));
-    const arriving = comingTo(tad).filter(p => !inStacks(p.kind));
+    const arriving = comingTo(tad).filter(p => p.kind !== 'plankton');
     for (const { kind, n } of arriving) add(kind, n, 'coming ');
     const used = items.reduce((sum, kind) => sum + heldOf(tad, kind), 0), plankton = heldOf(tad, 'plankton');
     for (let i = 0; i < plankton; i++) places.push({ is: `bead${(i * 7 + 3) % 5}`, kind: 'plankton' });

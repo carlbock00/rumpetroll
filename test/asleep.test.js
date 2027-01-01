@@ -113,7 +113,7 @@ test('joined cells of a sleeping colony stay one body, whoever bumps into it or 
   await sleep(1500); // Nobody is near
   const guest = await server.browser().play();
   guest.put(apart, y + 500);
-  const cells = () => [...guest.inSight.values()].filter(c => c.isIdlePlayer && Math.abs(c.y - y) < 200).sort((a, b) => a.x - b.x);
+  const cells = () => [...guest.inSight.values()].filter(c => c.isIdlePlayer && !c.isWild && Math.abs(c.y - y) < 200).sort((a, b) => a.x - b.x);
   await until(() => cells().length === 3, 'the cells');
   const isWhole = (what) => {
     const found = cells();

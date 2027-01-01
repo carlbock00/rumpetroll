@@ -66,6 +66,7 @@
       <div class="menu-item hidden" id="farmBtn">Farm</div>
       <div class="menu-item hidden" id="guardBtn" title="It swims round the closest Protector and fights by itself, also while you are away">Guard</div>
       <div class="menu-item hidden" id="gatherBtn" title="It collects plankton around the closest Protector and brings it home by itself, also while you are away">Gather</div>
+      <div class="menu-item hidden" id="carryBtn" title="It carries goods from one of your bases to another by itself, also while you are away">Carry</div>
       <div class="menu-item hidden" id="joinBtn">Join</div>
       <div class="menu-item hidden" id="splitOffBtn" title="Leaves the others, which stay joined">Split off</div>
       <div class="menu-item hidden" id="lineBtn">Nanotube</div>
@@ -87,7 +88,7 @@
     <span>/goto lostcity|gardens|iron|anemones</span>
     <span>/goto fronds|shell|sponges|worms|lake</span>
     <span>/goto bones|armour|husks|imprint</span>
-    <span>/goto columns|clams|greatvent</span>
+    <span>/goto columns|clams|greatvent|ore</span>
     <span>/goto icicle|springs|sandfall|giant</span>
     <span>/tutorial on|off</span>
   </div>
@@ -135,6 +136,8 @@
     <button id="goalBtn" class="open-tree goal hidden" tabindex="-1" aria-controls="goalPanel" aria-expanded="false"></button>
     <div id="nightWarning" class="night-panel warning hidden" role="status"></div>
     <div id="goalPanel" class="night-panel hidden"></div>
+    <!-- What the factory has made, and how fast it goes (factory.js) -->
+    <div id="stores" class="stores hidden"></div>
     <div id="leaderboard" class="leaderboard hidden">
       <div class="leaderboard-title">Top colonies</div>
       <ol id="leaderboardList"></ol>
@@ -360,6 +363,7 @@
   <script src="landmarks.js"></script>
   <script src="terrain.js"></script>
   <script src="greatvents.js"></script>
+  <script src="ores.js"></script>
   <script src="expansion.js"></script>
   <script src="world.js"></script>
   <script src="items.js"></script>
@@ -373,6 +377,7 @@
   <script src="minerals.js"></script>
   <script src="scenery.js"></script>
   <script src="seafloor.js"></script>
+  <script src="orefields.js"></script>
   <script src="anemones.js"></script>
   <script src="motion.js"></script>
   <script src="idling.js"></script>
@@ -381,6 +386,8 @@
   <script src="strikes.js"></script>
   <script src="bodies.js"></script>
   <script src="groups.js"></script>
+  <script src="factory.js"></script>
+  <script src="convoys.js"></script>
   <script src="jobs.js"></script>
   <script src="soap.js"></script>
   <script src="hover.js"></script>
@@ -390,8 +397,10 @@
   <script src="works.js"></script>
   <script src="combat.js"></script>
   <script src="cells.js"></script>
+  <script src="workshops.js"></script>
   <script src="jellyfish.js"></script>
   <script src="behemoth.js"></script>
+  <script src="wild.js"></script>
   <script src="wildlife.js"></script>
   <script src="tadpoles.js"></script>
   <script src="dust.js"></script>

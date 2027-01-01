@@ -21,7 +21,7 @@ const Scenery = (() => {
 
   // ---------- Where they are: worked out from the place alone, so everyone sees the same ----------
   function fits(x, y, room) {
-    if (Terrain.distanceAt(x, y) < min(room, 85)) return false;
+    if (Terrain.distanceAt(x, y) < min(room, 85) || Ores.near(x, y, room + Ores.WIDE).length) return false;
     for (let i = 0; i < 8; i++) if (Terrain.distanceAt(x + cos(i / 8 * TAU) * room, y + sin(i / 8 * TAU) * room) < 34) return false;
     if (Landmarks.landmarksNear(x, y, 0).some(l => l.kind !== 'current' && hypot(l.x - x, l.y - y) < (l.radius || 190) + room)) return false;
     return !Landmarks.objectsNear(x, y, room + 60).some(o => hypot(o.x - x, o.y - y) < room + o.radius * (o.isLasting ? 2.2 : 1));
@@ -31,6 +31,11 @@ const Scenery = (() => {
   function inMesh(net, cx, cy) {
     const { size, cells } = net, key = cx + ',' + cy;
     if (cells.has(key)) return cells.get(key);
+    if (net.placeOf) { // Its places are settled elsewhere
+      const p = net.placeOf(cx, cy), placed = p && make(p.kind, p.x, p.y, p.seed, p.biome);
+      cells.set(key, placed);
+      return placed;
+    }
     const r = (n) => cellRandom(cx, cy, net.salt + n), first = !cx && !cy; // There is always one close to where colonies start
     let thing = null;
     if (first || r(1) < net.chance) for (let i = 0; i < 16 && !thing; i++) {

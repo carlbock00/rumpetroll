@@ -29,7 +29,7 @@ const Badges = (() => {
   // Every colony has to get safe once, and then a power supply, also of those who have these badges
   // already. Should its Protector be gone, or almost out of ATP, that comes first again. Then what the
   // player has chosen, or else whatever is closest to being done
-  const LOW = 3, FIRST = ['sleep', 'power'];
+  const LOW = 3, FIRST = ['sleep', 'power', 'iron'];
   const hasDone = (id) => !!colony.found?.includes(`goal:${id}`);
   function noteDone(m) {
     if (colonyLoadedFor !== me.name || isSecondaryWindow) return;
@@ -42,6 +42,7 @@ const Badges = (() => {
     if (!hasDone('sleep') || !m.protectors || m.fuel < LOW) return 'sleep';
     if (!hasDone('power')) return 'power';
     if (BADGES[pinned] && !isDone(pinned)) return pinned;
+    if (hasTech('ribosome') && !hasDone('iron')) return 'iron'; // Here the factory begins
     if (!tierOf('keeper')) return 'keeper'; // The first thing out there that others want as well
     if (next && !isDone(next)) return next;
     const open = Object.keys(BADGES).filter(id => !isDone(id));
@@ -67,7 +68,14 @@ const Badges = (() => {
     if (!isCarried('mitochondrion')) return ['It takes a mitochondrion: defeat all guards of a phage nest, then break it', 'Show the way', toNest];
     return ['Choose it for a cell under Upgrades. It makes 1 ATP of 2 plankton, by hand it takes 10'];
   }
+  const toOre = () => { toggle(false); if (!Wild.lead()) announce('There is none anywhere near', 'found'); };
+  const hasJob = (job) => myTadpoles.some(t => t.job === job);
   function helpFor({ of }, m) {
+    if (of === 'minerals') return needs('minerals') || [''];
+    if (of === 'fields') return ['Break its Protector, and its workers come over to you', 'Show the way', toOre];
+    if (of === 'smelts') return !hasJob('drill') ? ['Choose Drill for a cell under Upgrades, and bring it right above the ore'] : !hasJob('smelter') ? ['Choose Smelter for a cell close by, in the bubble of a Protector'] : ['Select the drill, click “Nanotube”, then the smelter'];
+    if (of === 'forges') return isCarried('heart') ? ['You have one. Choose Forge for a cell under Upgrades'] : ['As long as you need one, a Leviathan comes by every few minutes'];
+    if (of === 'scales') return [!hasJob('forge') ? 'A forge makes them' : !hasJob('press') ? 'The forge needs lipid, too: choose Lipid press for a cell' : 'Link the smelter and the lipid press to the forge'];
     const { outside } = Home.state(), n = outside.length;
     if (of === 'fighters') return [`You have ${m.fighters}`];
     if (of === 'fuel') return [m.protectors ? `It has ${m.fuel}. Select it and click “Make ATP”: ${Base.BY_HAND} plankton for each` : `${Base.BY_HAND} plankton make one, by hand`];
@@ -96,7 +104,7 @@ const Badges = (() => {
     const m = measure(), isShown = isOpen(), { p, hours, outside } = Home.state();
     noteDone(m);
     const id = goalOf(m), badge = BADGES[id], { have, want, share, text } = badge ? Goals.progress(badge, m, FIRST.includes(id) ? 0 : tierOf(id)) : { have: 1, want: 1, share: 1 };
-    const steps = badge?.steps?.map(s => [s, m[s.of] >= s.want]);
+    const steps = badge?.steps?.map(s => [s, m[s.of] >= s.want]), open = steps?.find(([, done]) => !done)?.[0];
     const key = JSON.stringify([id, have, want, earned().length, isShown && [steps?.map(([s, done]) => [done, done || helpFor(s, m)[0]]), id === 'keeper' && Vents.isKeeper(me.name), share, Safety.inWords(hours), outside.length]]);
     if (key === shownKey) return;
     shownKey = key;
@@ -104,7 +112,7 @@ const Badges = (() => {
     button.style.setProperty('--share', `${share * 100}%`);
     if (!isShown) return;
     const all = Object.assign(make('button', 'all-badges', make('span', '', 'All badges', make('span', 'key', ' (B)')), make('span', 'count', `${earned().length}/${Object.keys(BADGES).length}`)), { onclick: () => { toggle(false); showMenuPage('badges'); } });
-    panel.replaceChildren(...(steps ? steps.map(([s, done]) => make('p', done ? 'done' : '', `${done ? '✓' : '○'} ${s.text}`, !done && helpOf(s, m))) : badge ? [make('p', '', text), ...(id === 'keeper' ? [ventHelp()] : []), bar(share)] : []),
+    panel.replaceChildren(...(steps ? steps.map(([s, done]) => make('p', done ? 'done' : '', `${done ? '✓' : '○'} ${s.text}`, !done && (!badge.inOrder || s === open) && helpOf(s, m))) : badge ? [make('p', '', text), ...(id === 'keeper' ? [ventHelp()] : []), bar(share)] : []),
       make('p', 'note', !p ? 'While you are away others can attack your colony. In the bubble of a Protector that does little harm.' : !hours ? 'Your Protector has no ATP, so it protects nobody.'
         : `Your Protector goes on for ${Safety.inWords(hours)}.${outside.length ? ` ${outside.length === 1 ? 'One of yours is' : `${outside.length} of yours are`} outside its bubble.` : ' Everybody is in its bubble.'}`), all);
   }

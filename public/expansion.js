@@ -46,11 +46,16 @@ const COLONY_TREE = {
   chemotaxis: { at: [6, 2], needs: 'adaptation', icon: '👃', name: 'Chemotaxis', hint: 'Distant places have a taste', effect: 'Landmarks show on the map. Tadpoles can grow receptors', dna: 2 },
   reefBuilders: { at: [6, 3], needs: 'chemotaxis', icon: '🪸', name: 'Reef Dwellers', hint: 'The coral mends what the sea breaks', effect: 'Reefs heal 2× more', ranks: 2, gene: 'reef' },
   currentRiders: { at: [5, 4], needs: 'reefBuilders', icon: '🌊', name: 'Current Riders', hint: 'Stop swimming. Start arriving.', effect: 'Currents carry you 35% faster', ranks: 2, gene: 'rider' },
-  thermophily: { at: [6, 4], needs: 'reefBuilders', icon: '🌋', name: 'Thermophily', hint: 'What burns others keeps you warm', effect: 'Vent plumes don\'t burn your colony', dna: 3 }
+  thermophily: { at: [6, 4], needs: 'reefBuilders', icon: '🌋', name: 'Thermophily', hint: 'What burns others keeps you warm', effect: 'Vent plumes don\'t burn your colony', dna: 3 },
+  // The age of iron: what this takes comes out of a factory. goods: out of all the stores of the colony
+  minerals: { at: [3, 5], needs: 'ribosome', icon: '⛏️', name: 'Biomineralization', hint: 'Eat the mountain, and wear it', effect: 'Jobs: drill cell, smelter, lipid press and forge. Two nanotubes, and ore becomes iron', dna: 3 },
+  plating: { at: [3, 5, 1], needs: 'minerals', icon: '🐌', name: 'Iron Scales', hint: 'There is a snail that wears iron', effect: 'Cells can put on scales: they take a third less damage', dna: 1, goods: { scale: 60 } },
+  convoys: { at: [1, 5, 1], needs: 'minerals', icon: '📦', name: 'Convoys', hint: 'What one place has, another one needs', effect: 'Tadpoles can carry goods from one Vacuole to another, however far', dna: 1, goods: { scale: 40 } },
+  ironTeeth: { at: [5, 5, 1], needs: 'minerals', icon: '🦷', name: 'Iron Teeth', hint: 'The hardest tooth in the sea is made of rust', effect: 'Stingers can be tipped with iron: 40% more damage', dna: 1, goods: { scale: 120 } }
 };
 const needsOf = (node) => [].concat(node.needs || []); // Their names
 
-const TREE_ERAS = ['Hadean', 'Archean', 'Proterozoic', 'Ediacaran', 'Cambrian'];
+const TREE_ERAS = ['Hadean', 'Archean', 'Proterozoic', 'Ediacaran', 'Cambrian', 'Ordovician'];
 
 // ---------- Creature abilities ----------
 // Bought by one creature with its own items, and kept for life (a tadpole keeps
@@ -66,19 +71,23 @@ const CREATURE_ABILITIES = {
     { id: 'grip', perk: 'grip', tech: 'adhesion', icon: '🐙', name: 'Grabbing Arms', effect: 'Your strikes hold an enemy fast for a moment', cost: { plankton: 10, tendril: 1 } },
     { id: 'magnet', perk: 'magnet', tech: 'chemotaxis', icon: '🧲', name: 'Receptors', effect: 'Pulls in nearby plankton', cost: { plankton: 8, pyrite: 1 } },
     { id: 'guard', perk: 'guard', tech: 'immunity', icon: '🛡️', name: 'Guard', effect: 'Can guard a base: it swims round the Protector and fights by itself, also while you are away. Takes 2 ATP an hour', cost: { plankton: 10, enzyme: 2, atp: 15 } },
-    { id: 'gather', perk: 'gather', tech: 'foraging', icon: '🧺', name: 'Gatherer', effect: 'Can gather for a base: it collects plankton around it and brings it home by itself, also while you are away', cost: { plankton: 10, enzyme: 1, atp: 8 } }
+    { id: 'gather', perk: 'gather', tech: 'foraging', icon: '🧺', name: 'Gatherer', effect: 'Can gather for a base: it collects plankton around it and brings it home by itself, also while you are away', cost: { plankton: 10, enzyme: 1, atp: 8 } },
+    { id: 'carry', perk: 'carry', tech: 'convoys', icon: '📦', name: 'Carrier', effect: 'Can carry goods from one base to another by itself, also while you are away. Nothing wild goes for it', cost: { plankton: 10, scale: 10 } }
   ],
   cell: [
     { id: 'mito', perk: 'mito', icon: '🔆', name: 'Mitochondria', effect: 'Heal 2.5× faster', cost: { plankton: 14, enzyme: 1 } },
+    { id: 'mail', perk: 'mail', tech: 'plating', icon: '🐌', name: 'Iron scales', effect: 'A third less damage', cost: { scale: 30 } },
     // One of three callings: the first step down any closes the others
     { id: 'motorTail', track: 'Swimmer', flag: 'hasCellTail', icon: '🚤', name: 'Motor Tail', effect: 'A tail: swims 3× as fast', cost: { plankton: 15, enzyme: 1 } },
     { id: 'twin', track: 'Swimmer', perk: 'twin', needs: 'motorTail', icon: '🌀', name: 'Twin Flagella', effect: '+15% speed, drives a joined body harder', cost: { plankton: 30, enzyme: 1, flavin: 1 } },
     { id: 'sword', track: 'Stinger', flag: 'hasSword', icon: '⚔️', name: 'Stinger', effect: '+37 damage, 2× head-on', cost: { plankton: 25, silica: 1, barb: 1 } },
     { id: 'phago', track: 'Stinger', perk: 'phago', needs: 'sword', icon: '👄', name: 'Phagocytosis', effect: 'Kills: +40 health, +3 plankton', cost: { plankton: 30, enzyme: 1, flavin: 1 } },
+    { id: 'tipped', track: 'Stinger', perk: 'tipped', tech: 'ironTeeth', needs: 'sword', icon: '🦷', name: 'Iron tip', effect: '40% more damage', cost: { scale: 40 } },
     { id: 'nova', track: 'Stinger', perk: 'nova', needs: 'phago', icon: '☣️', name: 'Toxin Nova', effect: 'E to blast all around', cost: { plankton: 40, sulfur: 3, ribozyme: 1 } },
     { id: 'protector', track: 'Protector', flag: 'hasProtector', icon: '⛨', name: 'Protector', effect: 'Where it stands still, it blows a bubble: everybody inside takes only a tenth of the damage. Lives on ATP, and is frail without its bubble', cost: { plankton: 20, lipid: 2 } },
     { id: 'spicules', track: 'Protector', perk: 'spicules', needs: 'protector', icon: '🌵', name: 'Spicules', effect: 'Reflect 60% of bites', cost: { atp: 15, silica: 2 } },
     { id: 'sanctuary', track: 'Protector', perk: 'sanctuary', needs: 'spicules', icon: '🏥', name: 'Sanctuary', effect: 'Heals all who touch it 4× faster', cost: { atp: 25, lipid: 2, ribozyme: 1 } },
+    { id: 'lantern', track: 'Protector', perk: 'lantern', needs: 'protector', icon: '🏮', name: 'Lantern', effect: 'It shines on all in its bubble, and they heal 3× as fast', cost: { lantern: 1, atp: 20 } },
     { id: 'hybrid', perk: 'hybrid', needsAny: ['twin', 'nova', 'sanctuary'], icon: '🧬', name: 'Hybrid', effect: 'Opens the other two tracks to this cell', cost: { plankton: 50, ribozyme: 2, flavin: 2, nucleotide: 1 } }
   ],
   bacteria: [
@@ -305,7 +314,7 @@ function attackDamageOf(tad) {
   if (tad.type === 'cell') {
     const cellLevel = tad.cellStrengthLevel || 0;
     damage += (cellLevel > 0 ? CELL_STRENGTH_BONUSES[cellLevel - 1] : 0) + (tad.hasSword ? 25 : 0);
-    damage *= 1.5;
+    damage *= 1.5 * Structures.biteOf(tad);
   }
   return damage;
 }
@@ -315,6 +324,8 @@ function regenFactor(tad) {
   if (myTadpoles.some(t => t !== tad && distanceBetween(t, tad) < 200)) factor *= 1 + 0.5 * mutationCount('school');
   factor *= Wildlife.healing(tad);
   if (hasPerk(tad, 'mito')) factor *= 2.5;
+  const home = tad.circle > 0 ? tad : Home.coverOf(tad);
+  if (home && hasPerk(home, 'lantern')) factor *= 3;
   if (tad.type === 'cell' && (tad.cellHealthLevel || 0) >= 2) factor *= tad.cellHealthLevel === 2 ? 1.5 : 2;
   let aura = 1;
   for (const ally of myTadpoles) {
@@ -459,10 +470,11 @@ function showXpGain(amount) {
 function nodeState(node) {
   if (node.ranks ? mutationCount(node.gene) >= node.ranks : hasTech(node.id)) return 'full';
   if (!isResearched(node) && !needsOf(node).every(id => isResearched(COLONY_TREE[id]))) return 'locked'; // What has begun can go on
-  return colony.picks >= dnaCost(node) ? 'ready' : 'poor';
+  return colony.picks >= dnaCost(node) && goodsOf(node).every(([kind, n]) => Factory.stock(kind) >= n) ? 'ready' : 'poor';
 }
 
 const dnaCost = (node) => (node.ranks ? 1 : node.dna);
+const goodsOf = (node) => (freeItems ? [] : Object.entries(node.goods || {})); // Out of all stores, wherever they are
 
 const isResearched = (node) => (node.ranks ? mutationCount(node.gene) > 0 : hasTech(node.id));
 
@@ -471,6 +483,7 @@ function research(id) {
   if (isDead || isSecondaryWindow || nodeState(node) !== 'ready') return;
   const healthBefore = myTadpoles.map(maxHealthOf);
   colony.picks -= dnaCost(node);
+  for (const [kind, n] of goodsOf(node)) Factory.take(kind, n);
   if (node.ranks) colony.mutations[node.gene] = mutationCount(node.gene) + 1;
   else colony.tech.push(id);
   Sound.play('tech');
@@ -585,7 +598,7 @@ function updateDash(tad) {
   if (!hasPerk(tad, 'ram')) return;
   for (const npc of Object.values(npcs)) {
     // Ramming a sleeping player by accident would be unfair
-    if (npc.isIdlePlayer || dash.hit.has(npc.id)) continue;
+    if ((npc.isIdlePlayer && !npc.isWild) || dash.hit.has(npc.id)) continue;
     if (distanceBetween(npc, tad) > npc.radius + tad.radius + 14) continue;
     dash.hit.add(npc.id);
     const damage = attackDamageOf(tad) * 1.5;
@@ -630,7 +643,7 @@ function updateExpansion() {
     if (tad.type !== 'bacteria') continue;
     if (hasPerk(tad, 'antibiotic') && now > (tad.antibioticAt || 0)) {
       tad.antibioticAt = now + 1000;
-      const threat = Object.values(npcs).some(n => !n.isIdlePlayer && !n.calm && distanceBetween(n, tad) < 130 + n.radius);
+      const threat = Object.values(npcs).some(n => (!n.isIdlePlayer || n.isWild) && !n.calm && distanceBetween(n, tad) < 130 + n.radius);
       if (threat) areaAttack(tad, tad.x, tad.y, 130, 8, 'nova');
     }
     if (hasPerk(tad, 'nitro') && tad.isFarming) {
@@ -956,7 +969,8 @@ function renderColonyTree() {
     const lacks = owned ? [] : needsOf(node).filter(id => !isResearched(COLONY_TREE[id])).map(id => COLONY_TREE[id].name);
     button.querySelector('.node-effect').textContent = owned ? node.effect : lacks.length ? `Needs ${lacks.join(' and ')}` : node.hint;
     const rank = mutationCount(node.gene), pips = node.ranks > 1 ? `${rank}/${node.ranks} · ` : '';
-    button.querySelector('.node-cost').textContent = pips + (state === 'full' ? '✓' : `${dnaCost(node)} 🧬`);
+    const cost = button.querySelector('.node-cost'), price = pips + (state === 'full' ? '✓' : `${dnaCost(node)} 🧬`), goods = state === 'full' ? [] : goodsOf(node);
+    cost.innerHTML = [price, ...goods.map(([kind, n]) => `<span${Factory.stock(kind) < n ? ' class="lack"' : ''}>${Math.min(n, Factory.stock(kind))}/${n} <img class="cost-icon" src="${itemIcon(kind)}" alt="${Landmarks.ITEMS[kind].name}"></span>`)].join(' · ');
     if (owned) eras[node.at[1]] = 'tree-era reached';
   }
   eras.forEach((name, era) => { document.getElementById(`era-${era}`).className = name + (era < seen ? '' : ' far'); });

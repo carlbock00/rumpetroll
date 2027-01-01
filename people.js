@@ -32,7 +32,7 @@ module.exports = function createPeople(ctx) {
   const playerOf = (name) => Object.values(players).find(p => p.name === name) || null;
   const socketsOf = (name) => [...(windows.get(name) || [])];
   const tell = (name, event, data) => { for (const s of socketsOf(name)) s.emit(event, data); };
-  const coloniesAsleep = () => new Set(Object.values(npcs).filter(n => n.isIdlePlayer).map(n => n.ownerName)).size;
+  const coloniesAsleep = () => new Set(Object.values(npcs).filter(n => n.isIdlePlayer && !n.isWild).map(n => n.ownerName)).size;
   const sleepersOf = (name) => Object.values(npcs).filter(n => n.isIdlePlayer && n.ownerName === name);
 
   // ---------- Names ----------
@@ -408,7 +408,7 @@ module.exports = function createPeople(ctx) {
   function saveSomeSleepers(all) {
     if (!round.length || all) {
       const groups = new Map();
-      for (const n of Object.values(npcs)) if (n.isIdlePlayer) groups.has(n.ownerName) ? groups.get(n.ownerName).push(n) : groups.set(n.ownerName, [n]);
+      for (const n of Object.values(npcs)) if (n.isIdlePlayer && !n.isWild) groups.has(n.ownerName) ? groups.get(n.ownerName).push(n) : groups.set(n.ownerName, [n]);
       round = [...groups.keys()];
       share = Math.ceil(round.length / SLEEPERS_SAVED_IN);
     }
@@ -475,5 +475,5 @@ module.exports = function createPeople(ctx) {
     ctx.forgotten(name);
   }
 
-  return { arrive, register, moveOn, restore, close, identify, newGuestNumber, mayCheat, isFree, about, playerOf, socketsOf, tell, sleepersOf, coloniesAsleep, sleeperDied, lastOneDied, tally, countNow, rename, dismiss, forget, isHere: (name) => windows.has(name) && !!playerOf(name) };
+  return { arrive, register, moveOn, restore, close, putInSea, atHome, identify, newGuestNumber, mayCheat, isFree, about, playerOf, socketsOf, tell, sleepersOf, coloniesAsleep, sleeperDied, lastOneDied, tally, countNow, rename, dismiss, forget, isHere: (name) => windows.has(name) && !!playerOf(name) };
 };

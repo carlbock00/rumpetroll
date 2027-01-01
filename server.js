@@ -16,6 +16,7 @@ const createCombat = require('./combat');
 const createChat = require('./chat');
 const createRanks = require('./ranks');
 const createVents = require('./vents');
+const createWild = require('./wild');
 const createBadges = require('./badges');
 const createExpansion = require('./expansion');
 const createWorld = require('./world');
@@ -137,6 +138,7 @@ const expansion = createExpansion({
     if (npc.variant === 'behemoth') people.tally(socketId, 'behemoths');
   },
   handleNPCDeath: (npc) => handleNPCDeath(npc),
+  softnessOf: (npc) => colonies.night.softness(npc),
   moveSpeed: NPC_MOVE_SPEED,
   attackRange: ATTACK_RANGE
 });
@@ -500,7 +502,7 @@ function updateNPC(npc) {
     let isSpared = false;
     for (const creature of family) {
       if (creature.x === undefined || creature.y === undefined) continue;
-      if (!isIdlePlayer && leavesAlone(npc, player, creature.id, now)) { isSpared = true; continue; }
+      if ((!isIdlePlayer || npc.isWild) && leavesAlone(npc, player, creature.id, now)) { isSpared = true; continue; }
       // Even an angry cell goes for the cells, not for those who came with them
       if (creature.type === 'cell' ? !huntsCells : spared?.has(creature.id)) continue;
       const creatureDist = Math.hypot(npc.x - creature.x, npc.y - creature.y);
@@ -527,7 +529,7 @@ function updateNPC(npc) {
     const cellCanAttack = npc.type === 'cell' && hasVulnerableCreature; // Cells can attack even when tired
     const isAggressive = npc.provoked || cellCanChase;
     const canAttackWhileTired = npc.provoked || cellCanAttack; // Allow attacking even when tired
-    const spotRange = (npc.type === 'cell' ? 400 : 300) * Math.min(sightOf(npc, now), sightOf(player, now)); // Dive into a thicket, and those outside lose you too
+    const spotRange = npc.isWild ? 850 : (npc.type === 'cell' ? 400 : 300) * Math.min(sightOf(npc, now), sightOf(player, now)); // Dive into a thicket, and those outside lose you too. In a wild colony one tells the others
     const target = { x: targetX, y: targetY };
     const inSight = dist < spotRange && Terrain.sees(npc, target);
     if (inSight && isAggressive) lastSaw.set(npc, now);
@@ -737,6 +739,11 @@ function handleNPCDeath(npc) {
   const wasIdlePlayer = npc.isIdlePlayer;
   const idlePlayerName = npc.name;
   items.dropLoot(npc);
+  if (npc.isWild) { // Of a wild colony
+    crowd.emit('npcDied', { id: npc.id, x: deathX, y: deathY, radius: npc.radius });
+    delete npcs[npc.id];
+    return wild.died(npc);
+  }
 
   // If this was an idle player, emit special event and remove (don't respawn)
   if (wasIdlePlayer) {
@@ -1171,7 +1178,7 @@ const people = createPeople({
   arrived: () => setTimeout(tendNeighbourhoods, 300), // Not an empty sea for the first few seconds
   levelOf: (player) => expansion.levelOf(player.name),
   xpOf: (name) => { const c = expansion.colonyOf(name); return c ? c.xp + c.level - 1 : 0; },
-  renamed(from, to) { expansion.rename(from, to); colonies.rename(from, to); badges.rename(from, to); vents.rename(from, to); },
+  renamed(from, to) { expansion.rename(from, to); colonies.rename(from, to); badges.rename(from, to); vents.rename(from, to); wild.rename(from, to); },
   colonyLost(name) {
     const had = { level: expansion.levelOf(name), tech: expansion.colonyOf(name)?.tech.length || 0 };
     expansion.forget(name);
@@ -1194,12 +1201,23 @@ const vents = createVents({
   io, owners: colonies.owners, isSafe: (name) => colonies.night.safeFor(name) > 0, place: items.place, tell: people.tell,
   count: badges.count, gave: colonies.gave
 });
+// Colonies without a player, on the ore fields (see wild.js)
+const wild = createWild({
+  io, npcs: () => npcs, players: () => players, places: () => livePlaces(MOST_LIVELY),
+  putInSea: people.putInSea, atHome: people.atHome, sleepersOf: people.sleepersOf,
+  shiftOf: colonies.shiftOf, work: colonies.workWild, rise: colonies.night.rise,
+  tell: people.tell, credit: expansion.credit, count: badges.count
+});
+setInterval(wild.step, 500);
+setInterval(wild.work, 1000);
+setInterval(() => wild.survey(colonies.owners()), 3000);
+setInterval(wild.save, 15000);
 const ranks = createRanks({ people, levelOf: expansion.levelOf, badgesOf: badges.listOf });
 
 io.engine.use(sessions);
 io.use(gate.letIn);
 io.on('connection', (socket) => {
-  for (const part of [people, fights, chat, ranks, expansion, items, colonies, vents]) part.register(socket);
+  for (const part of [people, fights, chat, ranks, expansion, items, colonies, vents, wild]) part.register(socket);
 
   // Cheats, for trying things out
   const cheat = (event, run) => socket.on(event, (data) => { if (people.mayCheat(socket.data.me)) run(data); });
@@ -1247,7 +1265,7 @@ let isStopping = false;
 function stop(code) {
   if (isStopping) return;
   isStopping = true;
-  try { people.close(); expansion.save(); colonies.save(); badges.save(); vents.save(); } catch (error) { console.error('Could not save everything:', error); }
+  try { people.close(); expansion.save(); colonies.save(); badges.save(); vents.save(); wild.save(); } catch (error) { console.error('Could not save everything:', error); }
   const leave = () => { db.close(); process.exit(code); };
   io.close();
   server.close(leave);

@@ -108,18 +108,16 @@ module.exports = function createFights(ctx) {
       const npc = data && Object.hasOwn(npcs, data.npcId) && npcs[data.npcId];
       const from = npc && player && striker(player, data);
       if (!from || Math.hypot(npc.x - from.x, npc.y - from.y) > expansion.reach(npc) * SLACK) return;
-      if (npc.isIdlePlayer) {
-        if (isSafe(npc.ownerName, socket)) return;
-      }
+      if (npc.isIdlePlayer && !npc.isWild && isSafe(npc.ownerName, socket)) return;
 
       const damage = strength(player, from.c, data.damage) * (npc.isIdlePlayer ? colonies.night.softness(npc) : wildlife.softness(npc)) * combat.weakness(npc);
       if (!damage) return;
       npc.health = Math.max(0, npc.health - damage);
       npc.lastHit = Date.now();
       npc.provoked = true;
-      npc.provokedBy = socket.id;
+      npc.provokedBy = npc.struckBy = socket.id;
       if (npc.isIdlePlayer) {
-        colonies.night.provoke(player.name, npc.ownerName);
+        if (!npc.isWild) colonies.night.provoke(player.name, npc.ownerName);
         colonies.struck(npc, player);
         colonies.night.rise(npc.ownerName, npc, socket.id);
       }
@@ -154,7 +152,7 @@ module.exports = function createFights(ctx) {
       const radius = Math.min(MOST_SPLASH, Math.max(0, data.radius));
       sight.near(from.x, from.y, 'areaEffect', { x: from.x, y: from.y, radius, kind: 'nova' }, socket);
       for (const npc of Object.values(npcs)) {
-        if (npc.isIdlePlayer || npc.health <= 0 || Math.hypot(npc.x - from.x, npc.y - from.y) > radius + npc.radius) continue;
+        if ((npc.isIdlePlayer && !npc.isWild) || npc.health <= 0 || Math.hypot(npc.x - from.x, npc.y - from.y) > radius + npc.radius) continue;
         const angle = Math.atan2(npc.y - from.y, npc.x - from.x);
         npc.vx += Math.cos(angle) * 2;
         npc.vy += Math.sin(angle) * 2;

@@ -136,19 +136,20 @@
     return r ? { x, y, r } : null;
   }
   // How much of a blow gets through to one of them
-  const softness = (c, creatures) => (c.hasProtector && !Structures.isFrail(c) ? Structures.ARMOUR : coverOf(c, creatures) ? SOFTENS : 1);
+  const softness = (c, creatures) => Structures.mailOf(c) * (c.hasProtector && !Structures.isFrail(c) ? Structures.ARMOUR : coverOf(c, creatures) ? SOFTENS : 1);
 
   // Those of a player's creatures that wild ones leave alone: whoever is in a circle, and the Protector it is of.
   // Their ids, or null if there is no circle. Whoever has just attacked another player isn't among them
   function leftAlone(creatures) {
-    const open = creatures.filter(p => p.circle > 0 && p.hasProtector);
-    return open.length ? new Set(creatures.filter(c => open.includes(c) || (!c.bare && coverOf(c, open))).map(c => c.id)) : null;
+    const open = creatures.filter(p => p.circle > 0 && p.hasProtector), carriers = creatures.filter(isCarrier); // Nor do they go for a convoy
+    return open.length || carriers.length ? new Set(creatures.filter(c => open.includes(c) || carriers.includes(c) || (!c.bare && coverOf(c, open))).map(c => c.id)) : null;
   }
 
   // ---------- What it lives on ----------
   const isOnGuard = (c) => c.type === 'tadpole' && !!c.guards, isGatherer = (c) => c.type === 'tadpole' && !!c.gathers;
-  const isOnDuty = (c) => isOnGuard(c) || isGatherer(c); // These know themselves what to do
-  const isAtWork = (c, creatures) => isOnDuty(c) && creatures.some(p => p.hasProtector && [c.guards, c.gathers].includes(idOf(p))); // They come home when there is danger
+  const isCarrier = (c) => c.type === 'tadpole' && !!c.route; // Between two bases: route holds the ids of who stands for them
+  const isOnDuty = (c) => isOnGuard(c) || isGatherer(c) || isCarrier(c); // These know themselves what to do
+  const isAtWork = (c, creatures) => isCarrier(c) || isOnDuty(c) && creatures.some(p => p.hasProtector && [c.guards, c.gathers].includes(idOf(p))); // They come home when there is danger
   const gatherersOf = (p, creatures) => creatures.filter(c => isGatherer(c) && c.gathers === idOf(p));
   const guardsOf = (p, creatures) => creatures.filter(c => isOnGuard(c) && c.guards === idOf(p));
   const burnsOf = (p, guards) => Structures.protects(p, 'burns') + guards * GUARD_BURNS; // ATP an hour
@@ -185,9 +186,9 @@
   const isStore = (c) => c.job === 'storage' && c.food >= 1;
   const hoursOf = (...all) => accountOf(...all).hours;
   function accountOf(p, creatures, farms = () => 0, pace = () => 1, rich = () => 1) { // makes, burns: ATP an hour
-    const pool = poolOf(p, creatures), has = Structures.atpOf(pool), burns = sum(pool, c => (c.hasProtector ? burnsOf(c, guardsOf(c, creatures).length) : 0));
+    const pool = poolOf(p, creatures), has = Structures.atpOf(pool), burns = sum(pool, c => (c.hasProtector ? burnsOf(c, guardsOf(c, creatures).length) : c.jobBusy && Structures.isWorkshop(c) ? Structures.anHour(c, 'atp') : 0));
     const powers = pool.filter(c => c.job === 'power'), can = (c) => HOUR * 1000 / Structures.grown(c, 'time') * pace(c); // ATP an hour
-    const tubes = Structures.tubesOf(creatures), flow = Structures.currentsOf(tubes, c => (Structures.isFarmer(c) ? farms(c) : 0), c => can(c) * 2);
+    const tubes = Structures.tubesOf(creatures), flow = Structures.currentsOf(tubes, c => (Structures.isFarmer(c) ? farms(c) : 0), c => Structures.anHour(c, 'plankton', c.job === 'power' ? pace(c) : 1));
     let works = 0, makes = 0, stored = 0;
     const stores = new Set();
     for (const c of powers) { // Each lives on what comes through its tubes
@@ -386,7 +387,7 @@
 
   const api = {
     SOFTENS, OUTLAW, BY_HAND, FUEL, HAND_RANGE, NIGHT, DEFENDERS, BEGINNER_HOURS, GUARDS, GATHERERS, GUARD_BURNS, GUARD_RANGE,
-    idOf, canFight, reachOf, spanOf, spanFor, shapeOf, gapIn, outOf, partsOf, skinOf, coverOf, bubbleOf, softness, leftAlone, isOnGuard, isGatherer, isOnDuty, isAtWork, guardsOf, gatherersOf, burnsOf, live, isSettled, poolsOf, poolOf, isBase, hoursOf, accountOf, homeOf, planGuards, pastOthers, isTooClose,
+    idOf, canFight, reachOf, spanOf, spanFor, shapeOf, gapIn, outOf, partsOf, skinOf, coverOf, bubbleOf, softness, leftAlone, isOnGuard, isGatherer, isCarrier, isOnDuty, isAtWork, guardsOf, gatherersOf, burnsOf, live, isSettled, poolsOf, poolOf, isBase, hoursOf, accountOf, homeOf, planGuards, pastOthers, isTooClose,
     broughtTo, scareOf, isSureOf, takerFor, shelterFor, planGatherers
   };
   if (isServer) module.exports = api;

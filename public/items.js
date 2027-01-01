@@ -56,7 +56,7 @@ const ATP = {
 };
 const perHour = (n) => (n > 0 && n < 10 ? String(Math.round(n * 10) / 10) : String(Math.round(n)));
 const infoOf = (kind) => (kind === 'atp' ? ATP : Landmarks.ITEMS[kind]);
-const paysFor = (tad, kind) => (kind === 'atp' ? Home.atp(tad) : heldOf(tad, kind));
+const paysFor = (tad, kind) => (kind === 'atp' ? Home.atp(tad) : Factory.isGoods(kind) ? Factory.stock(kind, tad) : heldOf(tad, kind)); // Goods of the whole base
 const hasItems = (tad, price) => itemCost(price).every(([kind, n]) => paysFor(tad, kind) >= n);
 
 function changeItem(tad, kind, by) {
@@ -84,7 +84,7 @@ function makeRoom(tad, n, giver = null) {
   if (out > back) throwItem(tad, 'plankton', out - back);
 }
 function spendItems(tad, price) {
-  for (const [kind, n] of itemCost(price)) kind === 'atp' ? Home.spend(n, tad) : changeItem(tad, kind, -n);
+  for (const [kind, n] of itemCost(price)) kind === 'atp' ? Home.spend(n, tad) : Factory.isGoods(kind) ? Factory.take(kind, n, tad) : changeItem(tad, kind, -n);
 }
 
 const isBroken = (id) => !!objectStates[id]?.broken;
@@ -618,7 +618,7 @@ function creatureRow({ tad, number, isMain, selected, picked, pick, chain, items
   row.className = ['creature-item', selected && 'selected', selected && !picked && 'along', chain && `chained chain-${chain}`, pick && `pick-${pick}`].filter(Boolean).join(' ');
   row.dataset.creatureId = tad.id;
   row.dataset.creatureIndex = number - 1;
-  const isMixed = [...Object.entries(items), ...coming].some(([kind, n]) => n > 0 && !inStacks(kind)); // More than plankton
+  const isMixed = [...Object.entries(items), ...coming].some(([kind, n]) => n > 0 && kind !== 'plankton');
   const atp = Structures.atpHeld(tad) && !Home.isInBase(tad) ? `<img class="cost-icon" src="${itemIcon('atp')}" alt="ATP">${Math.floor(tad.atp || 0)}` : '';
   row.innerHTML = `<div class="creature-line"><span>${kindOf(tad).icon} ${titleOf(tad)}</span><span class="creature-notes">${atp && `<span>${atp}</span>`}</span></div>`;
   // How full it is. If there is only plankton in it, that says it all, and there is no second line.
@@ -850,6 +850,67 @@ function drawItemShape(g, kind, x, y, r) {
     for (const [at, color] of [[0, '#d63a78'], [0.4, '#ffaac6'], [1, '#ffffff']]) glass.addColorStop(at, color);
     face([[-0.5, 0.2], [-0.2, 0.5], [0.95, -0.95]], glass);
     face([[-0.35, 0.35], [-0.2, 0.5], [0.95, -0.95]], 'rgba(150, 30, 84, 0.35)');
+  } else if (kind === 'heart') {
+    // A muscle with two stumps of vessels, and fire in its seams
+    g.save();
+    g.translate(x, y); g.rotate(0.22);
+    g.lineJoin = g.lineCap = 'round';
+    g.strokeStyle = '#7c1d38'; g.lineWidth = r * 0.34;
+    for (const [fx, fy, tx, ty] of [[-0.18, -0.42, -0.36, -0.9], [0.24, -0.46, 0.5, -0.86]]) { g.beginPath(); g.moveTo(fx * r, fy * r); g.lineTo(tx * r, ty * r); g.stroke(); }
+    g.strokeStyle = '#d85a78'; g.lineWidth = r * 0.15;
+    for (const [fx, fy, tx, ty] of [[-0.18, -0.42, -0.36, -0.9], [0.24, -0.46, 0.5, -0.86]]) { g.beginPath(); g.moveTo(fx * r, fy * r); g.lineTo(tx * r, ty * r); g.stroke(); }
+    const flesh = g.createRadialGradient(-r * 0.25, -r * 0.2, 0, 0, r * 0.1, r * 1.05);
+    for (const [at, color] of [[0, '#ffb09c'], [0.35, '#f0476a'], [0.75, '#a31f4c'], [1, '#5b0f30']]) flesh.addColorStop(at, color);
+    g.fillStyle = flesh;
+    g.beginPath(); g.moveTo(-r * 0.1, -r * 0.5); g.bezierCurveTo(-r * 1.1, -r * 0.82, -r * 1.06, r * 0.36, -r * 0.02, r * 0.95); g.bezierCurveTo(r * 0.98, r * 0.5, r * 1.12, -r * 0.62, r * 0.3, -r * 0.56); g.quadraticCurveTo(r * 0.08, -r * 0.55, -r * 0.1, -r * 0.5); g.fill();
+    for (const [wide, color] of [[0.17, 'rgba(255, 120, 40, 0.55)'], [0.07, '#ffe38a']]) { g.strokeStyle = color; g.lineWidth = r * wide; g.beginPath(); g.moveTo(-r * 0.06, -r * 0.34); g.quadraticCurveTo(r * 0.12, 0, -r * 0.1, r * 0.3); g.lineTo(r * 0.02, r * 0.62); g.moveTo(r * 0.02, r * 0.02); g.lineTo(r * 0.42, -r * 0.16); g.moveTo(-r * 0.1, r * 0.28); g.lineTo(-r * 0.46, r * 0.08); g.stroke(); }
+    g.fillStyle = 'rgba(255, 255, 255, 0.55)'; g.beginPath(); g.ellipse(-r * 0.42, -r * 0.3, r * 0.17, r * 0.09, -0.7, 0, Math.PI * 2); g.fill();
+    g.restore();
+  } else if (kind === 'lantern') {
+    // A drop of light that hangs from a stalk
+    g.strokeStyle = '#7fb0c0'; g.lineWidth = r * 0.15; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x + r * 0.72, y - r * 0.94); g.quadraticCurveTo(x + r * 0.02, y - r * 1.06, x - r * 0.04, y - r * 0.5); g.stroke();
+    const halo = g.createRadialGradient(x, y + r * 0.2, 0, x, y + r * 0.2, r);
+    halo.addColorStop(0, 'rgba(255, 236, 160, 0.9)'); halo.addColorStop(1, 'rgba(255, 214, 110, 0)');
+    g.fillStyle = halo; g.beginPath(); g.arc(x, y + r * 0.2, r, 0, Math.PI * 2); g.fill();
+    const bulb = g.createRadialGradient(x - r * 0.18, y + r * 0.06, 0, x, y + r * 0.24, r * 0.66);
+    for (const [at, color] of [[0, '#ffffff'], [0.4, '#fff0a8'], [0.85, '#ffc04a'], [1, '#b8742a']]) bulb.addColorStop(at, color);
+    g.fillStyle = bulb;
+    g.beginPath(); g.moveTo(x - r * 0.04, y - r * 0.52); g.bezierCurveTo(x + r * 0.34, y - r * 0.3, x + r * 0.66, y + r * 0.06, x + r * 0.5, y + r * 0.5); g.bezierCurveTo(x + r * 0.3, y + r * 0.96, x - r * 0.36, y + r * 0.96, x - r * 0.54, y + r * 0.5); g.bezierCurveTo(x - r * 0.7, y + r * 0.06, x - r * 0.38, y - r * 0.3, x - r * 0.04, y - r * 0.52); g.fill();
+    g.strokeStyle = 'rgba(255, 255, 255, 0.75)'; g.lineWidth = r * 0.08; g.beginPath(); g.arc(x, y + r * 0.28, r * 0.36, 2.4, 3.9); g.stroke();
+  } else if (kind === 'ore') {
+    // A lump of rust and black stone, in bands
+    const lump = [[-0.9, 0.1], [-0.62, -0.62], [0.02, -0.9], [0.66, -0.6], [0.92, 0.06], [0.6, 0.68], [-0.1, 0.88], [-0.66, 0.66]];
+    face(lump, '#8c3a20');
+    g.save();
+    polygon(g, at(lump)); g.clip();
+    for (const [py, high, color] of [[-0.74, 0.2, '#d8743c'], [-0.42, 0.18, '#3a262a'], [-0.14, 0.24, '#c45a30'], [0.2, 0.16, '#2e2024'], [0.46, 0.22, '#e08a48'], [0.78, 0.2, '#42292a']]) {
+      g.fillStyle = color;
+      g.beginPath(); g.moveTo(x - r, y + (py + 0.12) * r); g.quadraticCurveTo(x - r * 0.1, y + (py - 0.16) * r, x + r, y + (py + 0.06) * r); g.lineTo(x + r, y + (py + 0.06 + high) * r); g.quadraticCurveTo(x - r * 0.1, y + (py - 0.16 + high) * r, x - r, y + (py + 0.12 + high) * r); g.fill();
+    }
+    g.restore();
+    face([[-0.62, -0.62], [0.02, -0.9], [0.1, -0.5], [-0.46, -0.3]], 'rgba(255, 226, 190, 0.34)');
+    for (const [px, py] of [[0.36, -0.36], [-0.3, 0.3], [0.42, 0.34]]) { g.fillStyle = 'rgba(255, 240, 214, 0.9)'; g.beginPath(); g.arc(x + px * r, y + py * r, r * 0.07, 0, Math.PI * 2); g.fill(); }
+  } else if (kind === 'iron') {
+    // A bar, cast a moment ago
+    face([[-0.95, 0.16], [-0.62, -0.3], [0.72, -0.56], [0.95, -0.1], [0.6, 0.44], [-0.66, 0.66]], '#6e7c94');
+    face([[-0.62, -0.3], [0.72, -0.56], [0.95, -0.1], [-0.36, 0.16]], '#dfe8f5');
+    face([[-0.95, 0.16], [-0.62, -0.3], [-0.36, 0.16], [-0.66, 0.66]], '#9aa9c0');
+    face([[-0.44, -0.24], [0.56, -0.43], [0.66, -0.26], [-0.32, -0.04]], '#ffffff');
+    face([[-0.36, 0.16], [0.95, -0.1], [0.84, 0.1], [-0.42, 0.3]], 'rgba(255, 140, 70, 0.45)');
+  } else if (kind === 'scale') {
+    // Three plates that lie over each other, blue as steel gets in the fire
+    for (const [px, py, turn, light, dark] of [[0.34, -0.36, 0.5, '#a9c6ff', '#3c5796'], [-0.4, -0.2, -0.5, '#c0d6ff', '#4a67a8'], [0.02, 0.26, 0, '#eef5ff', '#6284cc']]) {
+      g.save();
+      g.translate(x + px * r, y + py * r); g.rotate(turn);
+      const plate = g.createLinearGradient(-r * 0.4, -r * 0.5, r * 0.3, r * 0.6);
+      plate.addColorStop(0, light); plate.addColorStop(1, dark);
+      g.fillStyle = plate;
+      g.beginPath(); g.moveTo(-r * 0.5, -r * 0.42); g.quadraticCurveTo(0, -r * 0.66, r * 0.5, -r * 0.42); g.quadraticCurveTo(r * 0.6, r * 0.24, 0, r * 0.66); g.quadraticCurveTo(-r * 0.6, r * 0.24, -r * 0.5, -r * 0.42); g.fill();
+      g.lineWidth = r * 0.07; g.strokeStyle = 'rgba(18, 32, 70, 0.75)'; g.stroke();
+      g.lineWidth = r * 0.06; g.strokeStyle = 'rgba(255, 255, 255, 0.55)'; g.beginPath(); g.moveTo(-r * 0.3, -r * 0.34); g.quadraticCurveTo(0, -r * 0.48, r * 0.3, -r * 0.34); g.stroke();
+      g.restore();
+    }
   } else if (kind === 'capsid') {
     // The shell of a virus: twenty faces, six corners to be seen, and a leg or two
     const corners = Array.from({ length: 6 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 3; return [Math.cos(a) * 0.92, Math.sin(a) * 0.92]; }), inner = [0, 2, 4].map(i => { const a = -Math.PI / 2 + i * Math.PI / 3; return [Math.cos(a) * 0.5, Math.sin(a) * 0.5]; });
@@ -954,7 +1015,7 @@ function drawObjects(t) {
     const left = Math.max(0, (item.goneAt - Date.now()) / FADE_TIME);
     ctx.globalAlpha = left >= 1 ? 1 : (0.25 + 0.75 * left) * (0.65 + 0.35 * Math.cos(t * 9));
     glow(x, y, 20, Landmarks.ITEMS[item.kind].color, 0.35);
-    if (inStacks(item.kind)) drawPlanktonCloud(item, x, y, t, born);
+    if (item.kind === 'plankton') drawPlanktonCloud(item, x, y, t, born);
     else drawPile(item.kind, item.n, x, y, 9 * born);
     if (item.sealed) { // Under a skin until its guards are dead
       ctx.beginPath();

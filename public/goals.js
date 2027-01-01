@@ -8,7 +8,7 @@
   const NIGHT = 8; // Hours one has to be away for it to count as a night
 
   // of: which number it goes by, see measure(). want: how much of it, once for each metal.
-  // about: what to do for that. steps: several things that have to be true at the same time
+  // about: what to do for that. steps: several things that have to be true at the same time. inOrder: one after the other, so only the next one is explained
   const BADGES = {
     sleep: {
       icon: '🌕', name: 'Safe to sleep', group: 'Home', about: () => 'Get your colony ready for the time you are away',
@@ -27,6 +27,16 @@
         { of: 'supplied', want: 1, text: 'A nanotube from it to the Powerhouse, and that in the bubble' }
       ]
     },
+    iron: {
+      icon: '⛏️', name: 'Iron age', group: 'Home', inOrder: true, about: () => 'Turn rust into armour: your first factory',
+      steps: [
+        { of: 'minerals', want: 1, text: 'Research Biomineralization' },
+        { of: 'fields', want: 1, text: 'Take an ore field from a wild colony' },
+        { of: 'smelts', want: 1, text: 'A drill cell above the ore, and a tube from it to a smelter' },
+        { of: 'forges', want: 1, text: 'A forge. It takes the heart of a Leviathan' },
+        { of: 'scales', want: 1, text: 'Your first iron scale' }
+      ]
+    },
     nights: { icon: '🌙', name: 'Good night', group: 'Home', of: 'nights', want: [1, 7, 30], about: (n) => `Be away for ${NIGHT} hours and find everybody alive${n > 1 ? `, ${n} times` : ''}` },
     keeper: { icon: '🌋', name: 'Vent keeper', group: 'Home', of: 'keeps', want: [60, 480, 2880], about: (n) => `Hold a great vent for ${n / 60} ${n > 60 ? 'hours' : 'hour'}` }, // In minutes
     held: { icon: '🛡️', name: 'Unbroken', group: 'Home', of: 'held', want: [1, 5, 20], about: (n) => `Your Protector holds while others attack${n > 1 ? `, ${n} times` : ''}` },
@@ -34,20 +44,21 @@
     cell: { icon: '🔵', name: 'First cell', group: 'Growing', of: 'cells', want: [1], about: () => 'Turn a tadpole into a cell' },
     family: { icon: '🐣', name: 'Family', group: 'Growing', of: 'creatures', want: [5, 15, 40], about: (n) => `Have ${n} creatures` },
     body: { icon: '🔗', name: 'One body', group: 'Growing', of: 'body', want: [3, 7, 15], about: (n) => `Join ${n} of them into one body` },
-    roles: { icon: '🎭', name: 'Many talents', group: 'Growing', of: 'roles', want: [3, 6, 11], about: (n) => `Have cells with ${n} different jobs` },
-    research: { icon: '🌳', name: 'Curious mind', group: 'Growing', of: 'research', want: [5, 12, 30], about: (n) => (n === 30 ? 'Research all of the colony tree' : `Research ${n} things in the colony tree`) },
+    roles: { icon: '🎭', name: 'Many talents', group: 'Growing', of: 'roles', want: [3, 6, 15], about: (n) => `Have cells with ${n} different jobs` },
+    research: { icon: '🌳', name: 'Curious mind', group: 'Growing', of: 'research', want: [5, 12, 34], about: (n) => (n === 34 ? 'Research all of the colony tree' : `Research ${n} things in the colony tree`) },
     level: { icon: '⭐', name: 'Growing up', group: 'Growing', of: 'level', want: [5, 15, 30], about: (n) => `Reach colony level ${n}` },
 
     biomes: { icon: '🧭', name: 'Explorer', group: 'Exploring', of: 'biomes', want: [2, 5, 8], about: (n) => (n === 8 ? 'Find all biomes' : `Find ${n} biomes beyond the open ocean`) },
     places: { icon: '🗿', name: 'Sightseer', group: 'Exploring', of: 'places', want: [2, 5, 9], about: (n) => `Find ${n} kinds of great structures` },
     strands: { icon: '🧬', name: 'Ancient genes', group: 'Exploring', of: 'strands', want: [1, 5, 20], about: (n) => (n > 1 ? `Take in ${n} glowing strands of genes` : 'Take in a glowing strand of genes at the heart of a structure') },
     species: { icon: '🔬', name: 'Naturalist', group: 'Exploring', of: 'species', want: [5, 10, 20], about: (n) => (n === 20 ? 'Discover every kind of wild creature' : `Discover ${n} kinds of wild creatures`) },
-    items: { icon: '💎', name: 'Collector', group: 'Exploring', of: 'items', want: [3, 7, 14], about: (n) => (n === 14 ? 'Have held every kind of item' : `Have held ${n} kinds of items`) },
+    items: { icon: '💎', name: 'Collector', group: 'Exploring', of: 'items', want: [3, 7, 19], about: (n) => (n === 19 ? 'Have held every kind of item' : `Have held ${n} kinds of items`) },
 
     kills: { icon: '⚔️', name: 'Hunter', group: 'Hunting', of: 'kills', want: [10, 100, 1000], about: (n) => `Kill ${n.toLocaleString('en')} creatures` },
     golden: { icon: '✨', name: 'Quick catch', group: 'Hunting', of: 'golden', want: [1, 5, 20], about: (n) => (n > 1 ? `Catch ${n} golden tadpoles` : 'Catch a golden tadpole') },
     leviathans: { icon: '🐋', name: 'Giant slayer', group: 'Hunting', of: 'leviathans', want: [1, 5, 20], about: (n) => (n > 1 ? `Bring down ${n} Leviathans` : 'Bring down a Leviathan') },
     behemoths: { icon: '🏔️', name: 'Mountain mover', group: 'Hunting', of: 'behemoths', want: [1, 3, 10], about: (n) => (n > 1 ? `Bring down ${n} Behemoths` : 'Bring down a Behemoth. Its outriders have to go first') },
+    fields: { icon: '🚩', name: 'Conqueror', group: 'Hunting', of: 'fields', want: [1, 5, 20], about: (n) => (n > 1 ? `Beat ${n} wild colonies` : 'Beat a wild colony: break all of its Protectors') },
     eaten: { icon: '🫧', name: 'Good appetite', group: 'Hunting', of: 'eaten', want: [100, 1000, 10000], about: (n) => `Eat ${n.toLocaleString('en')} plankton` }
   };
   for (const id in BADGES) BADGES[id].id = id;
@@ -67,7 +78,9 @@
     }
     const { isFarmer } = Structures, home = Base.homeOf(creatures), atp = home ? Math.floor(Structures.atpOf(Base.poolOf(home, creatures)) + 1e-6) : 0;
     return {
-      nights: 0, held: 0, keeps: 0, kills: 0, golden: 0, leviathans: 0, behemoths: 0, eaten: 0, ...n,
+      nights: 0, held: 0, keeps: 0, kills: 0, golden: 0, leviathans: 0, behemoths: 0, eaten: 0, fields: 0, ...n,
+      minerals: Number(!!colony?.tech?.includes('minerals')), forges: creatures.filter(c => c.job === 'forge').length, scales: Number(kinds.includes('scale')),
+      smelts: Number(Structures.tubesOf(creatures).some(t => t.from.job === 'drill' && t.to.job === 'smelter')),
       protectors: creatures.filter(c => c.hasProtector).length, fuel: home && isEndless ? max(atp, Base.NIGHT) : atp, fighters: creatures.filter(Base.canFight).length,
       home: Number(!!home?.circle && creatures.every(c => c.hasProtector || Base.coverOf(c, creatures) || Base.isAtWork(c, creatures))),
       farmers: creatures.filter(isFarmer).length, powerhouses: creatures.filter(c => c.job === 'power').length,

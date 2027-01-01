@@ -91,10 +91,11 @@ module.exports = function createItems(ctx) {
     // hardly anything is left: that makes it a poor prize
     if (npc.isIdlePlayer) {
       const spills = { ...npc.items, plankton: npc.food };
+      if (npc.isWild) return { ...roll({ ...(npc.type === 'cell' && { nucleotide: 0.35, lipid: 0.5 }), ...(npc.hasSword && { barb: 0.25 }) }), ...Object.fromEntries(Object.entries(spills).filter(([, n]) => n >= 1).map(([kind, n]) => [kind, Math.floor(n)])) };
       return Date.now() - (npc.coveredAt || 0) < COVERED_FOR ? roll(Object.fromEntries(Object.entries(spills).map(([kind, n]) => [kind, n * COVERED_LOOT]))) : spills;
     }
-    if (npc.variant === 'boss') return roll({ nucleotide: 2, enzyme: 2, sulfur: 1, pyrite: 1, silica: 1, lipid: 1 });
-    if (npc.variant === 'behemoth') return roll({ nucleotide: 2, enzyme: 3, lipid: 2, ribozyme: 1, flavin: 1, mitochondrion: 1 });
+    if (npc.variant === 'boss') return roll({ heart: 1, nucleotide: 2, enzyme: 2, sulfur: 1, pyrite: 1, silica: 1, lipid: 1 });
+    if (npc.variant === 'behemoth') return roll({ lantern: 1, nucleotide: 2, enzyme: 3, lipid: 2, ribozyme: 1, flavin: 1, mitochondrion: 1 });
     if (npc.variant === 'golden') return roll({ flavin: 1, enzyme: 1 });
     if (npc.variant === 'sentinel') return roll(richer({ enzyme: 0.5, lipid: 0.5 }));
     if (npc.variant === 'dickinsonia') return roll(richer({ lipid: 1, enzyme: 0.7, silica: 0.4 }));

@@ -320,7 +320,7 @@ const Dust = (() => {
   // An item nobody wanted lets go of its glow and sinks, crumbling
   function decay(item) {
     if (!near(item.x, item.y)) return;
-    if (inStacks(item.kind)) {
+    if (item.kind === 'plankton') {
       some(min(16, item.n), (i) => {
         const a = i * 2.4, d = item.n > 1 ? 5 * sqrt(i + 0.5) : 0;
         speck(item.x + cos(a) * d, item.y + sin(a) * d, 2.4, i, a);

@@ -104,6 +104,7 @@ function updateLandmarks(now) {
     };
     for (const l of near) if (!hasFound(`mark:${l.kind}`) && landmarkDistance(l, tad) <= 300) meet(`mark:${l.kind}`, Landmarks.KINDS[l.kind].name);
     if (!hasFound('mark:bloom') && Landmarks.bloomsNear(tad.x, tad.y, 300).length) meet('mark:bloom', Landmarks.OBJECTS.bloomVent.name);
+    if (!hasFound('mark:ore') && Ores.near(tad.x, tad.y, 520).length) meet('mark:ore', 'Iron ore');
   }
 }
 
@@ -149,6 +150,7 @@ function drawLandmarks() {
   ctx.restore();
   Scenery.drawBelow();
   Vents.draw();
+  Wild.draw();
   Dust.draw();
   drawObjects(t);
   drawLines();

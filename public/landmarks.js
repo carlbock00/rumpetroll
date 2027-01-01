@@ -52,6 +52,13 @@
     capsid: { name: 'Capsid', about: 'The empty shell of a virus. Whatever lies in it is safe for a very long sleep.', from: 'bursters that you kill before they burst', color: '236, 150, 96' },
     pearl: { name: 'Cave Pearl', about: 'Iron and sulfur, grown layer by layer in still water. The spark in every Powerhouse.', from: 'hollow rocks, through a gap that only a tadpole fits through', color: '214, 226, 255' },
     mitochondrion: { name: 'Mitochondrion', about: 'It once lived alone. Taken in, it burns plankton for its host.', from: 'the phage nest in a primordial soup pool: kill all its guards, then break it', color: '255, 138, 92' },
+    // Two that only one animal in the whole sea leaves behind
+    heart: { name: 'Leviathan Heart', about: 'It still beats, slowly, and it is hot enough to forge iron.', from: 'the Leviathan, and nothing else in the sea', uses: ['every Forge needs one'], color: '255, 96, 84' },
+    lantern: { name: 'Behemoth Lantern', about: 'The light it kept over its young. It mends whatever it falls on.', from: 'the Behemoth, and nothing else in the sea', uses: ['a Protector can carry it: all in its bubble heal 3× as fast'], color: '255, 226, 140' },
+    // Goods: made in a factory, and needed by the hundred. They lie together in one pile, and what a base has of them in its bubble is there for everybody
+    ore: { name: 'Iron Ore', about: 'Rust and black stone from the bands in the sea floor.', from: 'ore fields, dug up by Drill cells', uses: ['Smelter: 2 become 1 iron'], goods: true, stacks: true, color: '214, 104, 62' },
+    iron: { name: 'Iron', about: 'Melted out of the ore, still warm.', from: 'Smelters', uses: ['Forge: 2 iron and a lipid become a scale', 'better drills and workshops'], goods: true, stacks: true, color: '196, 206, 222' },
+    scale: { name: 'Iron Scale', about: 'A plate of iron on a bed of fat, hard and yet it bends.', from: 'Forges', uses: ['armour', 'research of the Ordovician'], goods: true, stacks: true, color: '150, 190, 255' },
     flavin: { name: 'Flavin', about: 'A golden molecule that carries energy around a cell. The secret of quick swimmers.', from: 'golden tadpoles, if you are fast enough to catch one', color: '255, 205, 60' }
   };
 
@@ -277,7 +284,11 @@
     }
     return blooms.set(squareKey(cx, cy), result);
   }
-  function bloomsNear(x, y, range) {
+  // Those beside the ore fields are found by ores.js
+  let moreBlooms = null;
+  const useBlooms = (source) => { moreBlooms = source; };
+  const bloomsNear = (x, y, range) => [...bloomsInNet(x, y, range), ...(moreBlooms ? moreBlooms.near(x, y, range).filter(o => Math.hypot(o.x - x, o.y - y) < range) : [])];
+  function bloomsInNet(x, y, range) {
     const out = [];
     for (let cx = Math.floor((x - range) / BLOOM_NET); cx <= Math.floor((x + range) / BLOOM_NET); cx++) {
       for (let cy = Math.floor((y - range) / BLOOM_NET); cy <= Math.floor((y + range) / BLOOM_NET); cy++) {
@@ -288,14 +299,19 @@
     return out;
   }
 
-  function objectsNear(x, y, range) {
-    const out = bloomsNear(x, y, range * 1.5);
+  // What stands free: meteorites, stones, ice and the like
+  function standingNear(x, y, range) {
+    const out = [];
     for (let cx = Math.floor((x - range) / OBJECT_CELL); cx <= Math.floor((x + range) / OBJECT_CELL); cx++) {
       for (let cy = Math.floor((y - range) / OBJECT_CELL); cy <= Math.floor((y + range) / OBJECT_CELL); cy++) {
         const o = objectInCell(cx, cy);
         if (o) out.push(o);
       }
     }
+    return out;
+  }
+  function objectsNear(x, y, range) {
+    const out = [...bloomsNear(x, y, range * 1.5), ...standingNear(x, y, range)];
     for (const l of landmarksNear(x, y, range)) out.push(...objectsOf(l));
     if (terrain) out.push(...terrain.geodesNear(x, y, range));
     return out.filter(o => Math.abs(o.x - x) < range && Math.abs(o.y - y) < range);
@@ -324,6 +340,7 @@
   function objectById(id) {
     const bloom = /^f:(-?\d{1,6}),(-?\d{1,6})$/.exec(id);
     if (bloom) return bloomInCell(+bloom[1], +bloom[2]);
+    if (id.startsWith('f:ore:')) return moreBlooms?.byId(id.slice(2)) || null;
     if (id.startsWith('t:')) return terrain?.geodeById(id) || null;
     const free = /^o:(-?\d{1,7}),(-?\d{1,7})$/.exec(id);
     if (free) return objectInCell(+free[1], +free[2]);
@@ -332,7 +349,7 @@
     return (l && objectsOf(l).find(o => o.id === id)) || null;
   }
 
-  const api = { useTerrain, useRichness, ITEMS, OBJECTS, ventFeeding, ventFiltering, objectsNear, objectById, bloomsNear, BLOOM_RICH, CELL, KINDS, landmarkInCell, landmarksNear, currentPull, currentAt, currentPoint, currentLocate, reefAt, ventPlumeAt };
+  const api = { useTerrain, useRichness, ITEMS, OBJECTS, ventFeeding, ventFiltering, objectsNear, standingNear, objectById, bloomsNear, bloomsInNet, useBlooms, BLOOM_RICH, CELL, KINDS, landmarkInCell, landmarksNear, currentPull, currentAt, currentPoint, currentLocate, reefAt, ventPlumeAt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Landmarks = api;
 })(typeof window !== 'undefined' ? window : globalThis);

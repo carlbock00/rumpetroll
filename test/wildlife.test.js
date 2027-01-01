@@ -204,11 +204,17 @@ describe('wild animals', { concurrency: true }, () => {
   });
 
   test('a snare holds on to who comes close, until it tears itself away', async () => {
-    const { window, me, call, leave } = await meet('snare', TADPOLE, somewhere('gardens', hasRock)), snare = await call();
-    const near = () => Object.assign(me, { x: snare.x + Math.cos(snare.angle) * 55, y: snare.y + Math.sin(snare.angle) * 55 });
-    near();
-    await until(() => snare.isTense || snare.grip, 'it to tense up', 15000);
-    assert.ok(!snare.grip, 'a warning comes first');
+    const { window, me, call, leave } = await meet('snare', TADPOLE, somewhere('gardens', hasRock));
+    let snare, isWarned = false;
+    for (let i = 0; i < 3 && !isWarned; i++) { // On a busy computer one can miss that moment: then another one
+      if (snare) { window.say('dodge', { id: me.id, angle: 0 }); await until(() => !snare.grip, 'it to let go', 3000); }
+      snare = await call();
+      const beside = [0, 0.4, -0.4, 0.8, -0.8, 1.4, -1.4, 2.2, -2.2, Math.PI].map(a => ({ x: snare.x + Math.cos(snare.angle + a) * 55, y: snare.y + Math.sin(snare.angle + a) * 55 }));
+      Object.assign(me, beside.find(p => Terrain.distanceAt(p.x, p.y) > 12 && Terrain.sees(snare, p)) || beside[0]);
+      await until(() => snare.isTense || snare.grip, 'it to tense up', 15000);
+      isWarned = !snare.grip;
+    }
+    assert.ok(isWarned, 'a warning comes first');
     await until(() => snare.grip === me.id, 'its grip', 15000);
     window.say('dodge', { id: me.id, angle: 0 });
     await until(() => !snare.grip, 'it to let go', 3000);

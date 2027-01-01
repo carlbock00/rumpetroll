@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const Creature = require('../creature');
+const Structures = require('../public/structures');
 
 const source = (name) => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
 const constant = (text, name) => {
@@ -25,12 +26,12 @@ test('what upgrades and types of creatures are worth', () => {
 });
 
 // Plankton and items share one room, so a price is only fair if all of it fits in at once. ATP is paid by the
-// whole colony, and no price is more than one large Protector holds
+// whole colony, and no price is more than one large Protector holds. Goods lie in the stores of the base
 test('whatever there is to buy, a creature can hold the price', () => {
   const game = source('public/game.js'), expansion = source('public/expansion.js'), { tables: t, TYPES } = Creature, Structures = require('../public/structures');
   const abilities = constant(expansion, 'CREATURE_ABILITIES'), found = (name) => new RegExp(`function ${name}\\([a-z]+\\) \\{[\\s\\S]*?\\n\\}`).exec(expansion)[0];
   const tracks = new Function('Structures', 'ownsAbility', `${['creatureTracks', 'fighterLevels', 'jobTrack'].map(found).join('\n')}; return creatureTracks`)(Structures, () => true);
-  const sum = ({ atp = 0, ...own }) => { assert.ok(atp <= Structures.PROTECTOR.holds.at(-1)); return Object.values(own).reduce((a, b) => a + b, 0); }, most = { tadpole: TYPES.tadpole.room + t.CAPACITY.at(-1), cell: TYPES.cell.room + t.CELL_CAPACITY.at(-1), bacteria: TYPES.bacteria.room + t.BACTERIA_CAPACITY.at(-1) };
+  const sum = ({ atp = 0, ...own }) => { assert.ok(atp <= Structures.PROTECTOR.holds.at(-1)); return Object.entries(own).reduce((n, [kind, some]) => n + (require('../public/landmarks').ITEMS[kind].goods ? 0 : some), 0); }, most = { tadpole: TYPES.tadpole.room + t.CAPACITY.at(-1), cell: TYPES.cell.room + t.CELL_CAPACITY.at(-1), bacteria: TYPES.bacteria.room + t.BACTERIA_CAPACITY.at(-1) };
   for (const type in TYPES) {
     const prices = [...abilities[type].map(a => [a.name, a.cost]), ...tracks({ type }).flatMap(track => track.costs.map((cost, i) => [`${track.name} ${i + 1}`, cost]))];
     if (type === 'cell') prices.push(['Splitting', constant(game, 'SPLIT_PRICE')], ...Object.values(Structures.JOBS).map(job => [job.name, job.cost]));
@@ -90,4 +91,18 @@ test('every kind of wild creature can be discovered, for so little XP that nobod
   assert.ok(Object.values(kinds).every(([name, n]) => name && n >= 1 && n <= MOST_FIND_XP)); // More the server would not believe
   assert.ok(xp('tadpole', 'cell', 'glimmer', 'grazer', 'bell', 'cleaner') < needed(1), 'What lives around the start isn\'t enough for a level');
   assert.ok(xp(...Object.keys(kinds)) < needed(1) + needed(2) + needed(3), 'and all of them together not for three');
+});
+
+test('scales of iron take a third off every blow, and a tip of iron makes a sting bite deeper', () => {
+  const stinger = { type: 'cell', hasSword: true, cellStrengthLevel: 2 };
+  assert.ok(Structures.mailOf({ type: 'cell', perks: ['mail'] }) < 0.7 && Structures.mailOf({ type: 'cell' }) === 1);
+  assert.ok(Math.abs(Creature.damage({ ...stinger, perks: ['tipped'] }) / Creature.damage(stinger) - 1.4) < 0.01);
+  assert.equal(Creature.damage({ type: 'cell', perks: ['tipped'] }), Creature.damage({ type: 'cell' }), 'without a sting there is nothing to tip');
+});
+
+test('only a Leviathan has the heart for a forge, and only a Behemoth the lantern', () => {
+  const Landmarks = require('../public/landmarks');
+  assert.equal(Structures.JOBS.forge.cost.heart, 1);
+  assert.match(Landmarks.ITEMS.heart.from, /Leviathan/);
+  assert.match(Landmarks.ITEMS.lantern.from, /Behemoth/);
 });

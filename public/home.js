@@ -23,7 +23,7 @@ const Home = (() => {
     lastAt = now;
     if (isSecondaryWindow) return;
     for (const p of myTadpoles) {
-      if ((p.guards || p.gathers) && (p.type !== 'tadpole' || bodyOf(p))) p.guards = p.gathers = null; // Part of a larger creature now
+      if ((p.guards || p.gathers || p.route) && (p.type !== 'tadpole' || bodyOf(p))) p.guards = p.gathers = p.route = null; // Part of a larger creature now
       if (Base.isOnDuty(p) && hasOrders(p)) orderedAt.set(p, Date.now()); // Then it goes back to its post by itself
       p.bare = Date.now() < (p.outlawUntil || 0); // For others to see
       if (!p.hasProtector) { p.circle = p.span = 0; continue; }
@@ -166,10 +166,10 @@ const Home = (() => {
   // Who protects it right now. Nobody who attacks others: a circle is there to defend a home
   const bareFor = (tad) => max(0, (tad.outlawUntil || 0) - Date.now()); // For so long it isn't protected, wherever it is. In ms
   const coverOf = (tad) => (bareFor(tad) ? null : Base.coverOf(tad, myTadpoles));
-  const softness = (tad) => (tad.hasProtector && !Structures.isFrail(tad) ? Structures.ARMOUR : coverOf(tad) ? Base.SOFTENS : 1);
+  const softness = (tad) => Structures.mailOf(tad) * (tad.hasProtector && !Structures.isFrail(tad) ? Structures.ARMOUR : coverOf(tad) ? Base.SOFTENS : 1);
   // One of ours strikes at another player's creature. Whoever has hurt one of ours before that has it coming
   function strikesAt(tad, foe) {
-    const isTheirs = npcs[foe.id]?.isIdlePlayer || (strangers[foe.id] && !strangersAtUs().includes(strangers[foe.id]));
+    const isTheirs = (npcs[foe.id]?.isIdlePlayer && !npcs[foe.id].isWild) || (strangers[foe.id] && !strangersAtUs().includes(strangers[foe.id]));
     if (!isTheirs) return;
     if (coverOf(tad)) spawnDamageText(tad.x, tad.y - tad.radius - 26, 0, `Unprotected for ${OUTLAW / 1000} s`);
     for (const t of matesOf(tad)) t.outlawUntil = Date.now() + OUTLAW; // All that is joined to it
@@ -258,8 +258,8 @@ const Home = (() => {
       const waves = lit.flatMap(({ ring }) => ring.waves.map(w => ({ x: ring.x + cos(w.a) * ring.r, y: ring.y + sin(w.a) * ring.r, at: w.at, power: w.power })));
       const near = [...presses.values()].filter(w => abs(Base.gapIn(part, w.x, w.y)) < 30), wide = part.discs.reduce((n, d) => n + d.r, 0) / part.discs.length;
       inSight.push({
-        part, form, owner, isMine, path: Soap.outline(points, wide, waves, now, homes[0].ring.seed, near), tone: lit.every(l => l.isFading) ? '255, 190, 104' : isMine ? '122, 240, 222' : '190, 176, 255', now, seed: homes[0].ring.seed,
-        alpha: max(...lit.map(l => l.alpha)), glow: max(...lit.map(l => l.glow)), name: isMine ? me.name : homes[0].p.ownerName || players[homes[0].p.playerId]?.name || '',
+        part, form, owner, isMine, path: Soap.outline(points, wide, waves, now, homes[0].ring.seed, near), tone: lit.every(l => l.isFading) ? '255, 190, 104' : isMine ? '122, 240, 222' : homes[0].p.isWild ? '255, 96, 64' : '190, 176, 255', wash: homes[0].p.isWild ? 0.16 : 0, now, seed: homes[0].ring.seed,
+        alpha: max(...lit.map(l => l.alpha)), glow: max(...lit.map(l => l.glow)), name: isMine ? me.name : homes[0].p.isWild ? '' : homes[0].p.ownerName || players[homes[0].p.playerId]?.name || '',
         panes: part.discs.filter(d => Base.gapIn(part, d.x - 0.62 * d.r, d.y - 0.62 * d.r) > -0.3 * d.r)
       });
       const shown = inSight.at(-1);
@@ -421,7 +421,8 @@ const Home = (() => {
       const q = (now - at) / takes;
       if (q < 0) continue;
       const p = placeOf(a), to = placeOf(b), s = isLine ? q : q * q * (3 - 2 * q), { x, y } = isLine ? tubePoint(p.x, p.y, to.x, to.y, s) : { x: p.x + (to.x - p.x) * s, y: p.y + (to.y - p.y) * s };
-      drawGlow(x, y, 13, COLORS[kind], 0.75 * sin(PI * min(1, q * 1.02)) + 0.2);
+      drawGlow(x, y, 13, COLORS[kind] || Landmarks.ITEMS[kind]?.color || '214, 230, 240', 0.75 * sin(PI * min(1, q * 1.02)) + 0.2);
+      if (!COLORS[kind]) { Works.picture(kind, x, y, 14); continue; } // Of what comes one by one, what it looks like
       ctx.fillStyle = `rgb(${COLORS[kind]})`;
       ctx.beginPath(); ctx.arc(x, y, 3.4, 0, TAU); ctx.fill();
     }
@@ -481,7 +482,8 @@ const Home = (() => {
   // most: so many each Protector can have
   const DUTIES = {
     guard: { field: 'guards', most: Base.GUARDS, start: 'Start guarding', stop: 'Stand down' },
-    gather: { field: 'gathers', most: Base.GATHERERS, start: 'Start gathering', stop: 'Stand down' }
+    gather: { field: 'gathers', most: Base.GATHERERS, start: 'Start gathering', stop: 'Stand down' },
+    carry: { field: 'route', most: Infinity, start: 'Set its route', stop: 'End its route' } // From one base to another, see convoys.js
   };
   const canDo = (tad, duty) => tad?.type === 'tadpole' && hasPerk(tad, duty) && !bodyOf(tad);
   // The closest Protector that has a place left for it
@@ -491,9 +493,11 @@ const Home = (() => {
   }
   // It takes up its duty, or leaves it. Returns false if there is no Protector for it
   function toggleDuty(tad, duty) {
-    const { field } = DUTIES[duty], p = tad[field] ? null : postFor(tad, duty);
+    const { field } = DUTIES[duty];
+    if (duty === 'carry' && !tad.route) { Convoys.choose(tad); return true; }
+    const p = tad[field] ? null : postFor(tad, duty);
     if (!tad[field] && !p) return false;
-    Object.assign(tad, { guards: null, gathers: null, group: null, moveTarget: null, attackTarget: null, reachedTarget: null, [field]: p ? p.id : null });
+    Object.assign(tad, { guards: null, gathers: null, route: null, group: null, moveTarget: null, attackTarget: null, reachedTarget: null, [field]: p ? p.id : null });
     if (p) moveTarget = attackTarget = null;
     orderedAt.delete(tad);
     syncCreaturesToServer();
@@ -530,6 +534,7 @@ const Home = (() => {
       for (const [t, task] of found) plan.of.set(t, { ...task, isHurt: t.health <= maxHealthOf(t) * (before.get(t)?.isHurt ? 0.7 : 0.3) });
     }
   }
+  const carryDuty = (tad) => (isWaiting(tad) ? { rest: true } : Convoys.duty(tad));
   // What it does by itself, as groupDuty() says for the others. It is asked for that once it has no orders
   function guardDuty(tad) {
     if (!isPosted(tad, 'guard')) return null;
@@ -546,12 +551,12 @@ const Home = (() => {
   let round = { at: -1e9, of: new Map() }; // gatherer → what it does now, see planGatherers() in base.js
   const roomAt = (c) => (c.job === 'storage' ? Structures.storageRoom(c, 'plankton') : roomFor(c, 'plankton'));
   function planGatherers() {
-    const before = round.of, foes = [...Object.values(npcs).filter(n => !n.isIdlePlayer).map(n => ({ x: n.x, y: n.y, scare: Base.scareOf(n), npc: n })).filter(f => f.scare), ...strangersAtUs().map(({ x, y }) => ({ x, y, scare: 330 }))];
+    const before = round.of, foes = [...Object.values(npcs).filter(n => !n.isIdlePlayer || (n.isWild && Base.canFight(n))).map(n => ({ x: n.x, y: n.y, scare: Base.scareOf(n), npc: n })).filter(f => f.scare), ...strangersAtUs().map(({ x, y }) => ({ x, y, scare: 330 }))];
     round = { at: performance.now(), of: new Map() };
     const gatherers = myTadpoles.filter(t => Base.isGatherer(t) && !hasOrders(t));
     if (!gatherers.length) return;
     // Single plankton, and piles of it. Not what one has just thrown away
-    const piles = Object.values(looseItems).filter(i => inStacks(i.kind) && !i.sealed && !i.asked && !i.pass && i.owner !== socket.id && !i.isUnwanted), meals = [...Object.values(food).map(({ id, x, y }) => ({ id, x, y, n: 1 })), ...piles.map(({ id, x, y, n }) => ({ id, x, y, n }))];
+    const piles = Object.values(looseItems).filter(i => i.kind === 'plankton' && !i.sealed && !i.asked && !i.pass && i.owner !== socket.id && !i.isUnwanted), meals = [...Object.values(food).map(({ id, x, y }) => ({ id, x, y, n: 1 })), ...piles.map(({ id, x, y, n }) => ({ id, x, y, n }))];
     for (const pool of Base.poolsOf(myTadpoles)) {
       const homes = pool.filter(t => t.hasProtector), team = gatherers.filter(t => homes.some(p => p.id === t.gathers));
       if (!team.length) continue;
@@ -688,7 +693,7 @@ const Home = (() => {
   }
 
   return {
-    init, update, hold, isKept, isAcross, draw, drawFront, labels, isBehindFilm, shareBubble, show, isRooted, isFirm, coverOf, softness, strikesAt, wave, sleeperHit, poolOf, isInBase, roomIn, atp, spend, takesAtp, ferment, whyNot, passed, state, hours, strays, callAll,
-    DUTIES, canDo, toggleDuty, postFor, guardDuty, gatherDuty, taskOf, isSteeredByHand, burn, fuelAround, updateButtons, isLit: () => !button.classList.contains('hidden') && !button.classList.contains('lack'), get button() { return button; }
+    init, update, hold, fly, isKept, isAcross, draw, drawFront, labels, isBehindFilm, shareBubble, show, isRooted, isFirm, coverOf, softness, strikesAt, wave, sleeperHit, poolOf, isInBase, roomIn, atp, spend, takesAtp, ferment, whyNot, passed, state, hours, strays, callAll,
+    DUTIES, canDo, toggleDuty, postFor, guardDuty, gatherDuty, carryDuty, taskOf, isSteeredByHand, burn, fuelAround, updateButtons, isLit: () => !button.classList.contains('hidden') && !button.classList.contains('lack'), get button() { return button; }
   };
 })();

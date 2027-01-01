@@ -178,7 +178,8 @@ const Soap = (() => {
     ctx.restore();
   }
   // panes: where a window is mirrored in it, { x, y, r }
-  function drawFront(path, form, { tone, alpha = 1, glow = 0, now, seed = 0, panes = [] }) {
+  function drawFront(path, form, { tone, alpha = 1, glow = 0, now, seed = 0, panes = [], wash = 0 }) {
+    if (wash) { ctx.fillStyle = `rgba(${tone}, ${wash * alpha})`; ctx.fill(path); } // All of it in that colour
     flow(now);
     const t = now / 1000, turn = seed + 0.11 * sin(t * 0.23 + seed), isLong = form.long > form.wide * 1.02, wide = isLong ? 1.17 : 1.012; // Drawn out it has to reach into all of its corners
     ctx.save();

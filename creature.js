@@ -27,7 +27,7 @@ function items(v) {
   const out = {};
   if (v && typeof v === 'object') {
     for (const kind of Object.keys(Landmarks.ITEMS)) {
-      const n = Object.hasOwn(v, kind) && Number.isFinite(v[kind]) ? clamp(Math.floor(v[kind]), 0, 60) : 0;
+      const n = Object.hasOwn(v, kind) && Number.isFinite(v[kind]) ? clamp(Math.floor(v[kind]), 0, kind === 'lipid' || Landmarks.ITEMS[kind].goods ? Structures.STORAGE.room : 60) : 0;
       if (n && kind !== 'plankton') out[kind] = n;
     }
   }
@@ -58,9 +58,12 @@ const FIELDS = {
   health: number(-1e5, 1e5), food: number(0, 1e5), atp: number(0, Structures.STORAGE.atp),
   ebb: number(0, 1), circle: whole(300), span: whole(400), // Of a Protector: how much of its circle is gone, how wide that is right now, and the part over a great vent
   goes: (v) => (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? v.map(at => clamp(Math.round(at), -EDGE, EDGE)) : null), // Where it is going, if that is far
+  route: (v) => (typeof v === 'string' && v.split(' ').length === 2 && v.split(' ').every(name) ? v : null), // Of a carrier: the ids of two creatures that stand for the bases it goes between
   guards: (v) => word(v), gathers: (v) => word(v), // The id of the Protector it swims round, or brings plankton to
   bare: flag,                             // It has just attacked another player, so no circle protects it
   act, perks, body, items, lines: words(12), outs: words(12), group: (v) => word(v), // lines: its nanotubes, outs: those that start at it
+  cargo: (v) => (Array.isArray(v) ? v.filter(line => typeof line === 'string' && line.length < 500 && line.split(' ').slice(1).every(kind => Object.hasOwn(Landmarks.ITEMS, kind))).slice(0, 12) : undefined), // What is in those
+  filters: (v) => (Array.isArray(v) ? v.filter(line => typeof line === 'string' && line.length < 100 && Object.hasOwn(Landmarks.ITEMS, line.split(' ')[1])).slice(0, 12) : undefined), // 'id kind': one of them is only for this
   job: (v) => (typeof v === 'string' && Object.hasOwn(Structures.JOBS, v) ? v : null),
   healthLevel: whole(HEALTH.length), strengthLevel: whole(STRENGTH.length), capacityLevel: whole(CAPACITY.length),
   cellHealthLevel: whole(CELL_HEALTH.length), cellStrengthLevel: whole(CELL_STRENGTH.length),
@@ -85,7 +88,7 @@ function roomOf(c) {
 const roomForFood = (c) => Math.max(0, roomOf(c) - Structures.itemsIn(c));
 function damage(c) {
   const own = BASE_DAMAGE + bonus(STRENGTH, c.strengthLevel);
-  return c.type === 'cell' ? (own + bonus(CELL_STRENGTH, c.cellStrengthLevel) + (c.hasSword ? SWORD_DAMAGE : 0)) * 1.5 : own;
+  return c.type === 'cell' ? (own + bonus(CELL_STRENGTH, c.cellStrengthLevel) + (c.hasSword ? SWORD_DAMAGE : 0)) * 1.5 * Structures.biteOf(c) : own;
 }
 const speedBonus = (c) => bonus(CELL_SPEED, c.cellSpeedLevel);
 

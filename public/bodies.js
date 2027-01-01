@@ -797,7 +797,7 @@ const tubeLimits = new Map(); // id → how far it stretches. Those from before 
 const lineBetween = (a, b) => (a.lines || []).find(id => b.lines?.includes(id));
 const drop = (list, id) => (list || []).filter(l => l !== id);
 function cutLine(id) {
-  for (const t of myTadpoles) if (t.lines?.includes(id)) { t.lines = drop(t.lines, id); t.outs = drop(t.outs, id); }
+  for (const t of myTadpoles) if (t.lines?.includes(id)) { t.lines = drop(t.lines, id); t.outs = drop(t.outs, id); if (t.filters?.length) t.filters = t.filters.filter(line => !line.startsWith(`${id} `)); }
   tubeLimits.delete(id);
 }
 const tubeOf = (id) => Structures.tubesOf(myTadpoles.filter(t => t.lines?.includes(id)))[0] || null;
@@ -806,6 +806,15 @@ function turnTube(id) {
   if (!tube) return;
   tube.from.outs = drop(tube.from.outs, id);
   tube.to.outs = [...drop(tube.to.outs, id), id];
+  Sound.play('take');
+  syncCreaturesToServer();
+}
+// One from Vacuole to Vacuole can be for one thing only: then a store can be sorted. kind: null for anything
+function setFilter(id, kind) {
+  const tube = tubeOf(id);
+  if (!tube) return;
+  tube.from.filters = [...(tube.from.filters || []).filter(line => !line.startsWith(`${id} `)), ...(kind ? [`${id} ${kind}`] : [])];
+  choosingFor = null;
   Sound.play('take');
   syncCreaturesToServer();
 }
@@ -921,8 +930,27 @@ function drawTubeKnobs(tube, a, b) {
   // Halfway, or further along where somebody lies over it
   const isFree = (p) => !myTadpoles.some(c => Math.hypot((c.renderX ?? c.x) - p.x, (c.renderY ?? c.y) - p.y) < c.radius + 14);
   const spots = [0.5, 0.38, 0.62, 0.28, 0.72].map(s => tubePoint(a.x, a.y, b.x, b.y, s)), at = spots.find(isFree) || spots[0], way = Math.atan2(b.y - a.y, b.x - a.x), flat = Math.abs(Math.cos(way)) > 0.7, dx = flat ? 13 : 0, dy = flat ? 0 : 13;
+  const only = Structures.onlyFor(tube), canSort = tube.from.job === 'storage' && tube.to.job === 'storage', nameOf = (kind) => Landmarks.ITEMS[kind].name;
+  const knob = (x, y, r, rim) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = 'rgba(8, 26, 42, 0.94)'; ctx.fill(); ctx.strokeStyle = rim; ctx.lineWidth = 1.6; ctx.stroke(); };
+  const picture = (kind, x, y) => {
+    if (kind) return Works.picture(kind, x, y, 14);
+    for (const [i, color] of ['#7fe9c6', '#ffd75e', '#c9b6ff'].entries()) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x + (i - 1) * 5, y, 1.9, 0, Math.PI * 2); ctx.fill(); } // Anything
+  };
+  if (canSort) {
+    const isOpen = choosingFor === tube.id, kinds = isOpen ? [null, ...Object.keys(Landmarks.ITEMS).filter(kind => kind !== only && heldOf(tube.from, kind) >= 1)].slice(0, 12) : [];
+    knob(at.x, at.y, 11.5, 'rgb(255, 224, 140)');
+    picture(only, at.x, at.y);
+    Hover.add(at.x, at.y, 11.5, only ? `Only ${nameOf(only)}` : 'Carries anything. Click to choose one thing', () => { choosingFor = isOpen ? null : tube.id; });
+    kinds.forEach((kind, i) => {
+      const x = at.x + (i % 6 - (Math.min(6, kinds.length) - 1) / 2) * 27, y = at.y - 32 - Math.floor(i / 6) * 27;
+      knob(x, y, 12, kind === (only || null) ? 'rgb(255, 224, 140)' : 'rgb(150, 222, 250)');
+      picture(kind, x, y);
+      Hover.add(x, y, 12, kind ? `Only ${nameOf(kind)}` : 'Anything', () => setFilter(tube.id, kind));
+    });
+  }
+  const wide = canSort ? 1.9 : 1;
   for (const [side, mark, text, click] of [[-1, 'turn', 'Turn it round', () => turnTube(tube.id)], [1, 'cut', 'Remove this nanotube', () => removeTube(tube.id)]]) {
-    const x = at.x + dx * side, y = at.y + dy * side;
+    const x = at.x + dx * side * wide, y = at.y + dy * side * wide;
     ctx.beginPath(); ctx.arc(x, y, 10.5, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(8, 26, 42, 0.94)'; ctx.fill();
     ctx.strokeStyle = mark === 'cut' ? 'rgb(255, 140, 122)' : 'rgb(150, 222, 250)'; ctx.lineWidth = 1.6; ctx.stroke();
@@ -933,7 +961,7 @@ function drawTubeKnobs(tube, a, b) {
     Hover.add(x, y, 10.5, text, click);
   }
 }
-let tubeKnobs = [];
+let tubeKnobs = [], choosingFor = null; // The tube for which one is choosing what it carries
 function drawLines() {
   const placed = (c) => ({ x: c.easedX ?? c.renderX ?? c.x, y: c.easedY ?? c.renderY ?? c.y });
   tubeKnobs = [];
@@ -942,8 +970,8 @@ function drawLines() {
       const { from, to } = tube, isMine = creatures === myTadpoles, a = placed(from), b = placed(to), isInside = from.seams && to.seams && sameBody(from, to);
       if (isMine && (isPicked(from) || isPicked(to)) && selectedTadpoles.size) tubeKnobs.push([tube, a, b]);
       if (isInside) continue; // Inside of a joined creature it runs over the cells, see Works.draw()
-      drawTubeSkin(a.x, a.y, b.x, b.y, 1);
-      if (!isMine || !Works.drawTube(from, to)) drawTubeWay(a, b, isMine ? 1 : 0.6); // What flows in it (works.js)
+      drawTubeSkin(a.x, a.y, b.x, b.y, 1, 1.45);
+      if (isMine ? !Works.drawTube(from, to) : !Works.drawCargo(tube, a, b)) drawTubeWay(a, b, isMine ? 1 : 0.6); // What is in it (works.js)
     }
   };
   draw(myTadpoles);

@@ -12,6 +12,7 @@ const createNight = require('./night');
 const Absence = require('./absence');
 const Base = require('./public/base');
 const Goals = require('./public/goals');
+const Ores = require('./public/ores');
 
 const RAID_GRACE = 8 * 60000;           // Before the first one, once a colony is worth it
 const RAID_GAP = 10 * 60000, RAID_VARIES = 5 * 60000;
@@ -20,6 +21,7 @@ const RAID_MIN_JOBS = 4;                // Not worth raiding below this, unless 
 const VENT_DRAWS = 0.6;                 // For those raids come after this share of the usual time
 const RAIDER_BITE = 10, RAIDER_SPEED = 0.85;
 const AWAY_LIMIT = 8 * 3600000;         // Most time caught up on after the server slept
+const CARRIER_SPEED = 165;              // Pixels a second, as a tadpole swims in the browser
 const FARM_PER_SECOND = 0.03;           // A farming bacterium's food, as in the browser
 const WORN_OUT = 45000;                 // So long raiders keep at those they can hardly hurt
 const ROUNDS = 15;                      // Of bites in a raid that nobody sees
@@ -62,11 +64,12 @@ module.exports = function createColonies(ctx) {
 
   // ---------- Who has what ----------
   const creaturesOf = (p) => (p.creatures?.length ? p.creatures : [p]);
-  const idleCells = () => Object.values(ctx.npcs()).filter(n => n.isIdlePlayer && n.ownerName);
+  const idleCells = () => Object.values(ctx.npcs()).filter(n => n.isIdlePlayer && n.ownerName); // Also those of wild colonies (wild.js)
   function owners() {
     const map = new Map();
     for (const p of Object.values(ctx.players())) if (p.name) map.set(p.name, { online: p, cells: creaturesOf(p) });
     for (const n of idleCells()) {
+      if (n.isWild) continue;
       if (!map.has(n.ownerName)) map.set(n.ownerName, { online: null, cells: [] });
       const o = map.get(n.ownerName);
       if (!o.online) o.cells.push(n);
@@ -88,13 +91,20 @@ module.exports = function createColonies(ctx) {
 
   // ---------- Work while away ----------
   const farmsOf = (c) => (c.job === 'collector' ? Structures.grown(c, 'filters') * ctx.filterRate(c.x, c.y) : 3600 * FARM_PER_SECOND * ctx.farmRate(c.x, c.y)) * (c.perks?.includes('chloro') ? 3 : 1) * (c.perks?.includes('thylakoid') ? 2 : 1); // Plankton an hour
-  const atpPace = (c) => Biomes.valueAt('atp', c.x, c.y), richAt = (c) => Biomes.valueAt('food', c.x, c.y);
+  const atpPace = (c) => (c.job === 'drill' ? Ores.paceAt(c.x, c.y) : Biomes.valueAt('atp', c.x, c.y)), richAt = (c) => Biomes.valueAt('food', c.x, c.y);
   const isEndless = (cells) => { const home = Base.homeOf(cells); return !!home && Base.hoursOf(home, cells, farmsOf, atpPace, richAt) === Infinity; };
   // What there is to be done every second by these: it stays the same as long as they do
   function shiftOf(cells) {
     const pools = Base.poolsOf(cells), gathered = pools.map(pool => { const homes = pool.filter(c => c.hasProtector && c.health > 0); return { pool, homes, rate: homes.length ? Base.broughtTo(homes, cells, richAt(homes[0])) / 3600 : 0 }; }).filter(base => base.rate);
     const paces = new Map(), pace = (c) => { if (!paces.has(c)) paces.set(c, atpPace(c)); return paces.get(c); };
-    return { n: cells.length, farmers: cells.filter(Structures.isFarmer).map(c => ({ c, rate: farmsOf(c) / 3600 })), work: Structures.shiftOf(cells, pools), gathered, pace };
+    // Carriers go to and fro: so much of it they bring every second, as if it came evenly
+    const carriers = cells.filter(Base.isCarrier).flatMap(c => {
+      const [from, to] = c.route.split(' ').map(id => { const at = cells.find(o => Base.idOf(o) === id); return at && { at, stores: pools.find(pool => pool.includes(at)).filter(o => o.job === 'storage') }; });
+      if (!from?.stores.length || !to?.stores.length) return [];
+      const seconds = 2 * Math.hypot(from.at.x - to.at.x, from.at.y - to.at.y) * 1.08 / CARRIER_SPEED + 12;
+      return [{ from: from.stores, to: to.stores, rate: Creature.roomOf(c) / seconds, due: 0 }];
+    });
+    return { n: cells.length, carriers, farmers: cells.filter(Structures.isFarmer).map(c => ({ c, rate: farmsOf(c) / 3600 })), work: Structures.shiftOf(cells, pools), gathered, pace };
   }
   const roomIn = (c) => (c.job === 'storage' ? Structures.storageRoom(c, 'plankton') : Creature.roomForFood(c) - (c.food || 0));
   // What gatherers bring home. It goes to one of them for a while, then to who needs it most by then
@@ -110,6 +120,24 @@ module.exports = function createColonies(ctx) {
     for (const { c, rate } of shift.farmers) if ((c.food || 0) < Creature.roomForFood(c)) c.food = Math.min(Creature.roomForFood(c), (c.food || 0) + rate);
     for (const base of shift.gathered) bringHome(base, away.made);
     Structures.workStep(shift.work, away.made, shift.pace, null, roomIn);
+    for (const way of shift.carriers) carry(way);
+  }
+  function carry(way) {
+    for (way.due += way.rate; way.due >= 1; way.due--) {
+      const kind = Structures.CARGO.find(k => way.from.some(c => c.health > 0 && (c.items?.[k] || 0) >= 1) && way.to.some(c => c.health > 0 && Structures.storageRoom(c, k) >= 1));
+      if (!kind) { way.due = 0; return; }
+      const store = way.from.find(c => c.health > 0 && (c.items?.[kind] || 0) >= 1), into = way.to.find(c => c.health > 0 && Structures.storageRoom(c, kind) >= 1);
+      store.items = { ...store.items, [kind]: store.items[kind] - 1 };
+      if (!store.items[kind]) delete store.items[kind];
+      into.items = { ...into.items, [kind]: (into.items?.[kind] || 0) + 1 };
+    }
+  }
+
+  // The same for a wild colony, of which nobody is told anything
+  function workWild(owner, cells, now, shift) {
+    night.step(owner, cells, now, 1);
+    for (const { c, rate } of shift.farmers) if ((c.food || 0) < Creature.roomForFood(c)) c.food = Math.min(Creature.roomForFood(c), (c.food || 0) + rate);
+    Structures.workStep(shift.work, {}, shift.pace, null, roomIn);
   }
 
   // cells: those who are left
@@ -133,6 +161,7 @@ module.exports = function createColonies(ctx) {
   // ---------- Attacks on sleepers ----------
   // A blow at one of them is noted. by: a wild creature, or a player
   function struck(cell, by) {
+    if (cell.isWild) return;
     const who = by?.isIdlePlayer ? '' : by?.name;
     cell.hurtBy = who;
     Absence[cell.isCovered || cell.circle ? 'held' : 'attack'](awayOf(cell.ownerName), clock(), who);
@@ -363,7 +392,7 @@ module.exports = function createColonies(ctx) {
       shootAt({ ...gland, x: data.x, y: data.y }, owner, foe);
     });
   }
-  const isFoeOrWild = (n) => !n.isIdlePlayer && !n.calm && n.variant !== 'golden' && n.health > 0;
+  const isFoeOrWild = (n) => (!n.isIdlePlayer || n.isWild) && !n.calm && n.variant !== 'golden' && n.health > 0;
 
   // Something a colony has been given while its player is away (vents.js): for the story of that time
   function gave(owner, kind) { const { made } = awayOf(owner); made[kind] = (made[kind] || 0) + 1; }
@@ -374,5 +403,5 @@ module.exports = function createColonies(ctx) {
     if (colony?.cells.length) startRaid(owner, colony.cells);
   }
 
-  return { register, gave, stepRaider, block, catchUp, save, hurtIdle, rename, forget, raid, owners, resolveRaid, workAway, struck, sleeperLost, colonyLost, night, isEndless }; // Also for tests
+  return { register, gave, stepRaider, block, catchUp, save, hurtIdle, rename, forget, raid, owners, resolveRaid, workAway, workWild, shiftOf, struck, sleeperLost, colonyLost, night, isEndless }; // Also for tests
 };
