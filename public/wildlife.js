@@ -136,7 +136,7 @@ const Wildlife = (() => {
     if (npc.heldId !== npc.grip) Object.assign(npc, { heldId: npc.grip, heldAt: now, stungAt: now - STING_EVERY + 250, stings: 0 });
     if (!tad || isSecondaryWindow || testMode || holderOf(tad) !== npc) return;
     const lead = anchorOf(tad), dx = npc.x - tad.x, dy = npc.y - tad.y, dist = hypot(dx, dy) || 1, weight = matesOf(tad).length;
-    const pull = clamp(dist - npc.radius - tad.radius * 0.8 - 8, -6, 40) * 0.09 / weight;
+    const pull = Home.isFirm(tad) ? 0 : clamp(dist - npc.radius - tad.radius * 0.8 - 8, -6, 40) * 0.09 / weight;
     lead.x += dx / dist * pull;
     lead.y += dy / dist * pull;
     lead.vx *= 0.88;

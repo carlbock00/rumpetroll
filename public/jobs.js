@@ -35,7 +35,7 @@ function blockBySolidCells() {
   for (const n of Object.values(npcs)) if (n.isIdlePlayer && Structures.isSolid(n)) solid.push(n);
   if (!solid.length) return;
   for (const tad of myTadpoles) {
-    if (isCarried(tad)) continue;
+    if (isCarried(tad) || Home.isKept(tad)) continue; // In a bubble nobody pushes them about
     const touched = Structures.pushOut(tad, solid);
     if (touched) { tad.vx *= 0.5; tad.vy *= 0.5; }
   }

@@ -627,6 +627,8 @@ function stepAside(tad) {
 // Two of ours touch: how much of the way apart does the first one go? Whoever has something to
 // do slips past, and the other makes room for it. Only a whole body doesn't budge for a single one
 function wayApart(tad, other) {
+  if (Home.isFirm(tad)) return 0; // A Protector that protects stays where it is
+  if (Home.isFirm(other)) return 1;
   const isGoing = (t) => canAct(unitOf(t)) && isBusy(unitOf(t)), rests = isAtHome(tad), restsToo = isAtHome(other);
   if (rests !== restsToo) return rests ? 0 : 1;
   if (!canAct(tad) || !canAct(other)) return canAct(tad) ? 1 : canAct(other) ? 0 : 0.5;

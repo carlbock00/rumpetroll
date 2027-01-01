@@ -25,8 +25,9 @@ function reefHealFactor(tad) {
   const reef = Landmarks.reefAt(tad.x, tad.y);
   return reef && reefStands(reef) ? 3 + 2 * mutationCount('reef') : 1;
 }
-// Currents carry your creatures, faster with Current Riders
+// Currents carry your creatures, faster with Current Riders. In a bubble the water is still
 function colonyFlow(tad, near) {
+  if (Home.isKept(tad)) return { x: 0, y: 0 };
   const flow = Landmarks.currentAt(tad.x, tad.y, near);
   const boost = 1 + 0.35 * mutationCount('rider');
   return { x: flow.x * boost, y: flow.y * boost };

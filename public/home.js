@@ -70,15 +70,32 @@ const Home = (() => {
     }
     return walls = seen;
   }
+  // While its bubble is up a Protector stands like a rock, and with it all that is joined to it: only its owner moves it. What else
+  // has pushed, pulled or carried it in this step is taken back
+  const stands = new WeakMap();  // Who steers it → { with: who is joined, x, y: the middle of them }
+  const isFirm = (tad) => matesOf(tad).some(t => t.hasProtector && t.circle > 0) && isRooted(tad);
+  function standFast() {
+    for (const lead of unitsOf(myTadpoles)) {
+      if (!isFirm(lead)) { stands.delete(lead); continue; }
+      const mates = matesOf(lead), joined = mates.map(t => t.id).sort().join(' '), was = stands.get(lead);
+      const x = mates.reduce((sum, t) => sum + t.x, 0) / mates.length, y = mates.reduce((sum, t) => sum + t.y, 0) / mates.length;
+      lead.vx *= 0.8; lead.vy *= 0.8;      // It glides to a halt
+      if (was?.with !== joined) { stands.set(lead, { with: joined, x, y }); continue; }
+      was.x += lead.vx; was.y += lead.vy;
+      const dx = was.x - x, dy = was.y - y;
+      if (dx || dy) for (const t of mates) { t.x += dx; t.y += dy; t.renderX += dx; t.renderY += dy; }
+    }
+  }
   // The last thing in every step, when everybody has moved, been carried and been pushed
   function hold() {
     if (isSecondaryWindow || isDead) return;
+    standFast();
     const now = performance.now();
     if (!lookAtWalls().size) return;
     const rim = (t) => min(t.radius, 30) * 0.92;
     for (const lead of unitsOf(myTadpoles)) {
       const mates = matesOf(lead), speed = topSpeedOf(lead);
-      if (lead.bornFrom || Base.isOnDuty(lead)) continue; // Guards and gatherers go in and out as they please
+      if (lead.bornFrom || Base.isOnDuty(lead) || stands.has(lead)) continue; // Guards and gatherers go in and out as they please
       let known = sides.get(lead);
       if (!known) sides.set(lead, known = new Map());
       for (const { key, shape, homes, form } of walls.values()) {
@@ -668,7 +685,7 @@ const Home = (() => {
   }
 
   return {
-    init, update, hold, isKept, isAcross, draw, drawFront, labels, isBehindFilm, shareBubble, show, isRooted, coverOf, softness, strikesAt, wave, sleeperHit, poolOf, isInBase, roomIn, atp, spend, takesAtp, ferment, whyNot, passed, state, hours, strays, callAll,
+    init, update, hold, isKept, isAcross, draw, drawFront, labels, isBehindFilm, shareBubble, show, isRooted, isFirm, coverOf, softness, strikesAt, wave, sleeperHit, poolOf, isInBase, roomIn, atp, spend, takesAtp, ferment, whyNot, passed, state, hours, strays, callAll,
     DUTIES, canDo, toggleDuty, postFor, guardDuty, gatherDuty, taskOf, isSteeredByHand, burn, fuelAround, updateButtons, isLit: () => !button.classList.contains('hidden') && !button.classList.contains('lack'), get button() { return button; }
   };
 })();

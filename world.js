@@ -179,6 +179,7 @@ module.exports = function createWorld(ctx) {
     // Currents carry NPCs too
     // home: of a sleeper. Currents take that along, or it would swim against them all night
     drift(npc, home = npc.home) {
+      if (npc.isCovered || npc.circle) return; // In a bubble the water is still
       const { x, y } = home || npc, flow = Landmarks.currentAt(x, y);
       npc.x += flow.x;
       npc.y += flow.y;
